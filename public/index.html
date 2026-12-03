@@ -462,14 +462,6 @@ function renderAuth() {
   const pane = h('div');
   const draw = () => {
     const reg = mode === 'register';
-    // Géré par le Hub : le premier compte se crée là-bas, pas ici.
-    if (S.setup && S.hub) {
-      put(pane, brand(),
-        h('h1', {}, 'Crée ton compte depuis le Hub'),
-        h('p', {}, 'Ce MuxAI est géré par ton Hub. Ouvre le Hub, puis Comptes services → MuxAI, et crée le compte : le premier est administrateur.'),
-        h('div', { class: 'actions' }, h('button', { class: 'btn go', type: 'button', onclick: async () => { Object.assign(S, await api('GET', '/api/boot')); render(); } }, 'C’est fait, me connecter')));
-      return;
-    }
     put(pane, brand(),
       h('h1', {}, S.setup ? 'Créer le compte administrateur' : reg ? 'Créer un compte' : 'Connexion'),
       h('p', {}, S.setup ? 'Premier lancement : ce compte gérera les connecteurs, les appareils et les autres comptes.' : reg ? 'Les inscriptions sont ouvertes sur ce serveur.' : 'Tes conversations restent sur ce serveur.'),

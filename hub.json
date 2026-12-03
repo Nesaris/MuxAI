@@ -2,7 +2,7 @@
   "manifestVersion": 1,
   "id": "muxai",
   "name": "MuxAI",
-  "version": "0.12.0",
+  "version": "0.11.1",
   "description": "Interface web façon ChatGPT pour piloter Claude Code, Codex, Ollama et les API compatibles OpenAI : projets, agents, appareils reliés, outils MCP.",
   "icon": "chat",
   "repository": "https://github.com/Nesaris/MuxAI",
@@ -21,23 +21,11 @@
     "volumes": [{ "name": "data", "path": "/data" }, { "name": "home", "path": "/home/node" }]
   },
   "config": [
-    { "key": "IMAGE_TAG", "label": "Version de l'image", "type": "string", "default": "0.12.0", "advanced": true, "help": "Étiquette de l'image publiée sur ghcr.io." },
+    { "key": "IMAGE_TAG", "label": "Version de l'image", "type": "string", "default": "0.11.1", "advanced": true, "help": "Étiquette de l'image publiée sur ghcr.io." },
     { "key": "MASTER_KEY", "label": "Clé maîtresse", "type": "secret", "generate": "random:32", "help": "Scelle la base et les conversations (AES-256-GCM). Créée par le Hub, gardée dans son coffre, jamais sur le volume de MuxAI. La perdre, c'est perdre les données." },
     { "key": "TRUST_PROXY", "label": "Relais de confiance", "type": "string", "default": "172.16.0.0/12", "advanced": true, "help": "Plages (CIDR, séparées par des virgules) des relais autorisés à transmettre l'adresse du client et le HTTPS : au moins celle du réseau du Hub, où vit Relay." },
-    { "key": "SOCLE_JETON_INSTALLATION", "label": "Jeton d'installation", "type": "secret", "generate": "random:24", "help": "Créé par le Hub. Le premier compte se crée depuis le Hub (Comptes services → MuxAI) ; ce jeton ne sert qu'à le créer depuis MuxAI lui-même, sans le Hub." },
-    { "key": "MUXAI_JETON_HUB", "label": "Jeton des comptes", "type": "secret", "generate": "random:32", "help": "Créé par le Hub et gardé dans son coffre : il lui permet de créer les comptes de MuxAI, de changer leur rôle ou leur mot de passe, et de les supprimer." }
+    { "key": "SOCLE_JETON_INSTALLATION", "label": "Jeton d'installation", "type": "secret", "required": true, "help": "Choisis un mot de passe provisoire. MuxAI le demande une seule fois, pour créer le premier compte, qui sera administrateur. Sans lui, personne ne peut prendre ce compte avant toi." }
   ],
-  "accounts": {
-    "tokenKey": "MUXAI_JETON_HUB",
-    "roles": ["user", "admin"],
-    "adminRole": "admin",
-    "fields": { "id": "$.id", "name": "$.name", "role": "$.role", "created": "$.createdAt", "protected": "$.protege" },
-    "list": { "method": "GET", "path": "/api/hub/comptes" },
-    "create": { "method": "POST", "path": "/api/hub/comptes", "body": { "username": "{{params.username}}", "password": "{{params.password}}", "role": "{{params.role}}" } },
-    "update": { "method": "PATCH", "path": "/api/hub/comptes/{{params.id}}", "body": { "role": "{{params.role}}" } },
-    "password": { "method": "POST", "path": "/api/hub/comptes/{{params.id}}/motdepasse", "body": { "password": "{{params.password}}" } },
-    "remove": { "method": "DELETE", "path": "/api/hub/comptes/{{params.id}}" }
-  },
   "api": { "baseUrl": "{{service.url}}", "auth": { "type": "none" } },
   "capabilities": { "provides": [], "requires": [], "accepts": [] },
   "triggers": [],
@@ -52,5 +40,5 @@
     "capAdd": [],
     "egress": ["claude.ai", "api.anthropic.com", "chatgpt.com", "api.openai.com", "github.com", "api.github.com", "registry.npmjs.org"]
   },
-  "ai": { "exposeActions": false, "hints": "MuxAI est une interface de conversation : elle lance Claude Code et Codex dans son propre conteneur et n'expose aucune action au Hub. Ses comptes se gèrent depuis le Hub (Comptes services) ; les comptes des IA et l'accès GitHub se règlent dans MuxAI." }
+  "ai": { "exposeActions": false, "hints": "MuxAI est une interface de conversation : elle lance Claude Code et Codex dans son propre conteneur et n'expose aucune action au Hub. Les comptes des IA et l'accès GitHub se règlent dans MuxAI, pas ici." }
 }
