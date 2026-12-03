@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.12.0",
+    "date": "2026-12-03",
+    "points": [
+      "Les comptes de MuxAI se gèrent depuis le Hub (Comptes services) : création du premier compte administrateur, rôle, mot de passe, suppression.",
+      "Installé par le Hub, MuxAI ne demande plus rien : le jeton d’installation et le jeton des comptes sont créés par le Hub."
+    ]
+  },
+  {
     "version": "0.11.1",
     "date": "2026-11-23",
     "points": [
