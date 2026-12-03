@@ -86,7 +86,7 @@ Vérifié sous Linux uniquement (installation, connexion, retrait). Les scripts 
 
 ## Outils MCP
 
-« Outils MCP → Ajouter un outil » ouvre un catalogue de serveurs MCP prêts à ajouter : Blender, Autodesk Fusion, Adobe, Canva, Figma, Google Workspace, Microsoft 365, Notion, Airtable, Asana, monday.com, GitHub, Linear, Atlassian, Sentry, Supabase, Vercel, Stripe, Hugging Face, navigateur (Playwright) et fichiers. Chaque fiche indique ce qu'il faut installer sur la machine, la commande ou l'adresse utilisée, et un lien vers la documentation du projet. L'ajout l'active directement sur les connecteurs Claude Code / Codex cochés.
+« Outils MCP → Ajouter un outil » ouvre un catalogue de serveurs MCP prêts à ajouter : Blender, Autodesk Fusion, Adobe, Canva, Figma, Google Workspace, Microsoft 365, Notion, Airtable, Asana, monday.com, GitHub, Linear, Atlassian, Sentry, Supabase, Vercel, Stripe, Hugging Face, navigateur (Playwright) et fichiers. Chaque fiche indique ce qu'il faut installer sur la machine, la commande ou l'adresse utilisée, et un lien vers la documentation du projet. L'ajout l'active directement sur les connecteurs Claude Code / Codex cochés. Un outil lancé par une commande (`npx`, `uvx`…) tourne sur un appareil relié : l'image Docker ne contient ni npm ni npx, et MuxAI refuse de le rattacher à un connecteur de ce serveur.
 
 Pour les outils qui demandent quelque chose sur la machine, la fiche donne une commande courte hébergée par MuxAI (`curl -fsSL https://ton-domaine/m/blender-xxxxxxxx | sh`, ou `irm …ps1 | iex` sous Windows). Elle vérifie ce qui est déjà installé, demande avant d'installer ce qui manque, puis connecte l'outil. Valable 30 minutes. Vérifiée sous Linux uniquement.
 

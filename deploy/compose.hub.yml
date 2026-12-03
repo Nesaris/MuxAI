@@ -30,6 +30,8 @@ services:
       MUXAI_TRUST_PROXY: "{{config.TRUST_PROXY}}"
       # Demandé une seule fois, pour créer le compte administrateur.
       MUXAI_SETUP_TOKEN: "{{config.SOCLE_JETON_INSTALLATION}}"
+      # Jeton d'administration des comptes : le Hub seul le connaît.
+      MUXAI_HUB_TOKEN: "{{config.MUXAI_JETON_HUB}}"
       # Clé maîtresse : scelle la base et les conversations. Gardée par le Hub, jamais sur le volume.
       MUXAI_KEY: "{{config.MASTER_KEY}}"
 

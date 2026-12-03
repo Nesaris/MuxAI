@@ -2,19 +2,28 @@
 # MuxAI : Node seul, aucune dépendance npm. L'image de base est épinglée par
 # empreinte (index multi-architecture amd64 + arm64).
 ARG NODE_IMAGE=node:24.22.3-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54
+# Étape 1 : npm installe les CLI pilotés par MuxAI. npm, et ce qu'il embarque,
+# restent dans cette étape : l'image finale n'en reçoit que les CLI.
+FROM ${NODE_IMAGE} AS cli
+RUN npm install -g --no-audit --no-fund @anthropic-ai/claude-code @openai/codex \
+# Le binaire natif de Claude Code est posé par son script, lancé ici explicitement : npm ne lance plus les scripts seul.
+ && node "$(npm root -g)/@anthropic-ai/claude-code/install.cjs" \
+ && HOME=/tmp claude --version && HOME=/tmp codex --version
+
 FROM ${NODE_IMAGE}
 # Paquets du système à jour, puis ce dont les CLI ont besoin : git pour les
 # dépôts, python3 et openssh-client pour leurs outils, ripgrep pour la recherche.
+# Pas de npm, npx, corepack ni yarn : MuxAI n'a aucune dépendance npm, et les
+# outils MCP lancés par npx tournent sur les appareils reliés.
 RUN apt-get update && apt-get upgrade -y --no-install-recommends \
  && apt-get install -y --no-install-recommends git ca-certificates ripgrep curl python3 openssh-client tzdata \
- && rm -rf /var/lib/apt/lists/*
-# Les CLI pilotés par MuxAI. npm et npx restent dans l'image : les serveurs MCP
-# lancés par « npx » en dépendent.
-RUN npm install -g --no-audit --no-fund npm@latest \
- && npm install -g --no-audit --no-fund @anthropic-ai/claude-code @openai/codex \
-# Le binaire natif de Claude Code est posé par son script, lancé ici explicitement : npm ne lance plus les scripts seul.
- && node "$(npm root -g)/@anthropic-ai/claude-code/install.cjs" \
- && HOME=/tmp claude --version && HOME=/tmp codex --version && npm cache clean --force
+ && rm -rf /var/lib/apt/lists/* \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /opt/yarn-* /usr/local/bin/yarn /usr/local/bin/yarnpkg
+COPY --from=cli /usr/local/lib/node_modules/@anthropic-ai /usr/local/lib/node_modules/@anthropic-ai
+COPY --from=cli /usr/local/lib/node_modules/@openai /usr/local/lib/node_modules/@openai
+# Les commandes « claude » et « codex », comme npm les aurait liées.
+RUN node -e "const fs=require('fs'),path=require('path');for(const p of ['@anthropic-ai/claude-code','@openai/codex']){const d='/usr/local/lib/node_modules/'+p,b=require(d+'/package.json').bin;for(const [n,f] of Object.entries(typeof b==='string'?{[p.split('/')[1]]:b}:b))fs.symlinkSync(path.join(d,f),'/usr/local/bin/'+n)}" \
+ && HOME=/tmp claude --version && HOME=/tmp codex --version
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=8787 MUXAI_DATA=/data
 WORKDIR /app
 COPY server.js package.json ./

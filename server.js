@@ -196,7 +196,7 @@ const visibleAgents = user => db.agents.filter(a => a.userId === user.id || a.sh
 const deviceView = d => ({ id: d.id, name: d.name, info: d.info || {}, online: online(d), createdAt: d.createdAt });
 const mcpView = m => ({ ...m, env: envText(m.env), headers: headersText(m.headers) });
 function bootData(user) {
-  const base = { setup: db.users.length === 0, setupToken: db.users.length === 0 && !!SETUP_TOKEN, openSignup: !!db.settings.openSignup, me: user ? userView(user) : null, gui: process.platform !== 'linux' || !!process.env.DISPLAY };
+  const base = { setup: db.users.length === 0, setupToken: db.users.length === 0 && !!SETUP_TOKEN, hub: !!HUB_TOKEN, openSignup: !!db.settings.openSignup, me: user ? userView(user) : null, gui: process.platform !== 'linux' || !!process.env.DISPLAY };
   if (!user) return base;
   return {
     ...base,
@@ -282,15 +282,24 @@ async function cliVersion(p) {
 
 /* Serveurs MCP rattachés à un connecteur CLI */
 const mcpsOf = p => (p.mcpIds || []).map(id => db.mcps.find(m => m.id === id)).filter(Boolean);
+/* Un outil lancé par une commande (stdio) tourne là où tourne le connecteur. Sur ce serveur, l'image ne contient
+   ni npm ni npx : un outil qui en a besoin se rattache à un connecteur sur un appareil relié, jamais ici. */
+const surCeServeur = cmd => {
+  cmd = String(cmd || ''); if (!cmd) return false;
+  const ok = f => { try { fs.accessSync(f, fs.constants.X_OK); return fs.statSync(f).isFile(); } catch { return false; } };
+  return cmd.includes('/') ? ok(cmd) : (process.env.PATH || '').split(path.delimiter).some(d => d && ok(path.join(d, cmd)));
+};
+const mcpPossible = (p, m) => !!p.deviceId || m.transport !== 'stdio' || surCeServeur(m.command);
+const mcpsActifs = p => mcpsOf(p).filter(m => mcpPossible(p, m));
 function claudeMcpArgs(p) {
-  const list = mcpsOf(p); if (!list.length) return [];
+  const list = mcpsActifs(p); if (!list.length) return [];
   const mcpServers = {};
   for (const m of list) mcpServers[m.name] = m.transport === 'stdio' ? { command: m.command, args: m.args || [], env: m.env || {} } : { type: m.transport, url: m.url, ...(m.headers && Object.keys(m.headers).length ? { headers: m.headers } : {}) };
   return ['--mcp-config', JSON.stringify({ mcpServers }), '--allowedTools', list.map(m => 'mcp__' + m.name).join(',')];
 }
 function codexMcpArgs(p) {
   const out = [];
-  for (const m of mcpsOf(p)) {
+  for (const m of mcpsActifs(p)) {
     const k = `mcp_servers.${m.name}`;
     if (m.transport !== 'stdio') { out.push('-c', `${k}.url=${JSON.stringify(m.url)}`); continue; }
     out.push('-c', `${k}.command=${JSON.stringify(m.command)}`, '-c', `${k}.args=${JSON.stringify(m.args || [])}`);
@@ -566,6 +575,9 @@ function startRun(conv, msgs, agent, provider, model, regenerate) {
 /* Le premier compte créé est administrateur. Dès que le serveur écoute ailleurs que sur la machine elle-même,
    sa création exige un jeton : celui de MUXAI_SETUP_TOKEN, sinon un jeton tiré au démarrage et écrit dans le journal. */
 const SETUP_TOKEN = process.env.MUXAI_SETUP_TOKEN || (!LOOPBACK && !db.users.length ? crypto.randomBytes(9).toString('base64url') : '');
+/* Installé par le Hub : celui-ci gère les comptes (création, rôle, mot de passe, suppression) avec un jeton
+   d'administration à lui, MUXAI_HUB_TOKEN, présenté en Bearer. Sans ce jeton, ces routes n'existent pas. */
+const HUB_TOKEN = String(process.env.MUXAI_HUB_TOKEN || '').length >= 24 ? String(process.env.MUXAI_HUB_TOKEN) : '';
 
 /* ───────────── Routes ───────────── */
 const routes = [];
@@ -637,16 +649,55 @@ R('POST', '/api/users', async c => {
   const user = { id: newId(), name: checkName(c.body.name), pw, role: c.body.role === 'admin' ? 'admin' : 'user', createdAt: Date.now() };
   db.users.push(user); save(); audit('compte.cree', { par: c.user.name, compte: user.name, role: user.role }); return userView(user);
 }, { admin: true });
+function supprimerCompte(id, par) {
+  for (const conv of db.convs.filter(x => x.userId === id)) { runs.get(conv.id)?.ac.abort(); fs.rmSync(convPath(conv.id), { force: true }); }
+  for (const k of ['convs', 'agents', 'projects']) db[k] = db[k].filter(x => x.userId !== id);
+  for (const k of Object.keys(db.sessions)) if (db.sessions[k].u === id) delete db.sessions[k];
+  audit('compte.supprime', { par, id });
+  db.users = db.users.filter(u => u.id !== id);
+  save(); return { ok: true };
+}
 R('DELETE', '/api/users/:id', c => {
   if (c.p.id === c.user.id) bad('Impossible de supprimer ton propre compte');
   any(db.users, c);
-  for (const conv of db.convs.filter(x => x.userId === c.p.id)) { runs.get(conv.id)?.ac.abort(); fs.rmSync(convPath(conv.id), { force: true }); }
-  for (const k of ['convs', 'agents', 'projects']) db[k] = db[k].filter(x => x.userId !== c.p.id);
-  for (const k of Object.keys(db.sessions)) if (db.sessions[k].u === c.p.id) delete db.sessions[k];
-  audit('compte.supprime', { par: c.user.name, id: c.p.id });
-  db.users = db.users.filter(u => u.id !== c.p.id);
-  save(); return { ok: true };
+  return supprimerCompte(c.p.id, c.user.name);
 }, { admin: true });
+
+/* Comptes, gérés par le Hub (jeton MUXAI_HUB_TOKEN). Le premier compte créé est administrateur et ne se
+   supprime pas d'ici : c'est par lui qu'on reprend la main. Il reste toujours au moins un administrateur. */
+const parHub = c => 'hub:' + str(c.req.headers['x-hub-operateur'], 64);
+const origine = () => db.users[0]?.id || null;
+const compteHub = u => ({ ...userView(u), createdAt: u.createdAt || null, protege: u.id === origine() });
+const dernierAdmin = u => isAdmin(u) && db.users.filter(isAdmin).length === 1;
+R('GET', '/api/hub/comptes', () => db.users.map(compteHub), { hub: true });
+R('POST', '/api/hub/comptes', async c => {
+  checkName(c.body.username);
+  const pw = await hashPw(checkPassword(c.body.password));
+  const first = !db.users.length;
+  const user = { id: newId(), name: checkName(c.body.username), pw, role: first || c.body.role === 'admin' ? 'admin' : 'user', createdAt: Date.now() };
+  db.users.push(user); save(); audit('compte.cree', { par: parHub(c), compte: user.name, role: user.role });
+  return compteHub(user);
+}, { hub: true });
+R('PATCH', '/api/hub/comptes/:id', c => {
+  const u = any(db.users, c);
+  const role = c.body.role === 'admin' ? 'admin' : c.body.role === 'user' ? 'user' : bad('Rôle inconnu');
+  if (role !== 'admin' && dernierAdmin(u)) bad('Il faut garder au moins un administrateur', 409);
+  u.role = role; save(); audit('compte.role', { par: parHub(c), compte: u.name, role });
+  return compteHub(u);
+}, { hub: true });
+R('POST', '/api/hub/comptes/:id/motdepasse', async c => {
+  const u = any(db.users, c);
+  u.pw = await hashPw(checkPassword(c.body.password));
+  for (const k of Object.keys(db.sessions)) if (db.sessions[k].u === u.id) delete db.sessions[k];
+  save(); audit('mot-de-passe.change', { par: parHub(c), compte: u.name });
+  return { ok: true };
+}, { hub: true });
+R('DELETE', '/api/hub/comptes/:id', c => {
+  const u = any(db.users, c);
+  if (u.id === origine()) bad('Le compte d’origine ne se supprime pas depuis le Hub', 403);
+  if (dernierAdmin(u)) bad('Il faut garder au moins un administrateur', 409);
+  return supprimerCompte(u.id, parHub(c));
+}, { hub: true });
 R('PATCH', '/api/settings', c => { db.settings.openSignup = !!c.body.openSignup; save(); return db.settings; }, { admin: true });
 
 /* Connecteurs (admin) */
@@ -663,6 +714,8 @@ function providerFields(b, p) {
     if ('sandbox' in b) p.sandbox = SANDBOX.includes(b.sandbox) ? b.sandbox : '';
     if ('deviceId' in b) p.deviceId = db.devices.some(d => d.id === b.deviceId) ? b.deviceId : '';
     if ('mcpIds' in b) p.mcpIds = (Array.isArray(b.mcpIds) ? b.mcpIds : []).filter(id => db.mcps.some(m => m.id === id));
+    const absent = mcpsOf(p).find(m => !mcpPossible(p, m));
+    if (absent && ('mcpIds' in b || 'deviceId' in b)) bad(`« ${absent.name} » se lance avec « ${absent.command} », absent de ce serveur : rattache-le à un connecteur sur un appareil relié`);
     if ('env' in b) p.env = parseEnv(b.env, p.env);
     if ('models' in b) p.models = str(b.models, 4000);
   } else if ('baseUrl' in b) {
@@ -928,7 +981,7 @@ const setupOf = c => { const k = /^\/m\/([a-z0-9_-]+)/.exec(new URL(c.req.url, '
 R('POST', SETUP_RE + '/done', c => {
   const [, s] = setupOf(c); if (!s) bad('Lien expiré', 404);
   let m = db.mcps.find(x => x.name === s.mcp.name); if (!m) { m = s.mcp; db.mcps.push(m); }
-  for (const p of db.providers) if (s.on.includes(p.id)) p.mcpIds = [...new Set([...(p.mcpIds || []), m.id])];
+  for (const p of db.providers) if (s.on.includes(p.id) && mcpPossible(p, m)) p.mcpIds = [...new Set([...(p.mcpIds || []), m.id])];
   save(); s.done = true; return { ok: true };
 }, { pub: true });
 R('GET', SETUP_RE + '(\\.ps1)?', c => {
@@ -1500,7 +1553,13 @@ const server = http.createServer(async (req, res) => {
     for (const r of routes) if (r.method === req.method && (m = r.re.exec(url.pathname))) { route = r; break; }
     if (!route) bad('Introuvable', 404);
     let user = null, device = null;
-    if (route.device) {
+    if (route.hub) {
+      // Le Hub seul : son jeton, comparé en temps constant ; les essais ratés sont freinés comme les connexions.
+      const ip = 'ip:' + clientIp(req); throttle(ip);
+      const t = /^Bearer\s+(\S+)$/.exec(req.headers.authorization || '');
+      if (!HUB_TOKEN) bad('Introuvable', 404);
+      if (!t || !crypto.timingSafeEqual(Buffer.from(sha(t[1])), Buffer.from(sha(HUB_TOKEN)))) { failed(ip); audit('hub.refuse', { ip: ip.slice(3) }); bad('Jeton du Hub invalide', 401); }
+    } else if (route.device) {
       const t = /^Bearer\s+([\w-]+)$/.exec(req.headers.authorization || '');
       device = t && db.devices.find(d => d.tokenHash === sha(t[1]));
       if (!device) bad('Jeton d’appareil invalide', 401);

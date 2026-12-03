@@ -240,3 +240,53 @@ test('deuxième passe : rafale de connexions bornée, premier compte unique', as
   assert.ok(rafale.some(r => r.code === 429), 'aucune requête refusée dans une rafale de 60');
   assert.equal((await req(s, 'GET', '/healthz')).code, 200);
 });
+
+test('comptes gérés par le Hub : son jeton seul, premier compte administrateur et protégé, un administrateur toujours', async () => {
+  const JETON = 'jeton-du-hub-pour-les-essais-0123456789';
+  const s = await lancer({ HOST: '0.0.0.0', MUXAI_SETUP_TOKEN: 'jeton-d-essai', MUXAI_HUB_TOKEN: JETON });
+  const hub = (method, chemin, corps, jeton = JETON) => req(s, method, chemin, { corps, entetes: { Authorization: 'Bearer ' + jeton, 'X-Hub-Operateur': 'admin-du-hub' } });
+  assert.equal((await req(s, 'GET', '/api/boot')).json.hub, true);
+  // Sans jeton, ou avec un autre : rien.
+  assert.equal((await req(s, 'GET', '/api/hub/comptes')).code, 401);
+  assert.equal((await hub('GET', '/api/hub/comptes', undefined, 'mauvais-jeton-de-trente-caracteres')).code, 401);
+  // Le premier compte créé par le Hub est administrateur, même demandé « user », et ferme l'installation.
+  const premier = await hub('POST', '/api/hub/comptes', { username: 'chef', password: MDP, role: 'user' });
+  assert.equal(premier.code, 200, premier.texte);
+  assert.equal(premier.json.role, 'admin'); assert.equal(premier.json.protege, true); assert.ok(!('pw' in premier.json));
+  assert.equal((await req(s, 'GET', '/api/boot')).json.setup, false);
+  assert.equal((await req(s, 'POST', '/api/auth/register', { corps: { name: 'intrus', password: MDP, setupToken: 'jeton-d-essai' } })).code, 403);
+  assert.equal((await req(s, 'POST', '/api/auth/login', { corps: { name: 'chef', password: MDP } })).code, 200);
+  // Un second compte, puis les garde-fous.
+  const second = (await hub('POST', '/api/hub/comptes', { username: 'membre', password: MDP2, role: 'user' })).json;
+  assert.equal(second.role, 'user'); assert.equal(second.protege, false);
+  assert.equal((await hub('POST', '/api/hub/comptes', { username: 'MEMBRE', password: MDP2 })).code, 400, 'nom déjà pris');
+  assert.equal((await hub('POST', '/api/hub/comptes', { username: 'court', password: 'abc' })).code, 400, 'mot de passe trop court');
+  assert.equal((await hub('PATCH', '/api/hub/comptes/' + premier.json.id, { role: 'user' })).code, 409, 'dernier administrateur rétrogradé');
+  assert.equal((await hub('DELETE', '/api/hub/comptes/' + premier.json.id)).code, 403, 'compte d’origine supprimé');
+  assert.equal((await hub('PATCH', '/api/hub/comptes/' + second.id, { role: 'root' })).code, 400);
+  // Mot de passe changé par le Hub : l'ancien ne marche plus, les sessions tombent.
+  const sess = (await req(s, 'POST', '/api/auth/login', { corps: { name: 'membre', password: MDP2 } })).cookie;
+  assert.equal((await hub('POST', '/api/hub/comptes/' + second.id + '/motdepasse', { password: MDP3 })).code, 200);
+  assert.equal((await req(s, 'GET', '/api/conversations', { cookie: sess })).code, 401);
+  assert.equal((await req(s, 'POST', '/api/auth/login', { corps: { name: 'membre', password: MDP3 } })).code, 200);
+  assert.equal((await hub('PATCH', '/api/hub/comptes/' + second.id, { role: 'admin' })).json.role, 'admin');
+  assert.equal((await hub('DELETE', '/api/hub/comptes/' + second.id)).code, 200);
+  assert.deepEqual((await hub('GET', '/api/hub/comptes')).json.map(u => u.name), ['chef']);
+  assert.match(s.journal(), /"par":"hub:admin-du-hub"/);
+  assert.ok(!s.journal().includes(JETON) && !s.journal().includes(MDP3), 'secret dans le journal');
+  // Sans MUXAI_HUB_TOKEN, ces routes n'existent pas.
+  const sans = await lancer();
+  assert.equal((await req(sans, 'GET', '/api/hub/comptes', { entetes: { Authorization: 'Bearer ' + JETON } })).code, 404);
+  assert.equal((await req(sans, 'GET', '/api/boot')).json.hub, false);
+});
+
+test('outils MCP : une commande absente de ce serveur ne se rattache qu’à un connecteur sur un appareil relié', async () => {
+  const s = await lancer(); const a = await admin(s);
+  const absent = (await req(s, 'POST', '/api/mcps', { cookie: a, corps: { name: 'outil-absent', transport: 'stdio', command: 'commande-absente-de-ce-serveur', args: '' } })).json;
+  const present = (await req(s, 'POST', '/api/mcps', { cookie: a, corps: { name: 'outil-node', transport: 'stdio', command: 'node', args: '' } })).json;
+  const distant = (await req(s, 'POST', '/api/mcps', { cookie: a, corps: { name: 'outil-url', transport: 'http', url: 'https://exemple.invalid/mcp' } })).json;
+  const p = (await req(s, 'POST', '/api/providers', { cookie: a, corps: { type: 'claude-code', name: 'Claude ici' } })).json;
+  const r = await req(s, 'PATCH', '/api/providers/' + p.id, { cookie: a, corps: { mcpIds: [absent.id] } });
+  assert.equal(r.code, 400); assert.match(r.json.error, /appareil relié/);
+  assert.equal((await req(s, 'PATCH', '/api/providers/' + p.id, { cookie: a, corps: { mcpIds: [present.id, distant.id] } })).code, 200);
+});

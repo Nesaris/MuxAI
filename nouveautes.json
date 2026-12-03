@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.12.1",
+    "date": "2026-12-03",
+    "points": [
+      "Image sans npm ni npx : ils servent à poser Claude Code et Codex pendant la construction, puis restent dehors. Les outils MCP lancés par npx tournent sur un appareil relié ; MuxAI refuse de les rattacher à un connecteur de ce serveur.",
+      "Les comptes de MuxAI se gèrent depuis le Hub (Comptes services) : création du premier compte administrateur, rôle, mot de passe, suppression.",
+      "Installé par le Hub, MuxAI ne demande plus rien : le jeton d’installation et le jeton des comptes sont créés par le Hub."
+    ]
+  },
+  {
     "version": "0.11.1",
     "date": "2026-11-23",
     "points": [
