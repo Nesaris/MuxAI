@@ -47,6 +47,8 @@ cp .env.example .env && docker compose up -d --build
 
 From the [Nesaris Hub](https://github.com/Nesaris/Hub): **Extensions → MuxAI → Install**.
 
+Installed by a Hub that has an AI, MuxAI gets an **IA du Hub** connector on deployment: every AI of the Hub (Ollama, API providers) is offered as a model, with nothing to type. Standalone, MuxAI works without it.
+
 When MuxAI listens beyond the local machine, creating the first account requires a setup token: the one set in `MUXAI_SETUP_TOKEN`, otherwise one printed in the server log at startup.
 
 ## Security

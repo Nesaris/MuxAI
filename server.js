@@ -187,8 +187,9 @@ const isAdmin = u => u.role === 'admin';
 const canUse = (u, p) => !!p && (isAdmin(u) || !p.adminOnly);
 const CLI = new Set(['claude-code', 'codex']);
 function providerView(p, user) {
-  if (!isAdmin(user)) return { id: p.id, type: p.type, name: p.name, slash: p.slash || [] };
+  if (!isAdmin(user)) return { id: p.id, type: p.type, name: p.name, slash: p.slash || [], ...(p.hub ? { hub: true } : {}) };
   const { apiKey, env, seen, ...rest } = p;
+  if (p.hub) rest.baseUrl = 'passerelle du Hub';
   return { ...rest, hasKey: !!apiKey, env: envText(env) };
 }
 const convView = c => ({ id: c.id, title: c.title, projectId: c.projectId, agentId: c.agentId || null, providerId: c.providerId || null, model: c.model || '', modelLabel: c.modelLabel || '', archived: !!c.archived, updatedAt: c.updatedAt, running: runs.has(c.id) });
@@ -476,6 +477,35 @@ function decorate(p, list) {
   return list;
 }
 const modelCache = new Map();
+
+/* L'IA du Hub. Installé par un Hub qui a une IA, MuxAI reçoit l'adresse de sa passerelle
+   (MUXAI_HUB_IA_URL : API Ollama, avec un jeton propre à MuxAI dans le chemin) et en fait le
+   connecteur « IA du Hub », remis à jour à chaque démarrage : toutes les IA du Hub (Ollama,
+   fournisseurs par clé) s'y choisissent comme des modèles. Sans cette variable, MuxAI vit seul
+   et le connecteur disparaît. Son adresse ne s'affiche ni ne se modifie ici : elle porte le jeton. */
+// Un identifiant de la forme des autres (16 caractères hexadécimaux), fixe pour se retrouver d'un démarrage à l'autre.
+const HUB_IA_ID = '00000000000000a1';
+const HUB_IA = (() => {
+  try { const u = new URL(String(process.env.MUXAI_HUB_IA_URL || '')); return /^https?:$/.test(u.protocol) ? u.href.replace(/\/+$/, '') : ''; } catch { return ''; }
+})();
+function lierIaDuHub() {
+  const i = db.providers.findIndex(p => p.id === HUB_IA_ID);
+  if (!HUB_IA) {
+    if (i < 0) return;
+    db.providers.splice(i, 1);
+    for (const a of db.agents) if (a.providerId === HUB_IA_ID) { a.providerId = ''; a.model = ''; }
+    audit('connecteur.hub_retire', {});
+    save(); return;
+  }
+  const p = i >= 0 ? db.providers[i] : { id: HUB_IA_ID, name: 'IA du Hub', adminOnly: false };
+  const neuf = i < 0 || p.baseUrl !== HUB_IA;
+  Object.assign(p, { type: 'ollama', brand: '', baseUrl: HUB_IA, hub: true });
+  delete p.apiKey;
+  if (i < 0) db.providers.push(p);
+  modelCache.delete(HUB_IA_ID);
+  if (neuf) { audit(i < 0 ? 'connecteur.hub_cree' : 'connecteur.hub_mis_a_jour', {}); save(); }
+}
+lierIaDuHub();
 async function probe(p) {
   const hit = modelCache.get(p.id);
   if (hit && Date.now() - hit.at < 300000) return hit.data;
@@ -736,9 +766,14 @@ R('POST', '/api/providers', c => {
   if (!CLI.has(type) && !p.baseUrl) bad('URL requise');
   db.providers.push(p); save(); audit('connecteur.cree', { par: c.user.name, type: p.type, nom: p.name }); return providerView(p, c.user);
 }, { admin: true });
-R('PATCH', '/api/providers/:id', c => { const p = providerFields(c.body, any(db.providers, c)); save(); audit('connecteur.modifie', { par: c.user.name, nom: p.name, champs: Object.keys(c.body).slice(0, 20) }); return providerView(p, c.user); }, { admin: true });
+R('PATCH', '/api/providers/:id', c => {
+  const cible = any(db.providers, c);
+  // Le connecteur du Hub : seuls son nom et sa réserve aux administrateurs se règlent ici.
+  if (cible.hub) c.body = Object.fromEntries(Object.entries(c.body || {}).filter(([k]) => k === 'name' || k === 'adminOnly'));
+  const p = providerFields(c.body, cible); save(); audit('connecteur.modifie', { par: c.user.name, nom: p.name, champs: Object.keys(c.body).slice(0, 20) }); return providerView(p, c.user); }, { admin: true });
 R('DELETE', '/api/providers/:id', c => {
-  any(db.providers, c); stopRemote(c.p.id);
+  if (any(db.providers, c).hub) bad('Connecteur tenu par le Hub : retire le lien IA de MuxAI dans le Hub', 409);
+  stopRemote(c.p.id);
   db.providers = db.providers.filter(p => p.id !== c.p.id);
   for (const a of db.agents) if (a.providerId === c.p.id) { a.providerId = ''; a.model = ''; }
   save(); return { ok: true };

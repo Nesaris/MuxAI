@@ -290,3 +290,40 @@ test('outils MCP : une commande absente de ce serveur ne se rattache qu’à un 
   assert.equal(r.code, 400); assert.match(r.json.error, /appareil relié/);
   assert.equal((await req(s, 'PATCH', '/api/providers/' + p.id, { cookie: a, corps: { mcpIds: [present.id, distant.id] } })).code, 200);
 });
+
+test('IA du Hub : connecteur tenu par le Hub, adresse et jeton jamais montrés, ni modifiable ni supprimable ici, retiré sans le Hub', async () => {
+  const JETON_IA = 'ias_muxai_' + 'a'.repeat(64);
+  const vus = [];
+  const passerelle = http.createServer((q, r) => {
+    vus.push(q.url);
+    if (q.url === `/ia/${JETON_IA}/api/tags`) { r.setHeader('Content-Type', 'application/json'); return r.end(JSON.stringify({ models: [{ name: 'qwen3.8:9b' }, { name: 'kimi/kimi-k2' }] })); }
+    r.statusCode = 404; r.end('{}');
+  });
+  await new Promise(r => passerelle.listen(0, '127.0.0.1', r));
+  after(() => passerelle.close());
+  const url = `http://127.0.0.1:${passerelle.address().port}/ia/${JETON_IA}`;
+  const s = await lancer({ MUXAI_HUB_IA_URL: url });
+  const a = await admin(s);
+  const m = await membre(s, a);
+  const duHub = (await req(s, 'GET', '/api/boot', { cookie: a })).json.providers.find(p => p.hub);
+  assert.ok(duHub, 'connecteur absent');
+  assert.equal(duHub.name, 'IA du Hub'); assert.equal(duHub.hub, true);
+  assert.ok(!JSON.stringify(duHub).includes(JETON_IA), 'jeton de la passerelle montré à l’administrateur');
+  assert.ok((await req(s, 'GET', '/api/boot', { cookie: m })).json.providers.some(p => p.hub), 'invisible pour un membre');
+  const modeles = await req(s, 'GET', '/api/providers/00000000000000a1/models', { cookie: m });
+  assert.equal(modeles.code, 200, modeles.texte);
+  assert.deepEqual(modeles.json.models.map(x => x.id), ['qwen3.8:9b', 'kimi/kimi-k2']);
+  // Ni l'adresse ni la clé ne se changent ici ; le nom et la réserve aux administrateurs, si.
+  const p = await req(s, 'PATCH', '/api/providers/00000000000000a1', { cookie: a, corps: { baseUrl: 'http://attaquant.exemple', apiKey: 'cle', name: 'IA maison', adminOnly: true } });
+  assert.equal(p.code, 200, p.texte); assert.equal(p.json.name, 'IA maison'); assert.equal(p.json.adminOnly, true); assert.equal(p.json.hasKey, false);
+  assert.equal((await req(s, 'GET', '/api/providers/00000000000000a1/models', { cookie: a, entetes: {} })).json.ok, true, 'adresse modifiée');
+  assert.ok(!(await req(s, 'GET', '/api/boot', { cookie: m })).json.providers.some(x => x.hub), 'réservé aux administrateurs, mais visible du membre');
+  assert.equal((await req(s, 'DELETE', '/api/providers/00000000000000a1', { cookie: a })).code, 409);
+  assert.ok(!s.journal().includes(JETON_IA), 'jeton de la passerelle dans le journal');
+  // Le même MuxAI relancé sans le Hub : le connecteur s'en va.
+  lances.at(-1).kill('SIGKILL');
+  await new Promise(r => setTimeout(r, 200));
+  const seul = await lancer({ MUXAI_DATA: s.data });
+  const ra = (await req(seul, 'POST', '/api/auth/login', { corps: { name: 'admin', password: MDP } })).cookie;
+  assert.ok(!(await req(seul, 'GET', '/api/boot', { cookie: ra })).json.providers.some(x => x.hub));
+});

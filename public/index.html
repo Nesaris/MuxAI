@@ -431,7 +431,8 @@ function form(fields, vals, o) {
     e.preventDefault(); err.textContent = ''; btn.disabled = true;
     const out = {};
     for (const d of fields) {
-      if (d.type === 'checks') out[d.k] = $$(`input[name="${d.k}"]:checked`, f).map(x => x.value);
+      if (d.type === 'note') continue;
+      else if (d.type === 'checks') out[d.k] = $$(`input[name="${d.k}"]:checked`, f).map(x => x.value);
       else { const el = f.elements[d.k]; out[d.k] = d.type === 'checkbox' ? el.checked : el.value; }
     }
     try { await o.onSubmit(out); } catch (ex) { err.textContent = ex.message; }
@@ -439,6 +440,7 @@ function form(fields, vals, o) {
   } });
   for (const d of fields) {
     const v = vals[d.k];
+    if (d.type === 'note') { f.append(h('p', { class: 'note' }, d.text)); continue; }
     if (d.type === 'checks') {
       f.append(h('fieldset', {}, h('legend', {}, d.label), d.options.length ? d.options.map(([val, label]) => h('label', { class: 'check' }, h('input', { type: 'checkbox', name: d.k, value: val, checked: (v || []).includes(val) }), label)) : h('small', {}, d.empty)));
       continue;
@@ -1231,6 +1233,8 @@ const pages = {
         fields.push({ k: 'apiKey', label: 'Clé API pour charger la liste des modèles', type: 'password', ac: 'new-password', ph: edit.hasKey ? 'Clé enregistrée — laisser vide pour la garder' : 'facultatif', hint: `Sert uniquement à lister les modèles ${type === 'codex' ? 'OpenAI' : 'Anthropic'} à jour. Les messages passent toujours par le CLI.` });
         fields.push({ k: 'models', label: 'Liste manuelle des modèles', type: 'textarea', rows: 3, code: true, ph: type === 'codex' ? 'identifiant = Nom affiché' : 'opus\nsonnet\nhaiku', hint: 'Utilisée sans clé API. Un modèle par ligne : identifiant, ou « identifiant = Nom affiché ».' });
         fields.push({ k: 'extraArgs', label: 'Arguments supplémentaires', ph: 'facultatif' });
+      } else if (edit.hub) {
+        fields.push({ k: 'note', type: 'note', text: 'Tenu par le Hub qui a installé MuxAI : son adresse et ses IA se règlent dans le Hub (page IA). Il disparaît si le Hub retire le lien.' });
       } else {
         fields.push({ k: 'baseUrl', label: 'URL de base', list: 'urls', ph: type === 'ollama' ? 'http://127.0.0.1:11434' : 'https://api.x.ai/v1', hint: type === 'ollama' ? 'Adresse du serveur Ollama, sans /api.' : 'Se termine en général par /v1. Fonctionne avec xAI (Grok), OpenAI, OpenRouter, Mistral, LM Studio…' });
         fields.push({ k: 'apiKey', label: 'Clé API', type: 'password', ac: 'new-password', ph: edit.hasKey ? 'Clé enregistrée — laisser vide pour la garder' : type === 'ollama' ? 'facultatif' : '', hint: 'Stockée sur le serveur, jamais renvoyée au navigateur.' });
@@ -1246,7 +1250,7 @@ const pages = {
         const d = S.devices.find(x => x.id === p.deviceId), st = h('span', { class: 'st' }, 'Test…');
         const test = async fresh => { st.className = 'st'; st.textContent = 'Test…'; const j = await loadModels(p.id, fresh); st.className = 'st ' + (j.ok ? 'ok' : 'ko'); st.textContent = j.ok ? 'Connecté' : 'Injoignable'; st.title = j.info || ''; if (!j.ok && fresh) toast(j.info); };
         test(false);
-        return row(logo(brandOf(p) || { k: '', n: p.name }, 'sm'), p.name, [TYPES[p.type], isCli(p.type) ? (d ? 'sur ' + d.name : 'sur ce serveur') : p.baseUrl, (p.mcpIds || []).length && `${p.mcpIds.length} MCP`, p.adminOnly && 'admins'].filter(Boolean).join(' · '),
+        return row(logo(brandOf(p) || { k: '', n: p.name }, 'sm'), p.name, [p.hub ? 'toutes les IA du Hub' : TYPES[p.type], isCli(p.type) ? (d ? 'sur ' + d.name : 'sur ce serveur') : p.baseUrl, (p.mcpIds || []).length && `${p.mcpIds.length} MCP`, p.adminOnly && 'admins'].filter(Boolean).join(' · '),
           st, h('button', { class: 'btn', type: 'button', onclick: () => test(true) }, 'Tester'),
           isCli(p.type) && ib('dots', 'Autres actions', e => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); popMenu(r.left - 200, r.bottom + 4, [
             !p.deviceId && ['out', 'Reconnecter le compte', () => go('connectors', { wiz: true, brand: p.type, reconnect: p.id, auto: true, tab: openTab() })],
@@ -1256,7 +1260,7 @@ const pages = {
               toast(u.ok ? `Claude Code est à jour${u.version ? ' : ' + u.version : ''}` : 'Mise à jour impossible : ' + u.info); test(true);
             }],
             p.type === 'claude-code' && !p.deviceId && ['screen', 'Contrôle à distance (claude.ai/code)', () => go('connectors', { remote: p.id })],
-          ]); }), ib('pen', 'Modifier', () => go('connectors', p)), del('Supprimer le connecteur', '/api/providers/' + p.id, 'connectors'));
+          ]); }), ib('pen', 'Modifier', () => go('connectors', p)), !p.hub && del('Supprimer le connecteur', '/api/providers/' + p.id, 'connectors'));
       }) : h('div', { class: 'none' }, 'Aucun connecteur pour l’instant.')];
   },
 

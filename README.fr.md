@@ -108,7 +108,9 @@ Le jeton n’est jamais donné aux CLI : git le demande à un petit programme qu
 
 ## Hub Nesaris
 
-Dans le [Hub](https://github.com/Nesaris/Hub) : **Extensions → MuxAI → Installer**. Le Hub demande un jeton d’installation, que MuxAI réclame une seule fois pour créer le compte administrateur.
+Dans le [Hub](https://github.com/Nesaris/Hub) : **Extensions → MuxAI → Installer**. Les comptes se créent depuis **Comptes services** ; le premier est administrateur.
+
+Si le Hub a une IA (page IA : Ollama, fournisseurs par clé), MuxAI reçoit le connecteur **IA du Hub** à son déploiement : toutes ces IA s’y choisissent comme des modèles, sans rien saisir. Le Hub le tient à jour ; il ne s’efface ni ne se modifie dans MuxAI, et disparaît si le Hub retire le lien. Installé seul, MuxAI fonctionne sans.
 
 ## Docker
 

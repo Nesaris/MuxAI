@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.13.0",
+    "date": "2026-12-04",
+    "points": [
+      "Installé par un Hub qui a une IA, MuxAI reçoit le connecteur « IA du Hub » tout seul : Ollama et les fournisseurs du Hub se choisissent comme des modèles, sans rien saisir.",
+      "Ce connecteur est tenu par le Hub : son adresse ne s’affiche pas et ne se modifie pas ici, il disparaît si le Hub retire le lien. Seul, MuxAI fonctionne comme avant."
+    ]
+  },
+  {
     "version": "0.12.2",
     "date": "2026-12-04",
     "points": [

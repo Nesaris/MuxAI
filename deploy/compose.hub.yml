@@ -34,6 +34,9 @@ services:
       MUXAI_HUB_TOKEN: "{{config.MUXAI_JETON_HUB}}"
       # Clé maîtresse : scelle la base et les conversations. Gardée par le Hub, jamais sur le volume.
       MUXAI_KEY: "{{config.MASTER_KEY}}"
+      # L'IA du Hub (toutes ses IA, par sa passerelle) : posée par le Hub quand il en a une,
+      # vide sinon. MuxAI en fait le connecteur « IA du Hub ».
+      MUXAI_HUB_IA_URL: "{{provider.llm.chat.url}}"
 
 networks:
   hub:
