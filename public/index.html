@@ -106,12 +106,17 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 .md pre{position:relative;background:#0f0f0f;border:1px solid var(--line);border-radius:12px;padding:32px 14px 12px;overflow:auto}
 .md pre code{background:none;padding:0;font-size:13px;line-height:1.5;white-space:pre}
 .md pre .lang{position:absolute;top:8px;left:14px;font:11px var(--mono);color:var(--muted)}
-.md pre .copy{position:absolute;top:5px;right:6px;height:22px;padding:0 8px;border-radius:6px;color:var(--muted);font-size:12px}
+.md pre .copy{position:absolute;top:5px;right:6px;height:22px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:#161616;color:var(--muted);font-size:12px}
 .md pre .copy:hover{background:#262626;color:var(--text)}
 .md blockquote{border-left:3px solid var(--line);padding-left:12px;color:var(--muted)}
 .md hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 .md .tbl{overflow:auto}.md table{border-collapse:collapse;font-size:14px}
 .md th,.md td{border:1px solid var(--line);padding:5px 10px;text-align:left;vertical-align:top}.md th{background:#141414}
+.md strong{font-weight:650;color:#fff}.md del{opacity:.65}
+.md h6{margin:18px 0 6px;font-size:14px;font-weight:600;color:var(--muted)}
+.md li>ul,.md li>ol{margin:4px 0 6px}.md li>p{margin:0 0 6px}.md li>pre{margin:6px 0 8px}
+.md li.tache{list-style:none;margin-left:-20px}.md li.tache input{margin:0 7px 0 0;vertical-align:-2px;accent-color:#58c48a}
+.md math{font-size:1.12em}.md .mbloc{display:block;overflow-x:auto;overflow-y:hidden;margin:0 0 12px;padding:6px 0}
 .pill{position:relative}
 .slash{position:absolute;left:0;right:0;top:calc(100% + 8px);z-index:4;display:none;max-height:300px;overflow:auto;background:#1f1f1f;border:1px solid #303030;border-radius:14px;padding:6px;box-shadow:0 12px 32px rgba(0,0,0,.6)}
 .slash.show{display:block}
@@ -326,61 +331,254 @@ const LOGO = `<svg class="brand" viewBox="13 37 743.7 182" role="img" aria-label
 const brand = () => h('span', { class: 'brandbox', html: LOGO });
 const dot = c => h('span', { class: 'dot', style: `background:${c || '#777'}` });
 
-/* ───────── Markdown (rendu local, tout est échappé) ───────── */
+/* ───────── Markdown et formules (rendu local, tout est échappé) ───────── */
 const esc = s => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-function inline(s) {
-  const codes = [];
-  s = esc(s).replace(/`([^`\n]+)`/g, (_, c) => { codes.push(c); return '\u0000' + (codes.length - 1) + '\u0000'; });
-  s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/(^|[^*\w])\*([^*\s][^*\n]*?)\*(?!\w)/g, '$1<em>$2</em>')
-    .replace(/~~([^~\n]+)~~/g, '<del>$1</del>')
-    .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
-  return s.replace(/\u0000(\d+)\u0000/g, (_, i) => '<code>' + codes[i] + '</code>');
+
+/* Formules : un sous-ensemble de LaTeX traduit en MathML, que le navigateur dessine
+   seul (aucune bibliothèque). Ce qui n'est pas compris reste lisible tel quel. */
+const TEX_SYM = { alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ϵ', varepsilon: 'ε', zeta: 'ζ', eta: 'η', theta: 'θ', vartheta: 'ϑ', iota: 'ι', kappa: 'κ', lambda: 'λ', mu: 'μ', nu: 'ν', xi: 'ξ', pi: 'π', varpi: 'ϖ', rho: 'ρ', sigma: 'σ', tau: 'τ', upsilon: 'υ', phi: 'ϕ', varphi: 'φ', chi: 'χ', psi: 'ψ', omega: 'ω',
+  Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ', Xi: 'Ξ', Pi: 'Π', Sigma: 'Σ', Upsilon: 'Υ', Phi: 'Φ', Psi: 'Ψ', Omega: 'Ω', infty: '∞', partial: '∂', nabla: '∇', hbar: 'ℏ', ell: 'ℓ', emptyset: '∅', varnothing: '∅', Re: 'ℜ', Im: 'ℑ', aleph: 'ℵ', degree: '°', prime: '′' };
+const TEX_OP = { times: '×', cdot: '⋅', div: '÷', pm: '±', mp: '∓', ast: '∗', star: '⋆', circ: '∘', bullet: '•', approx: '≈', simeq: '≃', cong: '≅', sim: '∼', neq: '≠', ne: '≠', le: '≤', leq: '≤', ge: '≥', geq: '≥', ll: '≪', gg: '≫', equiv: '≡', propto: '∝',
+  to: '→', rightarrow: '→', leftarrow: '←', gets: '←', leftrightarrow: '↔', Rightarrow: '⇒', Leftarrow: '⇐', Leftrightarrow: '⇔', implies: '⟹', iff: '⟺', mapsto: '↦', uparrow: '↑', downarrow: '↓',
+  in: '∈', notin: '∉', ni: '∋', subset: '⊂', supset: '⊃', subseteq: '⊆', supseteq: '⊇', cup: '∪', cap: '∩', setminus: '∖', forall: '∀', exists: '∃', neg: '¬', lnot: '¬', land: '∧', wedge: '∧', lor: '∨', vee: '∨', oplus: '⊕', otimes: '⊗',
+  perp: '⊥', parallel: '∥', mid: '∣', angle: '∠', ldots: '…', cdots: '⋯', vdots: '⋮', ddots: '⋱', dots: '…', therefore: '∴', because: '∵', langle: '⟨', rangle: '⟩', lfloor: '⌊', rfloor: '⌋', lceil: '⌈', rceil: '⌉', vert: '|', Vert: '‖', '|': '‖',
+  '{': '{', '}': '}', '%': '%', '#': '#', '&': '&', $: '$', _: '_' };
+const TEX_GRAND = { sum: '∑', prod: '∏', coprod: '∐', bigcup: '⋃', bigcap: '⋂', int: '∫', iint: '∬', iiint: '∭', oint: '∮' };
+const TEX_FN = new Set(['sin', 'cos', 'tan', 'cot', 'sec', 'csc', 'arcsin', 'arccos', 'arctan', 'sinh', 'cosh', 'tanh', 'log', 'ln', 'lg', 'exp', 'lim', 'max', 'min', 'sup', 'inf', 'det', 'gcd', 'deg', 'dim', 'ker', 'arg', 'mod', 'Pr']);
+const TEX_LIMITES = new Set(['sum', 'prod', 'coprod', 'bigcup', 'bigcap', 'lim', 'max', 'min', 'sup', 'inf']);
+const TEX_ACCENT = { hat: '^', widehat: '^', bar: '¯', overline: '¯', vec: '→', overrightarrow: '→', dot: '˙', ddot: '¨', tilde: '~', widetilde: '~' };
+const TEX_ESPACE = { ',': '0.17em', ':': '0.22em', '>': '0.22em', ';': '0.28em', ' ': '0.25em', quad: '1em', qquad: '2em', '!': '-0.17em', enspace: '0.5em' };
+
+function texVersMathml(src, bloc) {
+  const t = src.match(/\\[a-zA-Z]+|\\[^a-zA-Z]|\d+(?:\.\d+)?|\s+|./gsu) || [];
+  let i = 0, prof = 0;
+  const fin = () => i >= t.length;
+  const blanc = () => { while (!fin() && /^\s+$/.test(t[i])) i++; };
+  const arg = () => { blanc(); if (fin()) throw new Error('argument manquant'); return atome(); };
+  const brut = () => {   // {texte} tel quel, pour \text
+    blanc();
+    if (t[i] !== '{') return t[i++] || '';
+    let n = 0, s = ''; i++;
+    while (!fin()) { const x = t[i++]; if (x === '{') n++; else if (x === '}' && n-- === 0) return s; s += x; }
+    throw new Error('accolade non fermée');
+  };
+  function groupe(fermant) {
+    if (++prof > 40) throw new Error('trop imbriqué');
+    const out = [];
+    while (!fin()) {
+      blanc(); if (fin()) break;
+      if (fermant && fermant(t[i])) break;
+      if (t[i] === '}') throw new Error('accolade en trop');
+      let base = atome();
+      let sub = null, sup = null;
+      for (;;) {
+        blanc();
+        if (t[i] === '_' && sub === null) { i++; sub = arg(); }
+        else if (t[i] === '^' && sup === null) { i++; sup = arg(); }
+        else if (t[i] === "'" ) { i++; sup = (sup || '') + '<mo>′</mo>'; }
+        else break;
+      }
+      if (sub !== null || sup !== null) {
+        const sous = base.includes(' data-lim=""'), b = base.replace(' data-lim=""', '');
+        if (sous && bloc) base = sub !== null && sup !== null ? `<munderover>${b}${sub}${sup}</munderover>` : sub !== null ? `<munder>${b}${sub}</munder>` : `<mover>${b}${sup}</mover>`;
+        else base = sub !== null && sup !== null ? `<msubsup>${b}${sub}${sup}</msubsup>` : sub !== null ? `<msub>${b}${sub}</msub>` : `<msup>${b}${sup}</msup>`;
+      }
+      out.push(base.replace(' data-lim=""', ''));
+    }
+    prof--;
+    return out.join('');
+  }
+  function environnement(nom) {
+    const lignes = [[]];
+    let cellule = '';
+    const fermer = () => { lignes.at(-1).push(cellule); cellule = ''; };
+    for (;;) {
+      if (fin()) throw new Error('environnement non fermé');
+      cellule += groupe(x => x === '&' || x === '\\\\' || x === '\\end');
+      if (t[i] === '&') { i++; fermer(); }
+      else if (t[i] === '\\\\') { i++; fermer(); lignes.push([]); }
+      else { i++; const n = brut(); if (n !== nom) throw new Error('fin d’environnement inattendue'); fermer(); break; }
+    }
+    if (lignes.length > 1 && lignes.at(-1).length === 1 && !lignes.at(-1)[0]) lignes.pop();
+    const table = `<mtable${/cases|align|split|gathered/.test(nom) ? ' columnalign="left"' : ''}>${lignes.map(l => `<mtr>${l.map(c => `<mtd><mrow>${c}</mrow></mtd>`).join('')}</mtr>`).join('')}</mtable>`;
+    const bords = { pmatrix: ['(', ')'], bmatrix: ['[', ']'], Bmatrix: ['{', '}'], vmatrix: ['|', '|'], Vmatrix: ['‖', '‖'], cases: ['{', ''] }[nom];
+    return bords ? `<mrow><mo>${esc(bords[0])}</mo>${table}${bords[1] ? `<mo>${esc(bords[1])}</mo>` : ''}</mrow>` : table;
+  }
+  function atome() {
+    const x = t[i++];
+    if (x === '{') { const g = groupe(y => y === '}'); if (t[i] !== '}') throw new Error('accolade non fermée'); i++; return /^<m[no]>[,.]<\/m[no]>$/.test(g) ? `<mn>${g.slice(4, -5)}</mn>` : `<mrow>${g}</mrow>`; }
+    if (/^\d/.test(x)) return `<mn>${x}</mn>`;
+    if (/^\p{L}$/u.test(x)) return `<mi>${esc(x)}</mi>`;
+    if (x === '.' && t[i] === '.' && t[i + 1] === '.') { i += 2; return '<mi>…</mi>'; }
+    if (x === '-') return '<mo>−</mo>';
+    if (x === '~') return '<mspace width="0.25em"></mspace>';
+    if (x[0] !== '\\') return `<mo>${esc(x)}</mo>`;
+    const c = x.slice(1);
+    if (c in TEX_ESPACE) return `<mspace width="${TEX_ESPACE[c]}"></mspace>`;
+    if (c === '\\') return '<mspace linebreak="newline"></mspace>';
+    if (c === 'frac' || c === 'dfrac' || c === 'tfrac' || c === 'cfrac') { const a = arg(); return `<mfrac>${a}${arg()}</mfrac>`; }
+    if (c === 'binom') { const a = arg(); return `<mrow><mo>(</mo><mfrac linethickness="0">${a}${arg()}</mfrac><mo>)</mo></mrow>`; }
+    if (c === 'sqrt') {
+      blanc();
+      if (t[i] === '[') { i++; const n = groupe(y => y === ']'); i++; return `<mroot>${arg()}<mrow>${n}</mrow></mroot>`; }
+      return `<msqrt>${arg()}</msqrt>`;
+    }
+    if (c === 'text' || c === 'textrm' || c === 'mbox' || c === 'textit' || c === 'textbf') return `<mtext${c === 'textbf' ? ' style="font-weight:bold"' : c === 'textit' ? ' style="font-style:italic"' : ''}>${esc(brut())}</mtext>`;
+    if (c === 'mathrm' || c === 'operatorname' || c === 'mathit') { const s = brut(); return `<mi${c === 'mathit' ? '' : ' mathvariant="normal"'}>${esc(s.replace(/\\,|\s/g, ''))}</mi>`; }
+    if (c === 'mathbf' || c === 'boldsymbol' || c === 'bm') return `<mrow style="font-weight:bold">${arg()}</mrow>`;
+    if (c === 'mathbb') { const s = brut(); const bb = { R: 'ℝ', N: 'ℕ', Z: 'ℤ', Q: 'ℚ', C: 'ℂ', P: 'ℙ' }; return `<mi mathvariant="normal">${esc([...s].map(k => bb[k] || k).join(''))}</mi>`; }
+    if (c === 'mathcal' || c === 'mathscr') return `<mi>${esc(brut())}</mi>`;
+    if (c in TEX_ACCENT) return `<mover accent="true">${arg()}<mo>${TEX_ACCENT[c]}</mo></mover>`;
+    if (c === 'underline') return `<munder>${arg()}<mo>_</mo></munder>`;
+    if (c === 'left' || c === 'right' || c === 'bigl' || c === 'bigr' || c === 'Bigl' || c === 'Bigr' || c === 'big' || c === 'Big') {
+      blanc(); const d = t[i++] || '';
+      if (d === '.') return '';
+      const s = d[0] === '\\' ? (TEX_OP[d.slice(1)] || d.slice(1)) : d;
+      return `<mo${c === 'left' || c === 'right' ? ' stretchy="true"' : ''}>${esc(s)}</mo>`;
+    }
+    if (c === 'begin') { const n = brut(); return environnement(n); }
+    if (c === 'displaystyle' || c === 'textstyle' || c === 'limits' || c === 'nolimits') return '';
+    if (c in TEX_GRAND) return `<mo largeop="true"${TEX_LIMITES.has(c) ? ' data-lim=""' : ''}>${TEX_GRAND[c]}</mo>`;
+    if (TEX_FN.has(c)) return `<mi${TEX_LIMITES.has(c) ? ' data-lim=""' : ''}>${c}</mi>`;
+    if (c in TEX_SYM) return `<mi>${TEX_SYM[c]}</mi>`;
+    if (c in TEX_OP) return `<mo>${esc(TEX_OP[c])}</mo>`;
+    return `<mtext>${esc(x)}</mtext>`;
+  }
+  const corps = groupe(null);
+  return `<math${bloc ? ' display="block"' : ''}><mrow>${corps}</mrow></math>`;
 }
-function md(src, depth = 0) {
-  const L = src.replace(/\r/g, '').split('\n'); let out = '', i = 0, m;
-  const special = l => /^(\s*```|#{1,4}\s|\s*>|\s*([-*+]|\d+[.)])\s+|\s*([-*_])(\s*\3){2,}\s*$)/.test(l);
-  const cells = s => s.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+function formule(tex, bloc) {
+  tex = tex.trim();
+  if (tex && tex.length <= 4000) {
+    try { return `<span class="${bloc ? 'mbloc' : 'mlig'}" title="${esc(tex)}">${texVersMathml(tex, bloc)}</span>`; } catch { /* rendu brut ci-dessous */ }
+  }
+  return `<code>${esc(tex)}</code>`;
+}
+
+/* En ligne : code, formules, échappements et liens sont mis de côté avant les
+   emphases, pour qu'un astérisque ou un tiret bas dedans reste ce qu'il est. */
+function inline(s) {
+  const pile = [];
+  const garder = html => '\u0000' + (pile.push(html) - 1) + '\u0000';
+  s = s.replace(/(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/g, (_, _b, c) => garder('<code>' + esc(c.replace(/^ (.+) $/, '$1')) + '</code>'))
+    .replace(/\\\$/g, () => garder('$'))
+    .replace(/\$\$([\s\S]+?)\$\$/g, (_, m) => garder(formule(m, true)))
+    .replace(/\\\[([\s\S]+?)\\\]/g, (_, m) => garder(formule(m, true)))
+    .replace(/\\\(([\s\S]+?)\\\)/g, (_, m) => garder(formule(m, false)))
+    .replace(/\$(?=\S)([^$\n]*?[^\s\\$])\$(?!\d)/g, (_, m) => garder(formule(m, false)))
+    .replace(/\\([\\`*_{}[\]()#+\-.!|~<>])/g, (_, c) => garder(esc(c)))
+    .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, txt, u) => garder(`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${inline(txt)}</a>`))
+    .replace(/<(https?:\/\/[^\s>]+)>|https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"»]/g, (m, u) => { u = u || m; return garder(`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>`); });
+  s = esc(s)
+    .replace(/\*\*\*(?=\S)([\s\S]*?\S)\*\*\*/g, '<strong><em>$1</em></strong>')
+    .replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[^\p{L}\p{N}_])__(?=\S)([\s\S]*?\S)__(?![\p{L}\p{N}_])/gu, '$1<strong>$2</strong>')
+    .replace(/(^|[^*\p{L}\p{N}])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?![*\p{L}\p{N}])/gu, '$1<em>$2</em>')
+    .replace(/(^|[^\p{L}\p{N}_])_(?=[^\s_])([^_\n]*?[^\s_])_(?![\p{L}\p{N}_])/gu, '$1<em>$2</em>')
+    .replace(/~~(?=\S)([^~\n]*?\S)~~/g, '<del>$1</del>');
+  return s.replace(/\u0000(\d+)\u0000/g, (_, n) => pile[n]);
+}
+
+/* Blocs : titres, citations, listes imbriquées (à cocher aussi), tableaux,
+   blocs de code (``` ou ~~~, même dans une liste) et formules en bloc. */
+const RE_PUCE = /^(\s*)([-*+]|\d{1,9}[.)])(\s+)(.*)$/;
+const RE_CLOTURE = /^(\s*)(`{3,}|~{3,})\s*([^\s`]*)/;
+const indent = l => l.match(/^\s*/)[0].replace(/\t/g, '    ').length;
+const dedent = (l, n) => { let k = 0, j = 0; while (j < l.length && k < n && (l[j] === ' ' || l[j] === '\t')) { k += l[j] === '\t' ? 4 : 1; j++; } return l.slice(j); };
+const special = l => RE_CLOTURE.test(l) || /^\s{0,3}(#{1,6}\s|>|\$\$|\\\[)/.test(l) || RE_PUCE.test(l) || /^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(l);
+
+function blocs(L, depth) {
+  const out = [];
+  let i = 0, m;
+  const cells = s => s.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(c => c.trim());
   while (i < L.length) {
     const l = L[i];
     if (!l.trim()) { i++; continue; }
-    if ((m = /^\s*```\s*([\w+#.-]*)/.exec(l))) {
+    if ((m = RE_CLOTURE.exec(l))) {
+      const marge = m[1].length, fermeture = new RegExp('^\\s*' + (m[2][0] === '`' ? '`' : '~') + '{' + m[2].length + ',}\\s*$');
       const buf = []; i++;
-      while (i < L.length && !/^\s*```\s*$/.test(L[i])) buf.push(L[i++]);
+      while (i < L.length && !fermeture.test(L[i])) buf.push(dedent(L[i++], marge));
       i++;
-      out += `<pre>${m[1] ? `<span class="lang">${esc(m[1])}</span>` : ''}<button class="copy" type="button">Copier</button><code>${esc(buf.join('\n'))}</code></pre>`;
+      out.push({ t: 'code', h: `<pre>${m[3] ? `<span class="lang">${esc(m[3])}</span>` : ''}<button class="copy" type="button">Copier</button><code>${esc(buf.join('\n'))}</code></pre>` });
       continue;
     }
-    if ((m = /^(#{1,4})\s+(.*)$/.exec(l))) { const n = m[1].length + 1; out += `<h${n}>${inline(m[2])}</h${n}>`; i++; continue; }
-    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)) { out += '<hr>'; i++; continue; }
+    if ((m = /^\s*(\$\$|\\\[)(.*)$/.exec(l))) {
+      const ferme = m[1] === '$$' ? '$$' : '\\]';
+      let reste = m[2], j = i, tex = '';
+      for (;;) {
+        const k = reste.indexOf(ferme);
+        if (k >= 0) { tex += reste.slice(0, k); reste = reste.slice(k + ferme.length); break; }
+        tex += reste + '\n';
+        if (++j >= L.length) { tex = null; break; }
+        reste = L[j];
+      }
+      if (tex !== null) {
+        out.push({ t: 'math', h: formule(tex, true) });
+        i = j + 1;
+        if (reste.trim()) { L = [...L.slice(0, i), reste, ...L.slice(i)]; }
+        continue;
+      }
+    }
+    if ((m = /^\s{0,3}(#{1,6})\s+(.*?)(\s+#+)?\s*$/.exec(l))) { const n = Math.min(m[1].length + 1, 6); out.push({ t: 'h', h: `<h${n}>${inline(m[2])}</h${n}>` }); i++; continue; }
+    if (/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(l)) { out.push({ t: 'hr', h: '<hr>' }); i++; continue; }
     if (/^\s*>/.test(l)) {
       const buf = [];
-      while (i < L.length && /^\s*>/.test(L[i])) buf.push(L[i++].replace(/^\s*>\s?/, ''));
-      out += depth < 8 ? `<blockquote>${md(buf.join('\n'), depth + 1)}</blockquote>` : `<p>${inline(buf.join('\n')).replace(/\n/g, '<br>')}</p>`; continue;
-    }
-    if (/^\s*\|.*\|\s*$/.test(l) && i + 1 < L.length && /^\s*\|?\s*:?-{2,}[\s|:-]*$/.test(L[i + 1])) {
-      const hd = cells(l), rows = []; i += 2;
-      while (i < L.length && L[i].includes('|') && L[i].trim()) rows.push(cells(L[i++]));
-      out += `<div class="tbl"><table><thead><tr>${hd.map(c => `<th>${inline(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${inline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+      while (i < L.length && (/^\s*>/.test(L[i]) || (L[i].trim() && buf.length && buf.at(-1).trim() && !special(L[i])))) buf.push(L[i++].replace(/^\s*>\s?/, ''));
+      out.push({ t: 'q', h: depth < 8 ? `<blockquote>${rendre(blocs(buf, depth + 1))}</blockquote>` : `<p>${inline(buf.join('\n')).replace(/\n/g, '<br>')}</p>` });
       continue;
     }
-    if ((m = /^\s*([-*+]|\d+[.)])\s+/.exec(l))) {
-      const tag = /\d/.test(m[1]) ? 'ol' : 'ul', items = [];
+    if (/\|/.test(l) && i + 1 < L.length && /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(L[i + 1])) {
+      const hd = cells(l), al = cells(L[i + 1]).map(c => /^:-+:$/.test(c) ? 'center' : /-:$/.test(c) ? 'right' : ''), rows = []; i += 2;
+      while (i < L.length && L[i].includes('|') && L[i].trim()) rows.push(cells(L[i++]));
+      const st = k => al[k] ? ` style="text-align:${al[k]}"` : '';
+      out.push({ t: 'tbl', h: `<div class="tbl"><table><thead><tr>${hd.map((c, k) => `<th${st(k)}>${inline(c)}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${hd.map((_, k) => `<td${st(k)}>${inline(r[k] || '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` });
+      continue;
+    }
+    if ((m = RE_PUCE.exec(l)) && depth < 12) {
+      const base = indent(l), ordonnee = /\d/.test(m[2]), items = [];
+      const debut = ordonnee ? parseInt(m[2], 10) : 1;
+      let lache = false;
       while (i < L.length) {
-        const mm = /^\s*(?:[-*+]|\d+[.)])\s+(.*)$/.exec(L[i]);
-        if (mm) { items.push(mm[1]); i++; }
-        else if (items.length && /^\s{2,}\S/.test(L[i]) && !/^\s*```/.test(L[i])) { items[items.length - 1] += '\n' + L[i].trim(); i++; }
-        else break;
+        const p = RE_PUCE.exec(L[i]);
+        if (!p || indent(L[i]) !== base || /\d/.test(p[2]) !== ordonnee) break;
+        const contenu = base + p[2].length + Math.min(p[3].replace(/\t/g, '    ').length, 4);
+        const lignes = [p[4]]; i++;
+        while (i < L.length) {
+          const x = L[i];
+          if (!x.trim()) {
+            let j = i; while (j < L.length && !L[j].trim()) j++;
+            if (j < L.length && indent(L[j]) > base) { lache = true; for (; i < j; i++) lignes.push(''); continue; }
+            if (j < L.length && RE_PUCE.test(L[j]) && indent(L[j]) === base) lache = true;
+            break;
+          }
+          if (indent(x) > base) { lignes.push(dedent(x, Math.min(indent(x), contenu))); i++; continue; }
+          if (!special(x) && lignes.at(-1).trim()) { lignes.push(x.trim()); i++; continue; }
+          break;
+        }
+        while (i < L.length && !L[i].trim()) {
+          let j = i; while (j < L.length && !L[j].trim()) j++;
+          if (j < L.length && RE_PUCE.test(L[j]) && indent(L[j]) === base && /\d/.test(RE_PUCE.exec(L[j])[2]) === ordonnee) i = j; else break;
+        }
+        let tache = '';
+        const c = /^\[([ xX])\]\s+/.exec(lignes[0]);
+        if (c) { tache = `<input type="checkbox" disabled${c[1] === ' ' ? '' : ' checked'}> `; lignes[0] = lignes[0].slice(c[0].length); }
+        const enfants = blocs(lignes, depth + 1);
+        const corps = !lache && enfants.length && enfants[0].t === 'p' ? enfants[0].in + rendre(enfants.slice(1)) : rendre(enfants);
+        items.push(`<li${tache ? ' class="tache"' : ''}>${tache}${corps}</li>`);
       }
-      out += `<${tag}>${items.map(t => `<li>${inline(t).replace(/\n/g, '<br>')}</li>`).join('')}</${tag}>`; continue;
+      const tag = ordonnee ? 'ol' : 'ul';
+      out.push({ t: 'liste', h: `<${tag}${ordonnee && debut !== 1 ? ` start="${debut}"` : ''}>${items.join('')}</${tag}>` });
+      continue;
     }
     const buf = [];
-    while (i < L.length && L[i].trim() && !special(L[i])) buf.push(L[i++]);
-    if (!buf.length) buf.push(L[i++]);
-    out += `<p>${inline(buf.join('\n')).replace(/\n/g, '<br>')}</p>`;
+    while (i < L.length && L[i].trim() && (!buf.length || !special(L[i]))) buf.push(L[i++]);
+    const html = inline(buf.map(x => x.trim()).join('\n')).replace(/\n/g, '<br>');
+    out.push({ t: 'p', in: html, h: `<p>${html}</p>` });
   }
   return out;
 }
+const rendre = b => b.map(x => x.h).join('');
+function md(src, depth = 0) { return rendre(blocs(String(src).replace(/\r|\u0000/g, '').split('\n'), depth)); }
 
 /* ───────── État ───────── */
 const S = { me: null, setup: false, openSignup: false, providers: [], agents: [], projects: [], convs: [], devices: [], mcps: [],

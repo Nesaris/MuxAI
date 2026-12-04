@@ -327,3 +327,22 @@ test('IA du Hub : connecteur tenu par le Hub, adresse et jeton jamais montrés, 
   const ra = (await req(seul, 'POST', '/api/auth/login', { corps: { name: 'admin', password: MDP } })).cookie;
   assert.ok(!(await req(seul, 'GET', '/api/boot', { cookie: ra })).json.providers.some(x => x.hub));
 });
+
+test('rendu des réponses : gras, italique, code, listes imbriquées, tableaux et formules, sans jamais laisser passer de balise', () => {
+  const page = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  const code = page.slice(page.indexOf('/* ───────── Markdown'), page.indexOf('/* ───────── État'));
+  const md = new Function(code + '; return md;')();
+  const r = md('Texte **gras avec *italique* dedans**, __gras__, _italique_, ***les deux***, `code`, snake_case_nom.\n\n1. un\n   - deux\n     ```bash\n     echo ok\n     ```\n- [x] fait\n\n~~~py\nx = 1\n~~~\n\n$$2000 \\times 2000 = 4\\,000\\,000$$\nAire : $A = \\pi r^2$, prix 5 $ et 10 $.\n\n| a | b |\n|:--|--:|\n| 1 | 2 |');
+  for (const attendu of ['<strong>gras avec <em>italique</em> dedans</strong>', '<strong>gras</strong>', '<em>italique</em>', '<strong><em>les deux</em></strong>', '<code>code</code>', 'snake_case_nom', '<ol><li>un<ul><li>deux<pre>', '<code>echo ok</code>', 'type="checkbox" disabled checked', '<span class="lang">py</span>', '<math display="block">', '<mo>×</mo>', '<msup><mi>r</mi><mn>2</mn></msup>', 'prix 5 $ et 10 $', 'style="text-align:right"'])
+    assert.ok(r.includes(attendu), attendu);
+  // Rien d'exécutable, où que le texte hostile se cache.
+  const hostile = md('<script>alert(1)</script> **<img src=x onerror=a()>** [x](javascript:a()) [y](https://a.b/"onmouseover="a())\n\n$\\text{<svg onload=a()>}$ $$\\mathrm{"><b>}$$\n\n| <i>t</i> |\n|---|\n| `<u>` |\n\n```html\n<script>a()</script>\n```');
+  assert.doesNotMatch(hostile, /<(script|img|svg|i|u|b)[\s>]/i);
+  assert.doesNotMatch(hostile, /href="javascript:|"onmouseover=/i);
+  // Une réponse en cours d'écriture ou piégée reste lisible, et vite rendue.
+  assert.match(md('Formule : $$x^2 +'), /\$\$x\^2 \+/);
+  assert.match(md('Voici :\n```js\nconst a = 1;'), /<code>const a = 1;<\/code>/);
+  const t0 = Date.now();
+  for (const s of ['`a'.repeat(20000), '**a'.repeat(20000), '$' + '{'.repeat(3000) + '$', '  '.repeat(3000) + '- x\n'.repeat(2000), '\\frac{'.repeat(3000)]) md(s);
+  assert.ok(Date.now() - t0 < 3000, 'rendu trop lent sur une entrée piégée');
+});

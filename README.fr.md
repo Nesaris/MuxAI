@@ -12,6 +12,7 @@ Le serveur tourne en continu chez toi ou sur un VPS. Une réponse lancée contin
 - **Projets** : instructions, contexte et dossier de travail communs à un groupe de conversations.
 - **Multi-comptes** : le premier compte créé est administrateur.
 - **Historique** : recherche plein texte ; clic droit sur une conversation (ou bouton « … ») pour renommer, déplacer vers un projet, archiver, exporter en Markdown ou supprimer.
+- **Réponses mises en forme** : Markdown complet (listes imbriquées, cases à cocher, tableaux, blocs de code avec bouton « Copier ») et formules mathématiques dessinées par le navigateur (MathML), sans bibliothèque.
 
 ## Lancer
 

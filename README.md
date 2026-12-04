@@ -29,6 +29,7 @@ Claude Code and Codex are tied to a terminal on one machine. MuxAI puts them beh
 - **MCP tools** — a ready-made catalogue (Blender, Fusion, Canva, Figma, Notion, GitHub…) with a hosted install command that checks what is already there and only installs what is missing. Tools started by a command (`npx`, `uvx`…) run on a linked device: the Docker image ships without npm or npx.
 - **GitHub access** — one token, then the organizations and repositories open to the AIs, ticked one by one.
 - **Multi-account**, full-text search, archives, Markdown export, responsive interface.
+- **Rich answers**: Markdown (nested lists, task lists, tables, code blocks with a copy button) and math formulas drawn natively as MathML, no external library.
 - **Zero dependencies** — one `server.js`, one `index.html`, one agent file.
 
 ## Quick start

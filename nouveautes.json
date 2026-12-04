@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.14.0",
+    "date": "2026-12-04",
+    "points": [
+      "Réponses mieux mises en forme : gras, italique, gras dans l’italique, __soulignés__ en gras, barré, listes imbriquées et cases à cocher, blocs de code dans une liste, blocs ~~~, tableaux alignés, liens tapés en clair.",
+      "Formules mathématiques dessinées ($…$, $$…$$, \\(…\\), \\[…\\]) : fractions, racines, puissances, sommes, matrices, lettres grecques ; une formule incomprise reste lisible telle quelle.",
+      "Bouton « Copier » plus visible sur chaque bloc de code."
+    ]
+  },
+  {
     "version": "0.13.0",
     "date": "2026-12-04",
     "points": [
