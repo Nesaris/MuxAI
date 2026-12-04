@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.12.2",
+    "date": "2026-12-04",
+    "points": [
+      "Image : paquets du système remis au niveau du jour de chaque publication, jamais repris d’un cache plus ancien."
+    ]
+  },
+  {
     "version": "0.12.1",
     "date": "2026-12-03",
     "points": [

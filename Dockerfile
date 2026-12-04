@@ -15,7 +15,10 @@ FROM ${NODE_IMAGE}
 # dépôts, python3 et openssh-client pour leurs outils, ripgrep pour la recherche.
 # Pas de npm, npx, corepack ni yarn : MuxAI n'a aucune dépendance npm, et les
 # outils MCP lancés par npx tournent sur les appareils reliés.
-RUN apt-get update && apt-get upgrade -y --no-install-recommends \
+# Le jour de la mise à niveau est passé par la publication : la couche n'est
+# jamais reprise d'un cache plus ancien que ce jour.
+ARG MISE_A_NIVEAU=inconnu
+RUN : "$MISE_A_NIVEAU" && apt-get update && apt-get upgrade -y --no-install-recommends \
  && apt-get install -y --no-install-recommends git ca-certificates ripgrep curl python3 openssh-client tzdata \
  && rm -rf /var/lib/apt/lists/* \
  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /opt/yarn-* /usr/local/bin/yarn /usr/local/bin/yarnpkg
