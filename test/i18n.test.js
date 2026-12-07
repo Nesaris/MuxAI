@@ -28,6 +28,9 @@ test('every sentence exists in all six languages, with the same placeholders', (
 test('mini app: written in English, every visible sentence has its translations', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'miniapp.html'), 'utf8');
   assert.match(html, /<html lang="en">/);
+  assert.match(html, /href: '\/\?retour=miniapp'/, 'signing in from the mini app comes back to it');
+  const index = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  assert.match(index, /get\('retour'\) === 'miniapp'\) return location\.replace\('\/miniapp'\)/, 'fixed destination only');
   const cles = [...html.matchAll(/data-tp?="([^"]+)"/g), ...html.matchAll(/\bt\('([^']+)'/g)].map(m => m[1]);
   assert.ok(cles.length >= 20);
   for (const k of cles) assert.ok(I18N.T.fr[k], `untranslated: ${k}`);

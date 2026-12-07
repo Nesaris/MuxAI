@@ -165,7 +165,7 @@ async function demarrer() {
     convs = (await api('GET', '/api/conversations')).filter(c => !c.archived);
   } catch (e) {
     if (e.code === 401) {
-      $('#v-chats').replaceChildren(el('div', { class: 'card' }, el('b', {}, t('Sign in to MuxAI')), t('Just once: your session then stays open here.'), el('br'), el('a', { href: '/' }, t('Sign in'))));
+      $('#v-chats').replaceChildren(el('div', { class: 'card' }, el('b', {}, t('Sign in to MuxAI')), t('Just once: your session then stays open here.'), el('br'), el('a', { href: '/?retour=miniapp' }, t('Sign in'))));
       return;
     }
     return avertir(e.message);

@@ -693,6 +693,8 @@ function renderAuth() {
 /* ───────── Structure ───────── */
 function render() {
   if (!S.me) return renderAuth();
+  // Signed in from the Telegram mini app: back to it (one fixed destination, never an address taken from the URL).
+  if (new URLSearchParams(location.search).get('retour') === 'miniapp') return location.replace('/miniapp');
   put($('#root'), h('div', { id: 'app', class: S.folded ? 'closed' : '' }, h('aside', { id: 'side' }), h('div', { class: 'shade', onclick: fold }), h('main', { id: 'main' })));
   renderSide(); renderMain();
 }
