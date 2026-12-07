@@ -28,6 +28,7 @@ Claude Code and Codex are tied to a terminal on one machine. MuxAI puts them beh
 - **Linked devices** — one short command links a Mac, Linux or Windows machine so MuxAI can run Claude Code or Codex there, with its files and tools.
 - **MCP tools** — a ready-made catalogue (Blender, Fusion, Canva, Figma, Notion, GitHub…) with a hosted install command that checks what is already there and only installs what is missing. Tools started by a command (`npx`, `uvx`…) run on a linked device: the Docker image ships without npm or npx.
 - **GitHub access** — one token, then the organizations and repositories open to the AIs, ticked one by one.
+- **Telegram** — MuxAI as a bot: its button opens a mini app listing your conversations; pick one and keep talking in the Telegram chat, with the answer written live. Same conversations as the web. A Telegram account is linked only from the mini app, with a MuxAI session open.
 - **Multi-account**, full-text search, archives, Markdown export, responsive interface.
 - **Rich answers**: Markdown (nested lists, task lists, tables, code blocks with a copy button) and math formulas drawn natively as MathML, no external library.
 - **Zero dependencies** — one `server.js`, one `index.html`, one agent file.

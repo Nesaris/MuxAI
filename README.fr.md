@@ -107,6 +107,12 @@ Dans **GitHub**, colle un jeton d’accès, puis coche les organisations entièr
 
 Le jeton n’est jamais donné aux CLI : git le demande à un petit programme qui ne le rend que pour les dépôts cochés. C’est un garde-fou, pas une barrière étanche (le jeton reste dans le dossier de données). Pour une limite garantie par GitHub, utilise un jeton restreint aux mêmes dépôts. Ne couvre que git sur le serveur : pas les appareils reliés, pas les pull requests.
 
+## Telegram
+
+Dans le Hub, pose le jeton de @BotFather dans **MuxAI → Réglages → Token du bot Telegram**. Quand MuxAI est publié en HTTPS, le bouton du bot ouvre la mini-application (`/miniapp`) : choisis une conversation, elle s’ouvre dans la discussion Telegram, où la réponse s’écrit en direct, outils compris. `/chat` liste tes conversations, `/new` en ouvre une. Ce sont les mêmes conversations que sur le web.
+
+Un compte Telegram n’est relié qu’en passant par la mini-application, session MuxAI ouverte, signature de Telegram vérifiée ; un inconnu qui écrit au bot n’obtient que la marche à suivre. Installé seul : variables `TELEGRAM_BOT_TOKEN` et `MUXAI_PUBLIC_URL` (adresse HTTPS publique).
+
 ## Hub Nesaris
 
 Dans le [Hub](https://github.com/Nesaris/Hub) : **Extensions → MuxAI → Installer**. Les comptes se créent depuis **Comptes services** ; le premier est administrateur.

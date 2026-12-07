@@ -27,6 +27,8 @@ Report a vulnerability privately through GitHub: **Security → Report a vulnera
 | Browser | Strict CSP (hashed script, no inline, no eval), no framing, `nosniff`, COOP/CORP, HSTS over HTTPS; assistant output is escaped before rendering |
 | Install scripts | 64-bit single-purpose codes valid 30 minutes; a device code dies at first connection; nothing from a label or the `Host` header reaches a shell line |
 | Audit | One JSON line per security event on standard output: sign-ins, refusals, account and connector changes |
+| Telegram bot | A Telegram account drives MuxAI only once linked from the mini app, with a MuxAI session open **and** Telegram's signed `initData` checked (HMAC-SHA256 keyed from the bot token, at most 24 hours old, compared in constant time); one Telegram account links to one MuxAI account; anyone else gets the linking instructions only; outbound long-polling only, nothing to open; the bot token never reaches a log line; messages older than two minutes at start-up are not replayed |
+| Mini app | `/miniapp` is served with the same CSP as the interface (hashed script, no framing) and loads nothing from elsewhere: the Telegram bridge is spoken directly, not through Telegram's script; conversation titles are inserted as text, never as markup |
 
 The attacks are kept as regression tests: `npm test`.
 
@@ -37,4 +39,6 @@ The attacks are kept as regression tests: `npm test`.
 - **GitHub token.** It is never handed to the CLIs, but it sits in the data directory in clear (`github.json`), where a CLI that went looking could read it. The per-repository list is a guard rail. For a hard limit, use a token restricted to the same repositories.
 - **Without `MUXAI_KEY`** connector keys and tokens are stored in clear in `db.json` (mode `0600`).
 - **CLIs are installed at their latest version** when the image is built, not pinned by a lockfile.
+- **A linked Telegram account is a key.** Whoever holds it (an unlocked phone) can drive MuxAI with the linked account's rights. Unlink it at once if the phone is lost (`DELETE /api/telegram/lien`, or revoke the bot token at @BotFather).
+- **The mini app does not open in Telegram Desktop or Web**, which show it inside a frame: framing stays forbidden. It opens on the phone apps, which show it full screen.
 - **Not tested:** the device agent on macOS and Windows under attack, Codex, real MCP servers.
