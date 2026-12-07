@@ -1738,6 +1738,11 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'Content-Security-Policy': p.csp });
       return res.end(p.html);
     }
+    // Les icônes du logo (partage et écran d'accueil d'iPhone, Android) : deux noms fixes, rien d'autre.
+    if (req.method === 'GET' && (url.pathname === '/icone-180.png' || url.pathname === '/icone-512.png')) {
+      res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' });
+      return res.end(fs.readFileSync(path.join(__dirname, 'public', url.pathname.slice(1))));
+    }
     if (req.method === 'GET' && url.pathname === '/agent.js') {
       res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
       return res.end(fs.readFileSync(AGENT_JS));
