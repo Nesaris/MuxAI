@@ -47,11 +47,32 @@ function version(cmd) {
     } catch { resolve(null); }
   });
 }
-const info = { hostname: os.hostname(), platform: `${os.platform()} ${os.arch()}`, version: '2', clis: [] };
+const info = { hostname: os.hostname(), platform: `${os.platform()} ${os.arch()}`, version: '3', clis: [] };
 async function detect() { const found = []; for (const c of ALLOW) { const v = await version(c); if (v) found.push(`${c} ${v}`); } info.clis = found; }
+
+/* A file the CLI just wrote, sent back to MuxAI. Only inside the home or working folder, never a hidden folder
+   (.ssh, .claude, .muxai, .git…), a key or an env file, at most 2.5 MB. */
+const OCTETS = 2.5 * 1024 * 1024;
+async function lire(job) {
+  const fin = body => post('/api/device/done', { id: job.id, ...body }, 60000).catch(e => log('envoi impossible :', e.message));
+  try {
+    const p = String(job.lire || '');
+    const base = job.cwd && fs.existsSync(job.cwd) ? job.cwd : DIR;
+    const reel = fs.realpathSync(path.resolve(base, p));
+    const dedans = [os.homedir(), DIR].some(d => reel === d || reel.startsWith(d + path.sep));
+    const parts = reel.split(/[\\/]+/).filter(Boolean);
+    const cache = parts.some(x => x.startsWith('.')) || /\.(key|pem|p12|pfx|env|kdbx)$/i.test(reel) || /^(id_[a-z0-9]+|credentials|secrets?)(\.|$)/i.test(parts.at(-1) || '');
+    if (!dedans || cache) return fin({ error: 'Fichier non transmis : hors du dossier de travail ou protégé' });
+    const st = fs.statSync(reel);
+    if (!st.isFile() || st.size > OCTETS) return fin({ error: 'Fichier non transmis : trop gros ou pas un fichier' });
+    log('📎', path.basename(reel), st.size, 'octets');
+    return fin({ fichier: { name: path.basename(reel), data: fs.readFileSync(reel).toString('base64') } });
+  } catch (e) { return fin({ error: 'Fichier introuvable' }); }
+}
 
 const running = new Map();
 function run(job) {
+  if (job.lire) return lire(job);
   let chain = Promise.resolve(), buf = '', timer = null, err = '';
   const send = (route, body) => { chain = chain.then(() => post(route, body, 20000)).catch(e => log('envoi impossible :', e.message)); return chain; };
   const flushOut = () => { clearTimeout(timer); timer = null; if (buf) { const data = buf; buf = ''; send('/api/device/out', { id: job.id, data }); } };

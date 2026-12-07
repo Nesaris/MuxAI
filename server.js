@@ -235,6 +235,53 @@ function runRemote(device, spec, signal, onChunk) {
     wake(s);
   });
 }
+/* ───────────── Files written by an agent ───────────── */
+const FICHIERS_MAX = 10, FICHIER_OCTETS = 2.5 * 1024 * 1024;
+const FILE_DIR = path.join(DATA, 'files');
+const TYPES_FICHIER = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.html': 'text/html', '.htm': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.md': 'text/markdown', '.txt': 'text/plain', '.pdf': 'application/pdf', '.zip': 'application/zip', '.csv': 'text/csv' };
+const IMAGE_SURE = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+/** A file the agent wrote, if it may be returned: no hidden folder (.ssh, .claude, .muxai, .git…), no key or env file, not MuxAI's own data. */
+function cheminRendable(p) {
+  p = String(p || '');
+  if (!p || p.includes('\0') || p.length > 1000) return false;
+  const parts = p.split(/[\\/]+/).filter(Boolean);
+  if (parts.some(x => x.startsWith('.') || x === '..')) return false;
+  if (/\.(key|pem|p12|pfx|env|kdbx)$/i.test(p) || /^(id_[a-z0-9]+|credentials|secrets?)(\.|$)/i.test(parts.at(-1) || '')) return false;
+  return true;
+}
+function stockerFichier(convId, nom, data) {
+  const id = newId(), dir = path.join(FILE_DIR, convId);
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  writeAtomic(path.join(dir, id), seal(data.toString('base64')));
+  const ext = path.extname(nom).toLowerCase();
+  return { id, name: nom.slice(0, 120), size: data.length, type: TYPES_FICHIER[ext] || 'application/octet-stream' };
+}
+async function recupererFichiers(provider, conv, chemins, cwd) {
+  const out = [];
+  for (const p of chemins.filter(cheminRendable).slice(0, FICHIERS_MAX)) {
+    try {
+      let nom, data;
+      if (provider.deviceId) {
+        const device = db.devices.find(d => d.id === provider.deviceId);
+        if (!device || Number((device.info || {}).version) < 3) break;   // older agents cannot send files
+        const r = await runRemote(device, { lire: p, cwd }, AbortSignal.timeout(60000), () => {});
+        if (!r || !r.fichier) continue;
+        nom = path.basename(str(r.fichier.name, 200)); data = Buffer.from(String(r.fichier.data || ''), 'base64');
+      } else {
+        const abs = path.resolve(cwd || WORKDIR, p), reel = fs.realpathSync(abs);
+        const ouvert = [WORKDIR, REPOS].some(d => reel.startsWith(d + path.sep));
+        if ((reel.startsWith(DATA + path.sep) && !ouvert) || !cheminRendable(reel)) continue;
+        const st = fs.statSync(reel);
+        if (!st.isFile() || st.size > FICHIER_OCTETS) continue;
+        nom = path.basename(reel); data = fs.readFileSync(reel);
+      }
+      if (!nom || !data.length || data.length > FICHIER_OCTETS) continue;
+      out.push(stockerFichier(conv.id, nom, data));
+    } catch (e) { console.log('[fichiers]', path.basename(p), e.message.slice(0, 120)); }
+  }
+  return out;
+}
+
 setInterval(() => {
   for (const d of db.devices) { const s = dev(d); if (s.jobs.size && !online(d)) for (const j of [...s.jobs.values()]) j.fail(`L’appareil « ${d.name} » s’est déconnecté`); }
 }, 15000).unref();
@@ -401,7 +448,7 @@ const drivers = {
           else if (e.type === 'content_block_delta' && e.delta && e.delta.type === 'text_delta') { sawDelta = any = true; job.onText(e.delta.text); }
         } else if (j.type === 'assistant') {
           for (const b of (j.message && j.message.content) || []) {
-            if (b.type === 'tool_use') job.onTool(b.name, toolDetail(b.input));
+            if (b.type === 'tool_use') { job.onTool(b.name, toolDetail(b.input)); if (/^(Write|Edit|MultiEdit|NotebookEdit)$/.test(b.name) && b.input && (b.input.file_path || b.input.notebook_path) && job.onFile) job.onFile(b.input.file_path || b.input.notebook_path); }
             else if (b.type === 'text' && !sawDelta && b.text) { job.onText((any ? '\n\n' : '') + b.text); any = true; }
           }
         }
@@ -431,7 +478,7 @@ const drivers = {
           const it = j.item;
           if (it.type === 'agent_message' && it.text) { job.onText((any ? '\n\n' : '') + it.text); any = true; }
           else if (it.type === 'command_execution') job.onTool('shell', String(it.command || ''));
-          else if (it.type === 'file_change') job.onTool('fichiers', (it.changes || []).map(c => c.path).join(', '));
+          else if (it.type === 'file_change') { job.onTool('fichiers', (it.changes || []).map(c => c.path).join(', ')); for (const c of it.changes || []) if (c.path && c.kind !== 'delete' && job.onFile) job.onFile(c.path); }
           else if (it.type === 'mcp_tool_call') job.onTool(`${it.server || 'mcp'}.${it.tool || ''}`, '');
           else if (it.type === 'web_search') job.onTool('recherche web', String(it.query || ''));
         }
@@ -562,7 +609,7 @@ function attach(run, res) {
 function startRun(conv, msgs, agent, provider, model, regenerate) {
   const ac = new AbortController();
   const head = { agentName: agent ? agent.name : '', providerType: provider.type, providerName: provider.name, model, modelLabel: modelLabel(provider, model) };
-  const run = { msgId: newId(), text: '', tools: [], subs: new Set(), ac, head };
+  const run = { msgId: newId(), text: '', tools: [], files: [], subs: new Set(), ac, head };
   runs.set(conv.id, run);
   const emit = ev => { for (const s of run.subs) s.send(ev); };
   const project = db.projects.find(p => p.id === conv.projectId);
@@ -587,6 +634,7 @@ function startRun(conv, msgs, agent, provider, model, regenerate) {
     },
     onText: t => { run.text += t; emit({ t: 'delta', text: t }); },
     onTool: (name, detail) => { const tool = { name: String(name).slice(0, 80), detail: String(detail || '').slice(0, 300) }; run.tools.push(tool); emit({ t: 'tool', tool }); },
+    onFile: p => { p = String(p || '').slice(0, 1000); if (p && !run.files.includes(p) && run.files.length < FICHIERS_MAX) run.files.push(p); },
   };
   (async () => {
     let error = null, meta = null;
@@ -596,6 +644,8 @@ function startRun(conv, msgs, agent, provider, model, regenerate) {
     if (error && run.text.trim() && error.trim().includes(run.text.trim())) run.text = '';
     const message = { id: run.msgId, role: 'assistant', content: run.text, ...head, ts: Date.now() };
     if (run.tools.length) message.tools = run.tools;
+    // What the agent wrote comes back with the answer: kept with the conversation, downloadable, sent to Telegram as a link.
+    if (run.files.length && db.convs.includes(conv)) { try { const f = await recupererFichiers(provider, conv, run.files, job.cwd); if (f.length) message.files = f; } catch (e) { console.log('[fichiers]', e.message); } }
     if (error) message.error = error;
     if (ac.signal.aborted) message.stopped = true;
     if (db.convs.includes(conv)) {
@@ -997,7 +1047,9 @@ R('POST', '/api/device/poll', c => {
 R('POST', '/api/device/out', c => { const j = dev(c.device).jobs.get(String(c.body.id)); if (!j) return { ok: false }; j.out(String(c.body.data || '')); return { ok: true }; }, { device: true });
 R('POST', '/api/device/done', c => {
   const j = dev(c.device).jobs.get(String(c.body.id)); if (!j) return { ok: false };
-  if (c.body.error) j.fail(str(c.body.error, 500)); else j.done({ code: Number(c.body.code) || 0, err: str(c.body.err, 2000) });
+  if (c.body.error) j.fail(str(c.body.error, 500));
+  else if (c.body.fichier && typeof c.body.fichier === 'object') j.done({ fichier: { name: str(c.body.fichier.name, 200), data: String(c.body.fichier.data || '').slice(0, Math.ceil(FICHIER_OCTETS * 4 / 3) + 8) } });
+  else j.done({ code: Number(c.body.code) || 0, err: str(c.body.err, 2000) });
   return { ok: true };
 }, { device: true });
 
@@ -1518,11 +1570,27 @@ R('PATCH', '/api/conversations/:id', c => {
   if ('archived' in c.body) conv.archived = !!c.body.archived;
   save(); return convView(conv);
 });
+/* A file of the conversation, for its owner only. Never rendered as a page on this origin: images are shown, everything else is downloaded, in a sandbox. */
+R('GET', '/api/conversations/:id/fichiers/:fid', c => {
+  const conv = own(db.convs, c), fid = String(c.p.fid || '');
+  const f = /^[a-f0-9]{16}$/.test(fid) && loadMsgs(conv.id).flatMap(m => m.files || []).find(x => x.id === fid);
+  if (!f) bad('Not found', 404);
+  let data; try { data = Buffer.from(unseal(fs.readFileSync(path.join(FILE_DIR, conv.id, fid), 'utf8')), 'base64'); } catch { bad('Not found', 404); }
+  const image = IMAGE_SURE.has(f.type) && c.query.get('voir') === '1';
+  c.res.writeHead(200, {
+    'Content-Type': image ? f.type : 'application/octet-stream', 'Content-Length': data.length, 'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "default-src 'none'; sandbox", 'Cache-Control': 'private, no-store',
+    'Content-Disposition': `${image ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(f.name)}`,
+  });
+  c.res.end(data);
+  return RAW;
+});
 R('DELETE', '/api/conversations/:id', c => {
   const conv = own(db.convs, c);
   db.convs = db.convs.filter(x => x !== conv);
   runs.get(conv.id)?.ac.abort();
   fs.rmSync(convPath(conv.id), { force: true });
+  fs.rmSync(path.join(FILE_DIR, conv.id), { recursive: true, force: true });
   save(); return { ok: true };
 });
 R('POST', '/api/conversations/:id/messages', c => {
@@ -1673,6 +1741,12 @@ function demarrerTelegram() {
         fini = true; clearTimeout(minuteur);
         const final = rendu(ev.message && ev.message.error);
         if (mid) tgApi('editMessageText', { chat_id: chat, message_id: mid, text: final }); else tgDire(chat, final);
+        const fichiers = (ev.message && ev.message.files) || [];
+        if (fichiers.length) {
+          const lignes = fichiers.map(f => I18N.t(lang, '📎 File ready: {name}', { name: f.name })).join('\n');
+          const lien = /^https:\/\//.test(PUBLIC_URL) ? { reply_markup: { inline_keyboard: [[{ text: I18N.t(lang, 'Open the conversation'), url: `${PUBLIC_URL}/?c=${conv.id}` }]] } } : {};
+          tgDire(chat, lignes, lien);
+        }
       },
       end: () => {},
     });

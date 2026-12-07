@@ -363,3 +363,40 @@ test('rendu des réponses : gras, italique, code, listes imbriquées, tableaux e
   for (const s of ['`a'.repeat(20000), '**a'.repeat(20000), '$' + '{'.repeat(3000) + '$', '  '.repeat(3000) + '- x\n'.repeat(2000), '\\frac{'.repeat(3000)]) md(s);
   assert.ok(Date.now() - t0 < 3000, 'rendu trop lent sur une entrée piégée');
 });
+
+test('fichiers écrits par l’agent : rendus avec la réponse, téléchargeables par son seul propriétaire, jamais une clé ni les données de MuxAI', async () => {
+  const s = await lancer(); const a = await admin(s);
+  // Un faux Claude Code : il écrit trois fichiers, dont deux qui ne doivent jamais revenir.
+  const faux = path.join(s.data, 'faux-claude.js');
+  fs.writeFileSync(faux, `#!${process.execPath}
+const fs = require('fs'), path = require('path');
+const ws = process.cwd(), ecrit = [];
+const w = (p, c) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, c); ecrit.push(p); };
+w(path.join(ws, 'maquette.html'), '<h1>Design</h1>');
+w(path.join(ws, '.ssh', 'id_ed25519'), 'CLE-PRIVEE');
+ecrit.push(path.join(ws, '..', 'muxai.json'));
+for (const p of ecrit) console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Write', input: { file_path: p } }] } }));
+console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'Fait.' }] } }));
+console.log(JSON.stringify({ type: 'result', result: 'Fait.', session_id: 's1' }));
+`, { mode: 0o755 });
+  const p = (await req(s, 'POST', '/api/providers', { cookie: a, corps: { type: 'claude-code', name: 'Faux', command: faux } })).json;
+  const conv = (await req(s, 'POST', '/api/conversations', { cookie: a, corps: {} })).json;
+  assert.equal((await req(s, 'POST', `/api/conversations/${conv.id}/messages`, { cookie: a, corps: { content: 'fais une maquette', providerId: p.id, model: '' } })).code, 200);
+  let rep = null;
+  for (let i = 0; i < 50 && !rep; i++) { await new Promise(r => setTimeout(r, 100)); rep = (await req(s, 'GET', `/api/conversations/${conv.id}`, { cookie: a })).json.messages.find(m => m.role === 'assistant'); }
+  assert.ok(rep, 'réponse enregistrée');
+  assert.deepEqual((rep.files || []).map(f => f.name), ['maquette.html'], 'ni la clé, ni les données de MuxAI');
+  const url = `/api/conversations/${conv.id}/fichiers/${rep.files[0].id}`;
+  const dl = await req(s, 'GET', url, { cookie: a });
+  assert.equal(dl.code, 200); assert.equal(dl.texte, '<h1>Design</h1>');
+  assert.equal(dl.entetes['content-type'], 'application/octet-stream', 'jamais servi comme page sur cette origine');
+  assert.match(dl.entetes['content-disposition'], /^attachment/);
+  assert.match(dl.entetes['content-security-policy'], /sandbox/);
+  assert.equal((await req(s, 'GET', url + '?voir=1', { cookie: a })).entetes['content-type'], 'application/octet-stream', 'une page HTML ne s’affiche pas, même demandée');
+  assert.equal((await req(s, 'GET', url)).code, 401);
+  const autre = await membre(s, a);
+  assert.equal((await req(s, 'GET', url, { cookie: autre })).code, 404, 'pas le fichier d’un autre');
+  assert.ok(!fs.readFileSync(path.join(s.data, 'files', conv.id, rep.files[0].id), 'utf8').includes('<h1>'), 'chiffré au repos');
+  assert.equal((await req(s, 'DELETE', `/api/conversations/${conv.id}`, { cookie: a })).code, 200);
+  assert.ok(!fs.existsSync(path.join(s.data, 'files', conv.id)), 'parti avec la conversation');
+});
