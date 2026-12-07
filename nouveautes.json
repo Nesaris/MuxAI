@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.16.4",
+    "date": "2026-12-07",
+    "points": [
+      "Devices: the install command now always points the agent at MuxAI's public HTTPS address when MuxAI runs behind a tunnel or a proxy. Before, it could write a plain http:// address, and the device token then travelled unencrypted until the first redirect."
+    ]
+  },
+  {
     "version": "0.16.3",
     "date": "2026-12-07",
     "points": [

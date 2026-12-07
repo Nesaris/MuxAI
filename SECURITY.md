@@ -58,3 +58,7 @@ No control changes status. The return target is a fixed value (`?retour=miniapp`
 ## Follow-up 2026-12-07 (0.16.3): devices linked by the Hub
 
 No control changes status. New route `POST /api/hub/appareils`, Hub token only (same check as the other `/api/hub/*` routes, 404 without `MUXAI_HUB_TOKEN`). It returns the one-time install code (16 hex characters, 30 minutes, replaced on each call) and never the device token; calling it again for the same name replaces the code and the token, and does not duplicate the connector. Audited as `appareil.relie` with the Hub operator.
+
+## Follow-up 2026-12-07 (0.16.4): device install address
+
+Fixed: behind a TLS-terminating tunnel without `MUXAI_TRUST_PROXY`, the request looked like plain HTTP and the device install script was written with an `http://` server address, so the agent sent its bearer token unencrypted to the tunnel edge. The script now uses `MUXAI_PUBLIC_URL` whenever it is an `https://` address (set by the Hub). Regression test added. A device linked before this version should be re-linked (new code, the old token stops working).
