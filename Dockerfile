@@ -29,7 +29,7 @@ RUN node -e "const fs=require('fs'),path=require('path');for(const p of ['@anthr
  && HOME=/tmp claude --version && HOME=/tmp codex --version
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=8787 MUXAI_DATA=/data
 WORKDIR /app
-COPY server.js package.json ./
+COPY server.js i18n.js package.json ./
 COPY public ./public
 COPY agent ./agent
 RUN mkdir -p /data && chown -R node:node /data /app

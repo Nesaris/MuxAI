@@ -287,7 +287,12 @@ test('outils MCP : une commande absente de ce serveur ne se rattache qu’à un 
   const distant = (await req(s, 'POST', '/api/mcps', { cookie: a, corps: { name: 'outil-url', transport: 'http', url: 'https://exemple.invalid/mcp' } })).json;
   const p = (await req(s, 'POST', '/api/providers', { cookie: a, corps: { type: 'claude-code', name: 'Claude ici' } })).json;
   const r = await req(s, 'PATCH', '/api/providers/' + p.id, { cookie: a, corps: { mcpIds: [absent.id] } });
-  assert.equal(r.code, 400); assert.match(r.json.error, /appareil relié/);
+  assert.equal(r.code, 400); assert.match(r.json.error, /on a linked device/);
+  // The same error in the reader's language: chosen in MuxAI, else the browser's.
+  const fr = await req(s, 'PATCH', '/api/providers/' + p.id, { cookie: a, corps: { mcpIds: [absent.id] }, entetes: { 'Accept-Language': 'fr-FR,fr;q=0.9' } });
+  assert.match(fr.json.error, /« outil-absent » se lance avec « commande-absente-de-ce-serveur »/);
+  const de = await req(s, 'PATCH', '/api/providers/' + p.id, { cookie: a, corps: { mcpIds: [absent.id] }, entetes: { 'Accept-Language': 'fr', 'X-MuxAI-Lang': 'de' } });
+  assert.match(de.json.error, /verknüpften Gerät/);
   assert.equal((await req(s, 'PATCH', '/api/providers/' + p.id, { cookie: a, corps: { mcpIds: [present.id, distant.id] } })).code, 200);
 });
 

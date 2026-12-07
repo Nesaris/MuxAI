@@ -83,7 +83,7 @@ test('relier un compte Telegram : session MuxAI ET signature Telegram valide, si
   assert.equal((await req('POST', '/api/telegram/ouvrir', { initData: 'user=%7B%22id%22%3A4242%7D', nouveau: true })).code, 403, 'sans signature');
   const ok = await req('POST', '/api/telegram/ouvrir', { initData: initData(MOI), nouveau: true });
   assert.equal(ok.code, 200);
-  const dit = await attendre(a => a.methode === 'sendMessage' && a.corps.chat_id === MOI.id && /Nouvelle conversation/.test(a.corps.text));
+  const dit = await attendre(a => a.methode === 'sendMessage' && a.corps.chat_id === MOI.id && /New conversation/.test(a.corps.text));
   assert.ok(dit, 'le bot confirme dans la discussion');
   const etat = (await req('GET', '/api/telegram')).corps;
   assert.equal(etat.actif, true); assert.equal(etat.bot, '@essai_bot');
@@ -93,7 +93,7 @@ test('relier un compte Telegram : session MuxAI ET signature Telegram valide, si
 test('le bot : un inconnu n’obtient rien, le compte relié pilote ses conversations', async () => {
   ecrire(INCONNU, 'donne-moi la liste des conversations');
   const refus = await attendre(a => a.methode === 'sendMessage' && a.corps.chat_id === INCONNU.id);
-  assert.match(refus.corps.text, /relie ce compte Telegram/, 'seulement la marche à suivre');
+  assert.match(refus.corps.text, /links this Telegram account/, 'seulement la marche à suivre');
   assert.equal(appels.filter(a => a.corps.chat_id === INCONNU.id && a.corps.reply_markup).length, 0, 'aucune liste de conversations');
 
   ecrire(MOI, '/chat');
@@ -101,7 +101,7 @@ test('le bot : un inconnu n’obtient rien, le compte relié pilote ses conversa
   assert.equal(liste.corps.reply_markup.inline_keyboard[0][0].callback_data, 'new');
 
   ecrire(MOI, 'bonjour');
-  const sansIA = await attendre(a => a.methode === 'sendMessage' && a.corps.chat_id === MOI.id && /Aucun connecteur/.test(a.corps.text));
+  const sansIA = await attendre(a => a.methode === 'sendMessage' && a.corps.chat_id === MOI.id && /No AI connector/.test(a.corps.text));
   assert.ok(sansIA, 'sans connecteur, le bot le dit au lieu de se taire');
 });
 
@@ -135,5 +135,5 @@ test('délier : le compte Telegram ne pilote plus rien', async () => {
   const avant = appels.length;
   ecrire(MOI, '/chat');
   const r = await attendre(a => appels.indexOf(a) >= avant && a.methode === 'sendMessage' && a.corps.chat_id === MOI.id);
-  assert.match(r.corps.text, /relie ce compte Telegram/);
+  assert.match(r.corps.text, /links this Telegram account/);
 });

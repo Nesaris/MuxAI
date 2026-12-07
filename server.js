@@ -6,6 +6,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const I18N = require('./i18n');
 const { spawn } = require('node:child_process');
 
 const PORT = Number(process.env.PORT) || 8787;
@@ -66,8 +67,9 @@ function saveMsgs(id, msgs) { writeAtomic(convPath(id), seal(JSON.stringify(msgs
 const newId = () => crypto.randomBytes(8).toString('hex');
 
 /* ───────────── Utilitaires ───────────── */
-class HttpError extends Error { constructor(code, msg) { super(msg); this.code = code; } }
-const bad = (msg, code = 400) => { throw new HttpError(code, msg); };
+class HttpError extends Error { constructor(code, msg, vars) { super(msg); this.code = code; this.vars = vars; } }
+// msg is English; it is translated into the reader's language when the error is sent ({placeholders} filled from vars).
+const bad = (msg, code = 400, vars) => { throw new HttpError(code, msg, vars); };
 const str = (v, max) => String(v ?? '').trim().slice(0, max);
 const RAW = Symbol('raw');
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
@@ -80,7 +82,7 @@ let argonOk = typeof crypto.argon2 === 'function';
 /* Deux calculs à la fois, vingt en attente au plus : une rafale de connexions ne peut ni saturer la mémoire ni figer le serveur. */
 let hashing = 0; const hashQueue = [];
 async function gate(fn) {
-  if (hashing >= 2) { if (hashQueue.length >= 20) bad('Serveur occupé, réessaie dans un instant', 429); await new Promise(r => hashQueue.push(r)); }
+  if (hashing >= 2) { if (hashQueue.length >= 20) bad('Server busy, try again in a moment', 429); await new Promise(r => hashQueue.push(r)); }
   hashing++;
   try { return await fn(); } finally { hashing--; const next = hashQueue.shift(); if (next) next(); }
 }
@@ -153,7 +155,7 @@ function currentUser(req) {
 const fails = new Map();
 function throttle(...keys) {
   const now = Date.now();
-  for (const k of keys) { const f = fails.get(k); if (f && f.until <= now) fails.delete(k); else if (f && f.n >= 10) bad('Trop de tentatives, réessaie dans quelques minutes', 429); }
+  for (const k of keys) { const f = fails.get(k); if (f && f.until <= now) fails.delete(k); else if (f && f.n >= 10) bad('Too many attempts, try again in a few minutes', 429); }
 }
 function failed(...keys) {
   if (fails.size > 20000) { const now = Date.now(); for (const [k, f] of fails) if (f.until <= now) fails.delete(k); if (fails.size > 20000) fails.clear(); }
@@ -617,13 +619,13 @@ function R(method, pattern, fn, o = {}) {
   const re = new RegExp('^' + pattern.replace(/:(\w+)/g, (_, k) => { keys.push(k); return '([a-f0-9]{16})'; }) + '$');
   routes.push({ method, re, keys, fn, ...o });
 }
-const own = (list, c) => list.find(x => x.id === c.p.id && x.userId === c.user.id) || bad('Introuvable', 404);
-const any = (list, c) => list.find(x => x.id === c.p.id) || bad('Introuvable', 404);
-const checkPassword = pw => { if (typeof pw !== 'string' || pw.length < 12 || pw.length > 1024) bad('Mot de passe : 12 caractères minimum'); return pw; };
+const own = (list, c) => list.find(x => x.id === c.p.id && x.userId === c.user.id) || bad('Not found', 404);
+const any = (list, c) => list.find(x => x.id === c.p.id) || bad('Not found', 404);
+const checkPassword = pw => { if (typeof pw !== 'string' || pw.length < 12 || pw.length > 1024) bad('Password: 12 characters minimum'); return pw; };
 function checkName(name) {
   name = str(name, 40);
-  if (name.length < 2) bad('Nom : 2 caractères minimum');
-  if (db.users.some(u => u.name.toLowerCase() === name.toLowerCase())) bad('Ce nom est déjà pris');
+  if (name.length < 2) bad('Name: 2 characters minimum');
+  if (db.users.some(u => u.name.toLowerCase() === name.toLowerCase())) bad('This name is already taken');
   return name;
 }
 const slug = v => str(v, 40).toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '');
@@ -632,13 +634,13 @@ R('GET', '/healthz', () => ({ ok: true }), { pub: true });
 R('GET', '/api/boot', c => bootData(c.user), { pub: true });
 
 R('POST', '/api/auth/register', async c => {
-  if (db.users.length && !db.settings.openSignup) bad('Les inscriptions sont fermées', 403);
+  if (db.users.length && !db.settings.openSignup) bad('Sign-ups are closed', 403);
   const ip = 'ip:' + clientIp(c.req); throttle(ip);
   const first = !db.users.length;
-  if (first && SETUP_TOKEN && !crypto.timingSafeEqual(Buffer.from(sha(String(c.body.setupToken || ''))), Buffer.from(sha(SETUP_TOKEN)))) { failed(ip); audit('installation.refusee', { ip: ip.slice(3) }); bad('Jeton d’installation incorrect', 403); }
+  if (first && SETUP_TOKEN && !crypto.timingSafeEqual(Buffer.from(sha(String(c.body.setupToken || ''))), Buffer.from(sha(SETUP_TOKEN)))) { failed(ip); audit('installation.refusee', { ip: ip.slice(3) }); bad('Wrong setup token', 403); }
   const name = checkName(c.body.name), pw = await hashPw(checkPassword(c.body.password));
   // Le calcul du mot de passe rend la main : on revérifie qu'aucun compte n'a été créé entre-temps.
-  if (first !== !db.users.length) bad('Un compte vient d’être créé : recharge la page', 409);
+  if (first !== !db.users.length) bad('An account was just created: reload the page', 409);
   const user = { id: newId(), name: checkName(name), pw, role: first ? 'admin' : 'user', createdAt: Date.now() };
   audit('compte.cree', { ip: ip.slice(3), compte: user.name, role: user.role });
   if (!first) failed(ip); // inscriptions ouvertes : dix comptes par adresse et par dix minutes
@@ -650,7 +652,7 @@ R('POST', '/api/auth/login', async c => {
   throttle(ip, acct);
   const user = db.users.find(u => u.name.toLowerCase() === name);
   const ok = user ? await checkPw(pw, user.pw) : (await checkDecoy(pw), false);
-  if (!ok) { failed(ip, acct); audit('connexion.refusee', { ip: ip.slice(3), compte: name.slice(0, 40), connu: !!user }); bad('Nom ou mot de passe incorrect', 401); }
+  if (!ok) { failed(ip, acct); audit('connexion.refusee', { ip: ip.slice(3), compte: name.slice(0, 40), connu: !!user }); bad('Wrong name or password', 401); }
   audit('connexion', { ip: ip.slice(3), compte: user.name });
   if (!pwCurrent(user.pw)) { try { user.pw = await hashPw(pw); } catch {} }
   const old = getToken(c.req); if (old) delete db.sessions[sha(old)];
@@ -664,7 +666,7 @@ R('POST', '/api/auth/logout', c => {
 }, { pub: true });
 R('POST', '/api/auth/password', async c => {
   const key = 'pw:' + c.user.id; throttle(key);
-  if (!(await checkPw(String(c.body.current || '').slice(0, 1024), c.user.pw))) { failed(key); bad('Mot de passe actuel incorrect', 403); }
+  if (!(await checkPw(String(c.body.current || '').slice(0, 1024), c.user.pw))) { failed(key); bad('Current password is wrong', 403); }
   c.user.pw = await hashPw(checkPassword(c.body.next));
   audit('mot-de-passe.change', { compte: c.user.name });
   const keep = sha(getToken(c.req));
@@ -689,7 +691,7 @@ function supprimerCompte(id, par) {
   save(); return { ok: true };
 }
 R('DELETE', '/api/users/:id', c => {
-  if (c.p.id === c.user.id) bad('Impossible de supprimer ton propre compte');
+  if (c.p.id === c.user.id) bad('You cannot delete your own account');
   any(db.users, c);
   return supprimerCompte(c.p.id, c.user.name);
 }, { admin: true });
@@ -711,8 +713,8 @@ R('POST', '/api/hub/comptes', async c => {
 }, { hub: true });
 R('PATCH', '/api/hub/comptes/:id', c => {
   const u = any(db.users, c);
-  const role = c.body.role === 'admin' ? 'admin' : c.body.role === 'user' ? 'user' : bad('Rôle inconnu');
-  if (role !== 'admin' && dernierAdmin(u)) bad('Il faut garder au moins un administrateur', 409);
+  const role = c.body.role === 'admin' ? 'admin' : c.body.role === 'user' ? 'user' : bad('Unknown role');
+  if (role !== 'admin' && dernierAdmin(u)) bad('At least one administrator must remain', 409);
   u.role = role; save(); audit('compte.role', { par: parHub(c), compte: u.name, role });
   return compteHub(u);
 }, { hub: true });
@@ -725,8 +727,8 @@ R('POST', '/api/hub/comptes/:id/motdepasse', async c => {
 }, { hub: true });
 R('DELETE', '/api/hub/comptes/:id', c => {
   const u = any(db.users, c);
-  if (u.id === origine()) bad('Le compte d’origine ne se supprime pas depuis le Hub', 403);
-  if (dernierAdmin(u)) bad('Il faut garder au moins un administrateur', 409);
+  if (u.id === origine()) bad('The original account cannot be deleted from the Hub', 403);
+  if (dernierAdmin(u)) bad('At least one administrator must remain', 409);
   return supprimerCompte(u.id, parHub(c));
 }, { hub: true });
 R('PATCH', '/api/settings', c => { db.settings.openSignup = !!c.body.openSignup; save(); return db.settings; }, { admin: true });
@@ -735,7 +737,7 @@ R('PATCH', '/api/settings', c => { db.settings.openSignup = !!c.body.openSignup;
 const PERMS = ['default', 'acceptEdits', 'plan', 'bypassPermissions'];
 const SANDBOX = ['', 'read-only', 'workspace-write', 'danger-full-access'];
 function providerFields(b, p) {
-  if ('name' in b) p.name = str(b.name, 60) || bad('Nom requis');
+  if ('name' in b) p.name = str(b.name, 60) || bad('Name required');
   if ('brand' in b) p.brand = BRANDS[b.brand] ? b.brand : '';
   if (b.loginId) { const l = logins.get(String(b.loginId)); if (l && l.token) p.env = { ...(p.env || {}), CLAUDE_CODE_OAUTH_TOKEN: l.token }; logins.delete(String(b.loginId)); }
   if (CLI.has(p.type)) {
@@ -746,13 +748,13 @@ function providerFields(b, p) {
     if ('deviceId' in b) p.deviceId = db.devices.some(d => d.id === b.deviceId) ? b.deviceId : '';
     if ('mcpIds' in b) p.mcpIds = (Array.isArray(b.mcpIds) ? b.mcpIds : []).filter(id => db.mcps.some(m => m.id === id));
     const absent = mcpsOf(p).find(m => !mcpPossible(p, m));
-    if (absent && ('mcpIds' in b || 'deviceId' in b)) bad(`« ${absent.name} » se lance avec « ${absent.command} », absent de ce serveur : rattache-le à un connecteur sur un appareil relié`);
+    if (absent && ('mcpIds' in b || 'deviceId' in b)) bad('"{name}" runs with "{command}", which is not on this server: attach it to a connector on a linked device', 400, { name: absent.name, command: absent.command });
     if ('env' in b) p.env = parseEnv(b.env, p.env);
     if ('models' in b) p.models = str(b.models, 4000);
   } else if ('baseUrl' in b) {
     p.baseUrl = str(b.baseUrl, 300);
-    let u; try { u = new URL(p.baseUrl); } catch { bad('URL invalide'); }
-    if (!/^https?:$/.test(u.protocol)) bad('URL invalide (http ou https)');
+    let u; try { u = new URL(p.baseUrl); } catch { bad('Invalid URL'); }
+    if (!/^https?:$/.test(u.protocol)) bad('Invalid URL (http or https)');
   }
   if (b.apiKey) p.apiKey = str(b.apiKey, 500);
   if (b.clearKey) delete p.apiKey;
@@ -761,10 +763,10 @@ function providerFields(b, p) {
   return p;
 }
 R('POST', '/api/providers', c => {
-  const type = ['claude-code', 'codex', 'ollama', 'openai'].includes(c.body.type) ? c.body.type : bad('Type inconnu');
+  const type = ['claude-code', 'codex', 'ollama', 'openai'].includes(c.body.type) ? c.body.type : bad('Unknown type');
   const p = providerFields(c.body, { id: newId(), type, name: '', adminOnly: CLI.has(type) });
-  if (!p.name) bad('Nom requis');
-  if (!CLI.has(type) && !p.baseUrl) bad('URL requise');
+  if (!p.name) bad('Name required');
+  if (!CLI.has(type) && !p.baseUrl) bad('URL required');
   db.providers.push(p); save(); audit('connecteur.cree', { par: c.user.name, type: p.type, nom: p.name }); return providerView(p, c.user);
 }, { admin: true });
 R('PATCH', '/api/providers/:id', c => {
@@ -773,7 +775,7 @@ R('PATCH', '/api/providers/:id', c => {
   if (cible.hub) c.body = Object.fromEntries(Object.entries(c.body || {}).filter(([k]) => k === 'name' || k === 'adminOnly'));
   const p = providerFields(c.body, cible); save(); audit('connecteur.modifie', { par: c.user.name, nom: p.name, champs: Object.keys(c.body).slice(0, 20) }); return providerView(p, c.user); }, { admin: true });
 R('DELETE', '/api/providers/:id', c => {
-  if (any(db.providers, c).hub) bad('Connecteur tenu par le Hub : retire le lien IA de MuxAI dans le Hub', 409);
+  if (any(db.providers, c).hub) bad('Connector managed by the Hub: remove the MuxAI AI link in the Hub', 409);
   stopRemote(c.p.id);
   db.providers = db.providers.filter(p => p.id !== c.p.id);
   for (const a of db.agents) if (a.providerId === c.p.id) { a.providerId = ''; a.model = ''; }
@@ -781,7 +783,7 @@ R('DELETE', '/api/providers/:id', c => {
 }, { admin: true });
 R('GET', '/api/providers/:id/models', async c => {
   const p = any(db.providers, c);
-  if (!canUse(c.user, p)) bad('Introuvable', 404);
+  if (!canUse(c.user, p)) bad('Not found', 404);
   if (c.query.get('fresh')) modelCache.delete(p.id);
   try { return { ok: true, ...(await probe(p)) }; }
   catch (e) {
@@ -802,7 +804,7 @@ function newPair(d) {
   return { token, code };
 }
 R('POST', '/api/devices', c => {
-  const d = { id: newId(), name: str(c.body.name, 60) || bad('Nom requis'), tokenHash: '', info: {}, createdAt: Date.now() };
+  const d = { id: newId(), name: str(c.body.name, 60) || bad('Name required'), tokenHash: '', info: {}, createdAt: Date.now() };
   const pair = newPair(d);
   db.devices.push(d); save(); audit('appareil.cree', { par: c.user.name, nom: d.name });
   return { ...deviceView(d), ...pair };
@@ -952,7 +954,7 @@ R('GET', '/i/(uninstall|[a-f0-9]{16})(\\.ps1)?', c => {
 R('GET', '/api/devices', () => db.devices.map(deviceView), { admin: true });
 R('DELETE', '/api/devices/:id', c => {
   const d = any(db.devices, c);
-  if (db.providers.some(p => p.deviceId === d.id)) bad('Un connecteur utilise cet appareil : modifie-le d’abord', 409);
+  if (db.providers.some(p => p.deviceId === d.id)) bad('A connector uses this device: change it first', 409);
   for (const j of [...dev(d).jobs.values()]) j.fail('Appareil supprimé');
   wake(dev(d)); live.delete(d.id);
   db.devices = db.devices.filter(x => x !== d); save(); return { ok: true };
@@ -978,8 +980,8 @@ R('POST', '/api/device/done', c => {
 
 /* Serveurs MCP (admin) */
 function mcpFields(b, m) {
-  if ('name' in b) m.name = slug(b.name) || bad('Nom requis (lettres, chiffres, tirets)');
-  if (db.mcps.some(x => x !== m && x.name === m.name)) bad('Ce nom est déjà utilisé');
+  if ('name' in b) m.name = slug(b.name) || bad('Name required (letters, digits, hyphens)');
+  if (db.mcps.some(x => x !== m && x.name === m.name)) bad('This name is already used');
   if ('transport' in b) m.transport = ['http', 'sse'].includes(b.transport) ? b.transport : 'stdio';
   if ('brand' in b) m.brand = Object.hasOwn(BRANDS, 'mcp-' + b.brand) ? String(b.brand) : '';
   if ('headers' in b) m.headers = parseHeaders(b.headers, m.headers);
@@ -987,8 +989,8 @@ function mcpFields(b, m) {
   if ('args' in b) m.args = str(b.args, 2000).split('\n').map(s => s.trim()).filter(Boolean);
   if ('url' in b) m.url = str(b.url, 500);
   if ('env' in b) m.env = parseEnv(b.env, m.env);
-  if (m.transport !== 'stdio') { try { if (!/^https?:$/.test(new URL(m.url).protocol)) throw 0; } catch { bad('URL invalide'); } }
-  else if (!m.command) bad('Commande requise');
+  if (m.transport !== 'stdio') { try { if (!/^https?:$/.test(new URL(m.url).protocol)) throw 0; } catch { bad('Invalid URL'); } }
+  else if (!m.command) bad('Command required');
   return m;
 }
 R('POST', '/api/mcps', c => { const m = mcpFields(c.body, { id: newId(), name: '', transport: 'stdio', command: '', args: [], env: {}, url: '' }); db.mcps.push(m); save(); return mcpView(m); }, { admin: true });
@@ -1015,7 +1017,7 @@ R('GET', '/api/mcps/setup', c => { const s = setups.get(c.query.get('c') || '');
 const SETUP_RE = '/m/[a-z0-9_-]{1,40}-[a-f0-9]{16}';
 const setupOf = c => { const k = /^\/m\/([a-z0-9_-]+)/.exec(new URL(c.req.url, 'http://x').pathname)[1], s = setups.get(k); const ip = 'code:' + clientIp(c.req); throttle(ip); if (!s || s.exp <= Date.now()) failed(ip); return s && s.exp > Date.now() ? [k, s] : [k, null]; };
 R('POST', SETUP_RE + '/done', c => {
-  const [, s] = setupOf(c); if (!s) bad('Lien expiré', 404);
+  const [, s] = setupOf(c); if (!s) bad('Link expired', 404);
   let m = db.mcps.find(x => x.name === s.mcp.name); if (!m) { m = s.mcp; db.mcps.push(m); }
   for (const p of db.providers) if (s.on.includes(p.id) && mcpPossible(p, m)) p.mcpIds = [...new Set([...(p.mcpIds || []), m.id])];
   save(); s.done = true; return { ok: true };
@@ -1149,11 +1151,11 @@ async function fetchLogo(key) {
 }
 R('GET', '/api/logo', async c => {
   const key = String(c.query.get('k') || ''), file = path.join(LOGO_DIR, key);
-  if (!Object.hasOwn(BRANDS, key)) bad('Introuvable', 404);
+  if (!Object.hasOwn(BRANDS, key)) bad('Not found', 404);
   if (!fs.existsSync(file)) {
-    if (Date.now() - (logoFails.get(key) || 0) < 120000) bad('Logo indisponible', 404);
+    if (Date.now() - (logoFails.get(key) || 0) < 120000) bad('Logo unavailable', 404);
     if (!logoJobs.has(key)) logoJobs.set(key, fetchLogo(key).finally(() => logoJobs.delete(key)));
-    if (!(await logoJobs.get(key))) { logoFails.set(key, Date.now()); bad('Logo indisponible', 404); }
+    if (!(await logoJobs.get(key))) { logoFails.set(key, Date.now()); bad('Logo unavailable', 404); }
   }
   c.res.writeHead(200, { 'Content-Type': fs.readFileSync(file + '.type', 'utf8'), 'Cache-Control': 'private, max-age=86400', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'" });
   c.res.end(fs.readFileSync(file));
@@ -1168,7 +1170,7 @@ R('POST', '/api/detect', async c => {
     }
     return { ok: false, info: 'Aucun serveur Ollama trouvé sur cette machine' };
   }
-  if (!CLI.has(brand)) bad('Service inconnu');
+  if (!CLI.has(brand)) bad('Unknown service');
   const p = { type: brand, command: str(c.body.command, 300), deviceId: db.devices.some(d => d.id === c.body.deviceId) ? c.body.deviceId : '' };
   try { return { ok: true, info: (await cliVersion(p)) || 'version inconnue' }; }
   catch (e) { return { ok: false, info: e.name === 'TimeoutError' ? 'pas de réponse' : e.message }; }
@@ -1211,7 +1213,7 @@ const ANSI = /\x1b\[[0-9;?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[
 const shq = a => "'" + String(a).replace(/'/g, "'\\''") + "'";
 function endLogin(l, status, error) { if (l.status !== 'running') return; l.status = status; l.error = error || ''; clearTimeout(l.timer); clearInterval(l.watch); fs.rmSync(l.urlFile, { force: true }); try { l.child.kill('SIGKILL'); } catch {} setTimeout(() => logins.delete(l.id), 600000).unref(); }
 R('POST', '/api/login/start', c => {
-  const type = CLI.has(c.body.type) ? c.body.type : bad('Service inconnu');
+  const type = CLI.has(c.body.type) ? c.body.type : bad('Unknown service');
   const cmd = str(c.body.command, 300) || (type === 'codex' ? 'codex' : 'claude');
   // mode « auth » : connexion complète du CLI à claude.ai (nécessaire au contrôle à distance), sans jeton à récupérer.
   const mode = type === 'claude-code' && c.body.mode === 'auth' ? 'auth' : '';
@@ -1223,7 +1225,7 @@ R('POST', '/api/login/start', c => {
   const env = { ...process.env, TERM: 'xterm', PATH: SHIM_DIR + path.delimiter + (process.env.PATH || ''), BROWSER: path.join(SHIM_DIR, 'open'), MUXAI_URL_FILE: l.urlFile };
   const python = process.platform === 'darwin' || process.env.MUXAI_PTY === 'python';
   try { l.child = python ? spawn('python3', ['-c', PTY_PY, ...argv], { env }) : spawn('script', ['-qfec', inner.map(shq).join(' '), '/dev/null'], { env }); }
-  catch (e) { bad('Impossible de lancer la connexion : ' + e.message, 500); }
+  catch (e) { bad('Could not start the sign-in: {detail}', 500, { detail: e.message }); }
   logins.set(l.id, l);
   const onData = d => {
     l.out = (l.out + String(d).replace(ANSI, '').replace(/\r/g, '')).slice(-6000);
@@ -1240,7 +1242,7 @@ R('POST', '/api/login/start', c => {
   l.timer = setTimeout(() => endLogin(l, 'error', 'Délai de 10 minutes dépassé'), 600000);
   return { id: l.id };
 }, { admin: true });
-const myLogin = (c, id) => { const l = logins.get(String(id || '')); if (!l || l.userId !== c.user.id) bad('Connexion introuvable', 404); return l; };
+const myLogin = (c, id) => { const l = logins.get(String(id || '')); if (!l || l.userId !== c.user.id) bad('Sign-in not found', 404); return l; };
 R('GET', '/api/login/state', c => { const l = myLogin(c, c.query.get('id')); return { status: l.status, url: l.url, error: l.error, output: l.out.replace(/sk-ant-oat[\w-]+/g, '[jeton]').slice(-1500) }; }, { admin: true });
 R('POST', '/api/login/input', async c => {
   const l = myLogin(c, c.body.id), text = str(c.body.text, 4000);
@@ -1251,13 +1253,13 @@ R('POST', '/api/login/input', async c => {
   let u = null, port = '1455';
   try { u = new URL(text); } catch {}
   try { port = new URL(new URL(l.url).searchParams.get('redirect_uri')).port || port; } catch {}
-  if (!u || !/^(localhost|127\.0\.0\.1)$/.test(u.hostname) || !u.pathname.startsWith('/auth/callback') || (u.port || '80') !== port) bad(`Colle l’adresse complète de la page : elle commence par http://localhost:${port}/auth/callback`);
+  if (!u || !/^(localhost|127\.0\.0\.1)$/.test(u.hostname) || !u.pathname.startsWith('/auth/callback') || (u.port || '80') !== port) bad('Paste the full page address: it starts with http://localhost:{port}/auth/callback', 400, { port });
   for (const host of ['localhost', '127.0.0.1']) {
     try { const r = await fetch(`http://${host}:${port}${u.pathname}${u.search}`, { signal: AbortSignal.timeout(15000), redirect: 'manual' }); if (r.status < 400) return { ok: true }; } catch {}
   }
-  bad('Le CLI n’a pas accepté cette adresse. Relance la connexion et réessaie.');
+  bad('The CLI did not accept this address. Restart the sign-in and try again.');
 }, { admin: true });
-R('POST', '/api/login/cancel', c => { const l = myLogin(c, c.body.id); endLogin(l, 'error', 'Annulée'); logins.delete(l.id); return { ok: true }; }, { admin: true });
+R('POST', '/api/login/cancel', c => { const l = myLogin(c, c.body.id); endLogin(l, 'error', 'Cancelled'); logins.delete(l.id); return { ok: true }; }, { admin: true });
 
 /* Test réel d'un connecteur : un vrai message pour les CLI, la liste des modèles pour les autres. */
 R('POST', '/api/providers/:id/check', async c => {
@@ -1287,7 +1289,7 @@ R('POST', '/api/providers/:id/remote', c => {
   const p = any(db.providers, c);
   if (c.body.action === 'stop') { stopRemote(p.id); return remoteView(null); }
   if (c.body.action === 'input') { const r = remotes.get(p.id); if (r && r.status !== 'error') r.child.stdin.write(str(c.body.text, 500) + '\r'); return remoteView(r); }
-  if (p.type !== 'claude-code' || p.deviceId) bad('Le contrôle à distance n’est disponible que pour Claude Code sur ce serveur');
+  if (p.type !== 'claude-code' || p.deviceId) bad('Remote control is only available for Claude Code on this server');
   stopRemote(p.id);
   let cwd = str(c.body.cwd, 500);
   // Sans dossier de projet, la session tourne dans un dossier nommé « MuxAI » : claude.ai/code nomme l'environnement d'après ce dossier.
@@ -1318,14 +1320,14 @@ R('POST', '/api/providers/:id/remote', c => {
       r.error = r.out.trim().split('\n').filter(Boolean).slice(-3).join(' — ') || `Le contrôle à distance s'est arrêté (code ${code})`;
     });
   };
-  try { launch(true); } catch (e) { remotes.delete(p.id); bad('Impossible de lancer le contrôle à distance : ' + e.message, 500); }
+  try { launch(true); } catch (e) { remotes.delete(p.id); bad('Could not start remote control: {detail}', 500, { detail: e.message }); }
   return remoteView(r);
 }, { admin: true });
 
 /* Mise à jour du CLI Claude Code depuis l'interface (sur ce serveur ou sur l'appareil). */
 R('POST', '/api/providers/:id/update', async c => {
   const p = any(db.providers, c);
-  if (p.type !== 'claude-code') bad('Mise à jour disponible uniquement pour Claude Code');
+  if (p.type !== 'claude-code') bad('Update only available for Claude Code');
   let out = '';
   try {
     const { code, err } = await exec(p, { cmd: cliCmd(p), args: ['update'] }, AbortSignal.timeout(300000), d => { out = (out + d).slice(-3000); });
@@ -1339,7 +1341,7 @@ R('POST', '/api/providers/:id/update', async c => {
 const cleanSlash = list => list.filter(x => typeof x === 'string' && /^[\w:.-]{1,60}$/.test(x)).slice(0, 300);
 R('GET', '/api/providers/:id/commands', async c => {
   const p = any(db.providers, c);
-  if (!canUse(c.user, p)) bad('Introuvable', 404);
+  if (!canUse(c.user, p)) bad('Not found', 404);
   if (p.type !== 'claude-code') return { list: [] };
   if (p.slash && p.slash.length && !c.query.get('fresh')) return { list: p.slash };
   const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 20000);
@@ -1353,7 +1355,7 @@ R('GET', '/api/providers/:id/commands', async c => {
 /* Agents (profils) */
 const COLORS = ['orange', 'gris', 'vert', 'bleu', 'jaune', 'rose', 'turquoise'];
 function agentFields(b, a, user) {
-  if ('name' in b) a.name = str(b.name, 60) || bad('Nom requis');
+  if ('name' in b) a.name = str(b.name, 60) || bad('Name required');
   if ('color' in b) a.color = COLORS.includes(b.color) ? b.color : 'orange';
   if ('providerId' in b) a.providerId = canUse(user, db.providers.find(p => p.id === b.providerId)) ? b.providerId : '';
   if ('model' in b) a.model = a.providerId ? str(b.model, 160) : '';
@@ -1363,7 +1365,7 @@ function agentFields(b, a, user) {
 }
 R('POST', '/api/agents', c => {
   const a = agentFields(c.body, { id: newId(), userId: c.user.id, name: '', color: 'orange', providerId: '', model: '', system: '', shared: false }, c.user);
-  if (!a.name) bad('Nom requis');
+  if (!a.name) bad('Name required');
   db.agents.push(a); save(); return a;
 });
 R('PATCH', '/api/agents/:id', c => { const a = agentFields(c.body, own(db.agents, c), c.user); save(); return a; });
@@ -1397,18 +1399,18 @@ function gitEnv() {
   return env;
 }
 async function gh(p, token = db.github.token) {
-  if (!token) bad('GitHub n’est pas connecté', 409);
+  if (!token) bad('GitHub is not connected', 409);
   let r;
   try { r = await fetch(GH_API + p, { headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', 'User-Agent': 'MuxAI', 'X-GitHub-Api-Version': '2022-11-28' }, signal: AbortSignal.timeout(15000) }); }
-  catch { bad('GitHub est injoignable depuis ce serveur', 502); }
-  if (r.status === 401) bad('GitHub refuse ce jeton (faux, expiré ou révoqué)', 400);
-  if (!r.ok) bad('GitHub a répondu ' + r.status, 502);
+  catch { bad('GitHub cannot be reached from this server', 502); }
+  if (r.status === 401) bad('GitHub refuses this token (wrong, expired or revoked)', 400);
+  if (!r.ok) bad('GitHub answered {status}', 502, { status: r.status });
   return r.json();
 }
 async function ghAll(p) { const out = []; for (let i = 1; i <= 10; i++) { const l = await gh(p + (p.includes('?') ? '&' : '?') + 'per_page=100&page=' + i); if (!Array.isArray(l)) break; out.push(...l); if (l.length < 100) break; } return out; }
 const ghCache = new Map();
 async function ghRepos(owner) {
-  owner = String(owner).toLowerCase(); if (!/^[\w.-]{1,100}$/.test(owner)) bad('Nom invalide');
+  owner = String(owner).toLowerCase(); if (!/^[\w.-]{1,100}$/.test(owner)) bad('Invalid name');
   const hit = ghCache.get(owner); if (hit && hit.at > Date.now() - 300000) return hit.list;
   const raw = await ghAll(owner === db.github.login.toLowerCase() ? '/user/repos?affiliation=owner&sort=full_name' : '/orgs/' + owner + '/repos?sort=full_name');
   const list = raw.map(x => ({ name: String(x.name), full: String(x.full_name), private: !!x.private }));
@@ -1435,8 +1437,8 @@ R('GET', '/api/github/allowed', async () => {
 }, { admin: true });
 R('POST', '/api/github/clone', async c => {
   const repo = str(c.body.repo, 220).toLowerCase();
-  if (!/^[\w.-]{1,100}\/[\w.-]{1,100}$/.test(repo) || repo.split('/').some(x => /^\.+$/.test(x))) bad('Dépôt invalide');
-  if (!ghAllowed(repo)) bad('Ce dépôt n’est pas ouvert aux IA : coche-le dans GitHub', 403);
+  if (!/^[\w.-]{1,100}\/[\w.-]{1,100}$/.test(repo) || repo.split('/').some(x => /^\.+$/.test(x))) bad('Invalid repository');
+  if (!ghAllowed(repo)) bad('This repository is not open to the AIs: tick it in GitHub', 403);
   const dir = path.join(REPOS, ...repo.split('/'));
   if (fs.existsSync(path.join(dir, '.git'))) return { dir };
   fs.mkdirSync(path.dirname(dir), { recursive: true, mode: 0o700 });
@@ -1447,22 +1449,22 @@ R('POST', '/api/github/clone', async c => {
     ch.on('error', e => { clearTimeout(t); resolve({ code: -1, err: e.code === 'ENOENT' ? 'git n’est pas installé sur le serveur' : e.message }); });
     ch.on('close', code => { clearTimeout(t); resolve({ code, err }); });
   });
-  if (res.code !== 0) { fs.rmSync(dir, { recursive: true, force: true }); bad('Copie du dépôt impossible : ' + (res.err.trim().split('\n').pop() || 'erreur git'), 502); }
+  if (res.code !== 0) { fs.rmSync(dir, { recursive: true, force: true }); bad('Could not copy the repository: {detail}', 502, { detail: res.err.trim().split('\n').pop() || 'git error' }); }
   return { dir };
 }, { admin: true });
 
 /* Projets */
 function projectFields(b, p, user) {
-  if ('name' in b) p.name = str(b.name, 80) || bad('Nom requis');
+  if ('name' in b) p.name = str(b.name, 80) || bad('Name required');
   if ('instructions' in b) p.instructions = str(b.instructions, 50000);
   if ('context' in b) p.context = str(b.context, 200000);
   if ('repo' in b && isAdmin(user)) p.repo = str(b.repo, 220).toLowerCase();
-  if ('cwd' in b && isAdmin(user)) { p.cwd = str(b.cwd, 500); if (p.cwd && !path.isAbsolute(p.cwd) && !/^[A-Za-z]:[\\/]/.test(p.cwd)) bad('Dossier de travail : chemin absolu attendu'); }
+  if ('cwd' in b && isAdmin(user)) { p.cwd = str(b.cwd, 500); if (p.cwd && !path.isAbsolute(p.cwd) && !/^[A-Za-z]:[\\/]/.test(p.cwd)) bad('Working folder: absolute path expected'); }
   return p;
 }
 R('POST', '/api/projects', c => {
   const p = projectFields(c.body, { id: newId(), userId: c.user.id, name: '', instructions: '', context: '', cwd: '' }, c.user);
-  if (!p.name) bad('Nom requis');
+  if (!p.name) bad('Name required');
   db.projects.push(p); save(); return p;
 });
 R('PATCH', '/api/projects/:id', c => { const p = projectFields(c.body, own(db.projects, c), c.user); save(); return p; });
@@ -1502,18 +1504,18 @@ R('DELETE', '/api/conversations/:id', c => {
 });
 R('POST', '/api/conversations/:id/messages', c => {
   const conv = own(db.convs, c), b = c.body;
-  if (runs.has(conv.id)) bad('Une réponse est déjà en cours dans cette conversation', 409);
+  if (runs.has(conv.id)) bad('A reply is already running in this conversation', 409);
   const agentId = 'agentId' in b ? b.agentId : conv.agentId;
   const agent = agentId ? visibleAgents(c.user).find(a => a.id === agentId) || null : null;
   const provider = db.providers.find(p => p.id === (b.providerId || conv.providerId || (agent && agent.providerId)));
-  if (!canUse(c.user, provider)) bad('Choisis un modèle pour cette conversation');
+  if (!canUse(c.user, provider)) bad('Pick a model for this conversation');
   const model = str('model' in b ? b.model : conv.providerId === provider.id ? conv.model : (agent && agent.model) || '', 160);
   const msgs = loadMsgs(conv.id), regenerate = !!b.regenerate;
   if (regenerate) {
     while (msgs.length && msgs.at(-1).role === 'assistant') msgs.pop();
-    if (!msgs.length) bad('Rien à régénérer');
+    if (!msgs.length) bad('Nothing to regenerate');
   } else {
-    const content = str(b.content, 400000) || bad('Message vide');
+    const content = str(b.content, 400000) || bad('Empty message');
     msgs.push({ id: newId(), role: 'user', content, ts: Date.now() });
   }
   if (!conv.title) conv.title = msgs[0].content.replace(/\s+/g, ' ').slice(0, 60);
@@ -1523,7 +1525,7 @@ R('POST', '/api/conversations/:id/messages', c => {
   return RAW;
 });
 R('GET', '/api/conversations/:id/stream', c => {
-  const run = runs.get(own(db.convs, c).id) || bad('Aucune réponse en cours', 404);
+  const run = runs.get(own(db.convs, c).id) || bad('No reply in progress', 404);
   attach(run, c.res); return RAW;
 });
 R('POST', '/api/conversations/:id/stop', c => { runs.get(own(db.convs, c).id)?.ac.abort(); return { ok: true }; });
@@ -1574,23 +1576,28 @@ function tgNouvelleConv(user) {
   const conv = { id: newId(), userId: user.id, title: '', createdAt: Date.now(), updatedAt: Date.now(), projectId: null, agentId: null };
   db.convs.push(conv); saveMsgs(conv.id, []); save(); return conv;
 }
-const POUR_RELIER = 'Pour piloter MuxAI d’ici : ouvre le bouton MuxAI en bas de cette discussion, connecte-toi, puis choisis une conversation. Ça relie ce compte Telegram au tien.';
+const POUR_RELIER = 'To drive MuxAI from here: open the MuxAI button at the bottom of this chat, sign in, then pick a conversation. This links this Telegram account to yours.';
+// The language Telegram reports for this person, else English.
+const tgLang = from => I18N.pick(from && from.language_code);
+const NOUVELLE = '🆕 New conversation. Type your message here.';
+const OUVERTE = (lang, conv) => I18N.t(lang, '✅ "{title}" — type your message here.', { title: conv.title || I18N.t(lang, 'Untitled') });
 
 R('GET', '/api/telegram', c => ({
   actif: !!TG_TOKEN, bot: tg.bot, conflit: tg.conflit,
   relies: Object.entries(db.telegram.liens).filter(([, l]) => l.userId === c.user.id).map(([id, l]) => ({ id, nom: l.nom || '' })),
 }));
 R('POST', '/api/telegram/ouvrir', async c => {
-  if (!TG_TOKEN) bad('Le bot Telegram n’est pas configuré : pose son jeton dans les réglages de MuxAI, au Hub', 409);
+  if (!TG_TOKEN) bad('The Telegram bot is not configured: set its token in the MuxAI settings, in the Hub', 409);
   const user = verifierInitData(c.body.initData);
-  if (!user) { audit('telegram.refuse', { compte: c.user.name, ip: clientIp(c.req) }); bad('Signature Telegram invalide ou expirée : rouvre la mini-application depuis le bot', 403); }
+  if (!user) { audit('telegram.refuse', { compte: c.user.name, ip: clientIp(c.req) }); bad('Invalid or expired Telegram signature: reopen the mini app from the bot', 403); }
   const id = String(user.id), avant = db.telegram.liens[id];
-  if (avant && avant.userId !== c.user.id) bad('Ce compte Telegram est déjà relié à un autre compte MuxAI', 409);
-  const conv = c.body.nouveau ? tgNouvelleConv(c.user) : (db.convs.find(x => x.id === str(c.body.conv, 32) && x.userId === c.user.id) || bad('Conversation introuvable', 404));
+  if (avant && avant.userId !== c.user.id) bad('This Telegram account is already linked to another MuxAI account', 409);
+  const conv = c.body.nouveau ? tgNouvelleConv(c.user) : (db.convs.find(x => x.id === str(c.body.conv, 32) && x.userId === c.user.id) || bad('Conversation not found', 404));
   db.telegram.liens[id] = { userId: c.user.id, conv: conv.id, nom: str(user.username ? '@' + user.username : user.first_name, 64), quand: Date.now() };
   save();
   if (!avant) audit('telegram.relie', { compte: c.user.name, telegram: id });
-  await tgDire(user.id, c.body.nouveau ? '🆕 Nouvelle conversation. Écris ton message ici.' : `✅ « ${conv.title || 'Sans titre'} » — écris ton message ici.`);
+  const lang = tgLang(user);
+  await tgDire(user.id, c.body.nouveau ? I18N.t(lang, NOUVELLE) : OUVERTE(lang, conv));
   return { ok: true, conv: conv.id };
 });
 R('DELETE', '/api/telegram/lien', c => {
@@ -1605,17 +1612,17 @@ function demarrerTelegram() {
   // conversation du compte (le même réglage qu'il a choisi sur le web), sinon le premier connecteur permis.
   const derniere = (u, f) => db.convs.filter(c => c.userId === u.id && c.providerId && f(c)).sort((a, b) => b.updatedAt - a.updatedAt)[0];
   const provPour = (u, conv) => [conv.providerId, derniere(u, () => true)?.providerId].map(id => db.providers.find(p => p.id === id)).concat(db.providers).find(p => canUse(u, p)) || null;
-  function listerChats(chat, u) {
+  function listerChats(chat, u, lang) {
     const list = db.convs.filter(c => c.userId === u.id && !c.archived).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 8);
-    const kb = [[{ text: '➕ Nouvelle conversation', callback_data: 'new' }], ...list.map(c => [{ text: (c.title || 'Sans titre').slice(0, 48), callback_data: 'o:' + c.id }])];
-    return tgDire(chat, 'Choisis une conversation :', { reply_markup: { inline_keyboard: kb } });
+    const kb = [[{ text: I18N.t(lang, '➕ New conversation'), callback_data: 'new' }], ...list.map(c => [{ text: (c.title || I18N.t(lang, 'Untitled')).slice(0, 48), callback_data: 'o:' + c.id }])];
+    return tgDire(chat, I18N.t(lang, 'Pick a conversation:'), { reply_markup: { inline_keyboard: kb } });
   }
-  async function envoyer(chat, { l, u }, texte) {
+  async function envoyer(chat, { l, u }, texte, lang) {
     let conv = db.convs.find(c => c.id === l.conv && c.userId === u.id);
     if (!conv) { conv = tgNouvelleConv(u); l.conv = conv.id; save(); }
-    if (runs.has(conv.id)) return tgDire(chat, '⏳ Une réponse est déjà en cours dans cette conversation.');
+    if (runs.has(conv.id)) return tgDire(chat, I18N.t(lang, '⏳ A reply is already running in this conversation.'));
     const provider = provPour(u, conv);
-    if (!provider) return tgDire(chat, 'Aucun connecteur IA dans MuxAI : ajoute-en un (Claude Code, Codex, Ollama…) depuis MuxAI.');
+    if (!provider) return tgDire(chat, I18N.t(lang, 'No AI connector in MuxAI: add one (Claude Code, Codex, Ollama…) from MuxAI.'));
     const msgs = loadMsgs(conv.id);
     msgs.push({ id: newId(), role: 'user', content: texte, ts: Date.now() });
     if (!conv.title) conv.title = texte.replace(/\s+/g, ' ').slice(0, 60);
@@ -1650,22 +1657,22 @@ function demarrerTelegram() {
     if (u.callback_query) {
       const q = u.callback_query, chat = q.message && q.message.chat.id, data = String(q.data || '');
       tgApi('answerCallbackQuery', { callback_query_id: q.id });
-      const r = tgLien(q.from && q.from.id); if (!r || !chat) return;
-      if (data === 'new') { r.l.conv = tgNouvelleConv(r.u).id; save(); return tgDire(chat, '🆕 Nouvelle conversation. Écris ton message ici.'); }
+      const r = tgLien(q.from && q.from.id), lang = tgLang(q.from); if (!r || !chat) return;
+      if (data === 'new') { r.l.conv = tgNouvelleConv(r.u).id; save(); return tgDire(chat, I18N.t(lang, NOUVELLE)); }
       const conv = data.startsWith('o:') && db.convs.find(c => c.id === data.slice(2) && c.userId === r.u.id);
-      if (conv) { r.l.conv = conv.id; save(); return tgDire(chat, `✅ « ${conv.title || 'Sans titre'} » — écris ton message ici.`); }
+      if (conv) { r.l.conv = conv.id; save(); return tgDire(chat, OUVERTE(lang, conv)); }
       return;
     }
     const m = u.message;
     if (!m || !m.chat || (m.from && m.from.is_bot) || m.chat.type !== 'private') return;
     if (Number(m.date) < tg.depart - 120) return; // rien de rejoué de ce qui attendait pendant l'arrêt
-    const r = tgLien(m.from && m.from.id), texte = String(m.text || '').trim();
-    if (!r) return tgDire(m.chat.id, POUR_RELIER);
+    const r = tgLien(m.from && m.from.id), texte = String(m.text || '').trim(), lang = tgLang(m.from);
+    if (!r) return tgDire(m.chat.id, I18N.t(lang, POUR_RELIER));
     if (!texte) return;
-    if (/^\/start\b/.test(texte)) return tgDire(m.chat.id, `MuxAI relié (compte ${r.u.name}). /chat pour choisir une conversation, /new pour en ouvrir une, ou écris directement.`);
-    if (/^\/chat\b/.test(texte)) return listerChats(m.chat.id, r.u);
-    if (/^\/new\b/.test(texte)) { r.l.conv = tgNouvelleConv(r.u).id; save(); return tgDire(m.chat.id, '🆕 Nouvelle conversation. Écris ton message ici.'); }
-    return envoyer(m.chat.id, r, texte);
+    if (/^\/start\b/.test(texte)) return tgDire(m.chat.id, I18N.t(lang, 'MuxAI linked (account {name}). /chat to pick a conversation, /new to open one, or just type.', { name: r.u.name }));
+    if (/^\/chat\b/.test(texte)) return listerChats(m.chat.id, r.u, lang);
+    if (/^\/new\b/.test(texte)) { r.l.conv = tgNouvelleConv(r.u).id; save(); return tgDire(m.chat.id, I18N.t(lang, NOUVELLE)); }
+    return envoyer(m.chat.id, r, texte, lang);
   }
   let offset = 0;
   (async function boucle() {
@@ -1680,6 +1687,8 @@ function demarrerTelegram() {
     }
   })();
   tgApi('getMe').then(me => { if (me) tg.bot = '@' + me.username; });
+  // The bot's command list, in each language (Telegram shows the one matching the app's language, else English).
+  for (const lang of I18N.LANGS) tgApi('setMyCommands', { commands: [{ command: 'chat', description: I18N.t(lang, 'Pick a conversation') }, { command: 'new', description: I18N.t(lang, 'Open a new conversation') }], ...(lang === 'en' ? {} : { language_code: lang }) });
   if (/^https:\/\//.test(PUBLIC_URL)) tgApi('setChatMenuButton', { menu_button: { type: 'web_app', text: 'MuxAI', web_app: { url: PUBLIC_URL + '/miniapp' } } });
   console.log('Telegram : bot actif' + (/^https:\/\//.test(PUBLIC_URL) ? `, mini-application sur ${PUBLIC_URL}/miniapp` : ''));
 }
@@ -1690,7 +1699,8 @@ const pageCaches = new Map();
 function page(fichier = INDEX) {
   const mtime = fs.statSync(fichier).mtimeMs, vu = pageCaches.get(fichier);
   if (vu && vu.mtime === mtime) return vu;
-  const html = fs.readFileSync(fichier, 'utf8');
+  // The translations go into the page itself: still one script per hash, nothing loaded from elsewhere.
+  const html = fs.readFileSync(fichier, 'utf8').replace('/*I18N*/null', () => JSON.stringify({ langs: I18N.LANGS, names: I18N.NAMES, t: I18N.T }));
   const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => `'sha256-${crypto.createHash('sha256').update(m[1]).digest('base64')}'`);
   const csp = `default-src 'none'; script-src ${hashes.join(' ')}; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
   const p = { mtime, html, csp }; pageCaches.set(fichier, p); return p;
@@ -1699,9 +1709,9 @@ function page(fichier = INDEX) {
 function hostOf(req) {
   const h = String(req.headers.host || '');
   const m = /^(\[[0-9a-f:.]+\]|[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?)(:\d{1,5})?$/i.exec(h);
-  if (!m) bad('Hôte invalide', 400);
+  if (!m) bad('Invalid host', 400);
   const name = m[1].toLowerCase();
-  if (LOOPBACK ? !['localhost', '127.0.0.1', '[::1]', ...HOSTS].includes(name) : HOSTS.length && !HOSTS.includes(name)) bad('Hôte non reconnu', 421);
+  if (LOOPBACK ? !['localhost', '127.0.0.1', '[::1]', ...HOSTS].includes(name) : HOSTS.length && !HOSTS.includes(name)) bad('Unrecognised host', 421);
   return h;
 }
 function readBody(req) {
@@ -1749,38 +1759,39 @@ const server = http.createServer(async (req, res) => {
     }
     let route = null, m = null;
     for (const r of routes) if (r.method === req.method && (m = r.re.exec(url.pathname))) { route = r; break; }
-    if (!route) bad('Introuvable', 404);
+    if (!route) bad('Not found', 404);
     let user = null, device = null;
     if (route.hub) {
       // Le Hub seul : son jeton, comparé en temps constant ; les essais ratés sont freinés comme les connexions.
       const ip = 'ip:' + clientIp(req); throttle(ip);
       const t = /^Bearer\s+(\S+)$/.exec(req.headers.authorization || '');
-      if (!HUB_TOKEN) bad('Introuvable', 404);
-      if (!t || !crypto.timingSafeEqual(Buffer.from(sha(t[1])), Buffer.from(sha(HUB_TOKEN)))) { failed(ip); audit('hub.refuse', { ip: ip.slice(3) }); bad('Jeton du Hub invalide', 401); }
+      if (!HUB_TOKEN) bad('Not found', 404);
+      if (!t || !crypto.timingSafeEqual(Buffer.from(sha(t[1])), Buffer.from(sha(HUB_TOKEN)))) { failed(ip); audit('hub.refuse', { ip: ip.slice(3) }); bad('Invalid Hub token', 401); }
     } else if (route.device) {
       const t = /^Bearer\s+([\w-]+)$/.exec(req.headers.authorization || '');
       device = t && db.devices.find(d => d.tokenHash === sha(t[1]));
-      if (!device) bad('Jeton d’appareil invalide', 401);
+      if (!device) bad('Invalid device token', 401);
       dev(device).seen = Date.now();
     } else {
       // Anti-CSRF : cookie SameSite=Strict, origine identique exigée, et refus de toute requête qu'un autre site a déclenchée.
       const origin = req.headers.origin, site = req.headers['sec-fetch-site'];
       let foreign = !!site && site !== 'same-origin' && site !== 'none';
       if (origin !== undefined) { let host = ''; try { host = new URL(origin).host; } catch {} if (host !== req.headers.host) foreign = true; }
-      if (foreign) { audit('origine.refusee', { ip: clientIp(req), origine: String(origin || site).slice(0, 120), route: url.pathname.slice(0, 80) }); bad('Origine refusée', 403); }
+      if (foreign) { audit('origine.refusee', { ip: clientIp(req), origine: String(origin || site).slice(0, 120), route: url.pathname.slice(0, 80) }); bad('Origin refused', 403); }
       user = currentUser(req);
-      if (!route.pub && !user) bad('Connexion requise', 401);
-      if (route.admin && !isAdmin(user)) { audit('admin.refuse', { compte: user.name, route: url.pathname.slice(0, 80) }); bad('Réservé aux administrateurs', 403); }
+      if (!route.pub && !user) bad('Sign-in required', 401);
+      if (route.admin && !isAdmin(user)) { audit('admin.refuse', { compte: user.name, route: url.pathname.slice(0, 80) }); bad('Administrators only', 403); }
     }
     const p = {}; route.keys.forEach((k, i) => { p[k] = m[i + 1]; });
     const hasBody = req.method !== 'GET' && (Number(req.headers['content-length']) > 0 || req.headers['transfer-encoding'] !== undefined);
-    if (hasBody && !/^application\/json\b/i.test(req.headers['content-type'] || '')) bad('Type de contenu attendu : application/json', 415);
+    if (hasBody && !/^application\/json\b/i.test(req.headers['content-type'] || '')) bad('Expected content type: application/json', 415);
     const body = hasBody ? await readBody(req) : {};
     const out = await route.fn({ req, res, user, device, p, body, query: url.searchParams });
     if (out !== RAW) sendJson(res, 200, out);
   } catch (e) {
     if (!(e instanceof HttpError)) console.error(e);
-    sendJson(res, e instanceof HttpError ? e.code : 500, { error: e instanceof HttpError ? e.message : 'Erreur interne du serveur' });
+    const lang = I18N.pick(req.headers['x-muxai-lang'], req.headers['accept-language']);
+    sendJson(res, e instanceof HttpError ? e.code : 500, { error: I18N.t(lang, e instanceof HttpError ? e.message : 'Internal server error', e.vars) });
   }
 });
 server.requestTimeout = 0; // les flux de réponse peuvent durer longtemps
