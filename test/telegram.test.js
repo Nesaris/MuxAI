@@ -15,7 +15,8 @@ const appels = [], file = [];
 let idMsg = 0;
 const faux = http.createServer((req, res) => {
   let b = ''; req.on('data', d => { b += d; }); req.on('end', () => {
-    if (req.url === '/v1/chat/completions') {
+    if (req.url === '/v1/models') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ data: [{ id: 'aa-embed-text' }, { id: 'modele-par-defaut' }] })); }
+    if (req.url === '/v1/chat/completions') { faux.dernierModele = JSON.parse(b || '{}').model;
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
       const morceaux = ['Bon', 'jour', ' depuis', ' Telegram', ' !'];
       let i = 0; const t = setInterval(() => {
@@ -108,6 +109,13 @@ test('le bot : un inconnu n’obtient rien, le compte relié pilote ses conversa
 test('une vraie réponse s’écrit en direct dans Telegram et se retrouve dans MuxAI (mêmes conversations)', async () => {
   const p = await req('POST', '/api/providers', { type: 'openai', name: 'Essai', baseUrl: `http://127.0.0.1:${faux.address().port}/v1` });
   assert.equal(p.code, 200, JSON.stringify(p.corps));
+  // Rien de choisi nulle part : le premier modèle de conversation du connecteur (pas celui d'embeddings).
+  await req('POST', '/api/telegram/ouvrir', { initData: initData(MOI), nouveau: true });
+  const avant0 = appels.length;
+  ecrire(MOI, 'sans modèle choisi');
+  const fin0 = await attendre(a => appels.indexOf(a) >= avant0 && a.methode === 'editMessageText' && a.corps.text === 'Bonjour depuis Telegram !', 6000);
+  assert.ok(fin0, 'répond au lieu de « choisis un modèle »');
+  assert.equal(faux.dernierModele, 'modele-par-defaut');
   // Le modèle se choisit sur le web : une première conversation avec ce connecteur le retient.
   const web = (await req('POST', '/api/conversations', {})).corps;
   const r1 = await req('POST', `/api/conversations/${web.id}/messages`, { content: 'premier message', providerId: p.corps.id, model: 'modele-essai' });

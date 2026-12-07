@@ -354,7 +354,7 @@ async function withResume(job, attempt) {
 
 const drivers = {
   async ollama(job) {
-    if (!job.model) throw new Error('Choisis un modèle pour ce connecteur');
+    if (!job.model) throw new Error('Pick a model for this connector');
     const r = await fetch(baseUrl(job.provider) + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders(job.provider) }, body: JSON.stringify({ model: job.model, messages: chatMessages(job), stream: true }), signal: job.signal });
     if (!r.ok) throw await failText(r, 'Ollama');
     for await (const l of lines(r.body)) {
@@ -365,7 +365,7 @@ const drivers = {
   },
 
   async openai(job) {
-    if (!job.model) throw new Error('Choisis un modèle pour ce connecteur');
+    if (!job.model) throw new Error('Pick a model for this connector');
     const r = await fetch(baseUrl(job.provider) + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders(job.provider) }, body: JSON.stringify({ model: job.model, messages: chatMessages(job), stream: true }), signal: job.signal });
     if (!r.ok) throw await failText(r, job.provider.name);
     for await (const l of lines(r.body)) {
@@ -509,6 +509,11 @@ function lierIaDuHub() {
   if (neuf) { audit(i < 0 ? 'connecteur.hub_cree' : 'connecteur.hub_mis_a_jour', {}); save(); }
 }
 lierIaDuHub();
+/** The first chat model of an Ollama or OpenAI-style connector (embedding models skipped); '' for CLIs, which have their own default. */
+async function modeleParDefaut(p) {
+  if (p.type !== 'ollama' && p.type !== 'openai') return '';
+  try { return ((await probe(p)).models || []).map(m => m.id).find(id => id && !/embed|bge|minilm|rerank/i.test(id)) || ''; } catch { return ''; }
+}
 async function probe(p) {
   const hit = modelCache.get(p.id);
   if (hit && Date.now() - hit.at < 300000) return hit.data;
@@ -1626,7 +1631,8 @@ function demarrerTelegram() {
     const msgs = loadMsgs(conv.id);
     msgs.push({ id: newId(), role: 'user', content: texte, ts: Date.now() });
     if (!conv.title) conv.title = texte.replace(/\s+/g, ' ').slice(0, 60);
-    const model = (conv.providerId === provider.id && conv.model) || derniere(u, c => c.providerId === provider.id && c.model)?.model || '';
+    // No model picked anywhere yet: the first chat model the connector offers (Telegram has no model picker).
+    const model = (conv.providerId === provider.id && conv.model) || derniere(u, c => c.providerId === provider.id && c.model)?.model || await modeleParDefaut(provider);
     Object.assign(conv, { providerId: provider.id, model, modelLabel: modelLabel(provider, model), updatedAt: Date.now() });
     saveMsgs(conv.id, msgs); save();
     const m = await tgDire(chat, '✍️ …'), mid = m && m.message_id;
@@ -1634,7 +1640,7 @@ function demarrerTelegram() {
     let dernier = '', avant = 0, minuteur = null, fini = false;
     const rendu = erreur => {
       const outils = run.tools.map(t => `⚙︎ ${t.name}${t.detail ? ' ' + t.detail : ''}`).join('\n');
-      return ((outils ? outils + '\n\n' : '') + (run.text || (fini ? '' : '…')) + (erreur ? `\n\n⚠️ ${erreur}` : '')).slice(0, 3900) || '…';
+      return ((outils ? outils + '\n\n' : '') + (run.text || (fini ? '' : '…')) + (erreur ? `\n\n⚠️ ${I18N.t(lang, erreur)}` : '')).slice(0, 3900) || '…';
     };
     const pousser = () => {
       if (fini || !mid) return;
