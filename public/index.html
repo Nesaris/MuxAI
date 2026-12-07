@@ -1467,7 +1467,8 @@ const pages = {
         return row(logo(brandOf(p) || { k: '', n: p.name }, 'sm'), p.name, [p.hub ? 'toutes les IA du Hub' : TYPES[p.type], isCli(p.type) ? (d ? 'sur ' + d.name : 'sur ce serveur') : p.baseUrl, (p.mcpIds || []).length && `${p.mcpIds.length} MCP`, p.adminOnly && 'admins'].filter(Boolean).join(' · '),
           st, h('button', { class: 'btn', type: 'button', onclick: () => test(true) }, 'Tester'),
           isCli(p.type) && ib('dots', 'Autres actions', e => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); popMenu(r.left - 200, r.bottom + 4, [
-            !p.deviceId && ['out', 'Reconnecter le compte', () => go('connectors', { wiz: true, brand: p.type, reconnect: p.id, auto: true, tab: openTab() })],
+            // The guided sign-in runs here and yields an account token: a Claude Code on a linked device uses it too.
+            (!p.deviceId || p.type === 'claude-code') && ['out', 'Reconnecter le compte', () => go('connectors', { wiz: true, brand: p.type, reconnect: p.id, auto: true, tab: openTab() })],
             p.type === 'claude-code' && ['redo', 'Mettre à jour Claude Code', async () => {
               st.className = 'st'; st.textContent = 'Mise à jour…';
               const u = await api('POST', `/api/providers/${p.id}/update`).catch(ex => ({ ok: false, info: ex.message }));

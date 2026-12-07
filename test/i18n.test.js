@@ -37,3 +37,8 @@ test('mini app: written in English, every visible sentence has its translations'
   const visible = html.replace(/<style>[\s\S]*?<\/style>/, '').replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
   assert.doesNotMatch(visible, /[àâçéèêëîïôûùœ«»]/, 'no French left in the page');
 });
+
+test('connecteur Claude Code sur un appareil : la connexion guidée reste proposée', () => {
+  const index = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  assert.match(index, /\(!p\.deviceId \|\| p\.type === 'claude-code'\) && \['out', 'Reconnecter le compte'/);
+});
