@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.15.0",
+    "date": "2026-12-07",
+    "points": [
+      "Telegram : MuxAI devient un bot. Pose le jeton de @BotFather dans les réglages de MuxAI (au Hub) : le bouton du bot ouvre la mini-application, où tu choisis une conversation ; la suite se passe dans la discussion Telegram, et la réponse s’y écrit en direct (outils compris). Ce sont les mêmes conversations que sur le web.",
+      "Mini-application (/miniapp) : la liste de tes conversations façon Telegram, une recherche, « Nouvelle conversation » et un onglet Questionnaire. Même politique de sécurité stricte que l’interface, aucun script venu d’ailleurs.",
+      "Un compte Telegram ne pilote MuxAI qu’une fois relié depuis la mini-application, avec ta session MuxAI ouverte et la signature de Telegram vérifiée. Un inconnu qui écrit au bot n’obtient que la marche à suivre. /chat liste tes conversations, /new en ouvre une."
+    ]
+  },
+  {
     "version": "0.14.0",
     "date": "2026-12-04",
     "points": [
