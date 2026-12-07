@@ -10,6 +10,8 @@ services:
       MUXAI_HOSTS: "${MUXAI_HOSTS:-}"               # noms d'hôte acceptés (ex. muxai.exemple.org)
       MUXAI_SETUP_TOKEN: "${MUXAI_SETUP_TOKEN:-}"       # jeton demandé pour créer le premier compte
       MUXAI_TRUST_PROXY: "${MUXAI_TRUST_PROXY:-}"   # 1 derrière un reverse proxy
+      TELEGRAM_BOT_TOKEN: "${TELEGRAM_BOT_TOKEN:-}" # bot Telegram (facultatif), jeton de @BotFather
+      MUXAI_PUBLIC_URL: "${MUXAI_PUBLIC_URL:-}"     # adresse HTTPS publique : le bouton du bot ouvre <adresse>/miniapp
     volumes:
       - muxai-data:/data          # comptes, conversations, connecteurs
       - muxai-home:/home/node     # identifiants des CLI (~/.claude, ~/.codex)

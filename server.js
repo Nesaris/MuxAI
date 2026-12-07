@@ -16,6 +16,7 @@ const TRUST_PROXY = !!String(process.env.MUXAI_TRUST_PROXY || '').trim();
 const HOSTS = String(process.env.MUXAI_HOSTS || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
 const LOOPBACK = ['127.0.0.1', '::1', 'localhost'].includes(HOST);
 const INDEX = path.join(__dirname, 'public', 'index.html');
+const MINIAPP = path.join(__dirname, 'public', 'miniapp.html');
 const AGENT_JS = path.join(__dirname, 'agent', 'muxai-agent.js');
 const CONV_DIR = path.join(DATA, 'conversations');
 const WORKDIR = path.join(DATA, 'workspace');
@@ -43,7 +44,7 @@ function unseal(text) {
   try { return Buffer.concat([d.update(raw.subarray(28)), d.final()]).toString('utf8'); }
   catch { throw new Error('Déchiffrement impossible : MUXAI_KEY ne correspond pas aux données, ou le fichier a été modifié.'); }
 }
-let db = { users: [], sessions: {}, providers: [], agents: [], projects: [], convs: [], devices: [], mcps: [], settings: { openSignup: false } };
+let db = { users: [], sessions: {}, providers: [], agents: [], projects: [], convs: [], devices: [], mcps: [], settings: { openSignup: false }, telegram: { liens: {} } };
 if (fs.existsSync(DB_FILE)) {
   try { db = Object.assign(db, JSON.parse(unseal(fs.readFileSync(DB_FILE, 'utf8')))); }
   catch (e) { console.error('MuxAI ne peut pas lire sa base : ' + e.message); process.exit(1); }
@@ -1527,15 +1528,172 @@ R('GET', '/api/conversations/:id/stream', c => {
 });
 R('POST', '/api/conversations/:id/stop', c => { runs.get(own(db.convs, c).id)?.ac.abort(); return { ok: true }; });
 
+/* ───────────── Telegram : une deuxième façade sur les mêmes conversations ─────────────
+   Le bot (jeton posé dans les réglages de MuxAI, au Hub) répond dans la discussion
+   Telegram ; la mini-application (/miniapp) y choisit la conversation. Un compte
+   Telegram ne pilote MuxAI qu'une fois relié depuis la mini-application : session
+   MuxAI ouverte ET signature Telegram vérifiée. Un inconnu qui écrit au bot
+   n'obtient rien. Connexion sortante seulement (long-polling) : rien à ouvrir. */
+const TG_TOKEN = String(process.env.TELEGRAM_BOT_TOKEN || '').trim();
+const TG_API = String(process.env.MUXAI_TELEGRAM_API || 'https://api.telegram.org').replace(/\/+$/, '');
+const PUBLIC_URL = String(process.env.MUXAI_PUBLIC_URL || '').trim().replace(/\/+$/, '');
+const tg = { bot: null, conflit: false, depart: Math.floor(Date.now() / 1000) };
+
+// Le jeton est dans l'adresse : aucune erreur de cet appel n'est jamais écrite au journal.
+async function tgApi(method, body) {
+  if (!TG_TOKEN) return null;
+  try {
+    const r = await fetch(`${TG_API}/bot${TG_TOKEN}/${method}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}), signal: AbortSignal.timeout(method === 'getUpdates' ? 40000 : 15000) });
+    const j = await r.json().catch(() => null);
+    if (j && j.ok) return j.result;
+    if (j && j.error_code === 409 && !tg.conflit) { tg.conflit = true; console.error('Telegram : un autre programme lit déjà ce bot (ou un webhook est posé) ; MuxAI ne voit pas ses messages.'); }
+    return null;
+  } catch { return null; }
+}
+const tgDire = (chat, text, extra = {}) => tgApi('sendMessage', { chat_id: chat, text: String(text).slice(0, 4000), ...extra });
+
+/* initData de la mini-application : signée par Telegram avec le jeton du bot
+   (HMAC-SHA256, clé dérivée de « WebAppData »), fraîche (24 h au plus). */
+function verifierInitData(initData, maxAge = 86400) {
+  if (!TG_TOKEN || typeof initData !== 'string' || initData.length > 8192) return null;
+  const p = new URLSearchParams(initData), hash = p.get('hash');
+  if (!hash || !/^[a-f0-9]{64}$/.test(hash)) return null;
+  p.delete('hash');
+  const chaine = [...p.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k}=${v}`).join('\n');
+  const cle = crypto.createHmac('sha256', 'WebAppData').update(TG_TOKEN).digest();
+  const calcule = crypto.createHmac('sha256', cle).update(chaine).digest('hex');
+  if (!crypto.timingSafeEqual(Buffer.from(calcule), Buffer.from(hash))) return null;
+  const quand = Number(p.get('auth_date'));
+  if (!Number.isSafeInteger(quand) || Date.now() / 1000 - quand > maxAge || quand - Date.now() / 1000 > 300) return null;
+  let user; try { user = JSON.parse(p.get('user') || ''); } catch { return null; }
+  return user && Number.isSafeInteger(user.id) && user.id > 0 ? user : null;
+}
+
+const tgLien = id => { const l = db.telegram.liens[String(id)]; const u = l && db.users.find(x => x.id === l.userId); return u ? { l, u } : null; };
+function tgNouvelleConv(user) {
+  const conv = { id: newId(), userId: user.id, title: '', createdAt: Date.now(), updatedAt: Date.now(), projectId: null, agentId: null };
+  db.convs.push(conv); saveMsgs(conv.id, []); save(); return conv;
+}
+const POUR_RELIER = 'Pour piloter MuxAI d’ici : ouvre le bouton MuxAI en bas de cette discussion, connecte-toi, puis choisis une conversation. Ça relie ce compte Telegram au tien.';
+
+R('GET', '/api/telegram', c => ({
+  actif: !!TG_TOKEN, bot: tg.bot, conflit: tg.conflit,
+  relies: Object.entries(db.telegram.liens).filter(([, l]) => l.userId === c.user.id).map(([id, l]) => ({ id, nom: l.nom || '' })),
+}));
+R('POST', '/api/telegram/ouvrir', async c => {
+  if (!TG_TOKEN) bad('Le bot Telegram n’est pas configuré : pose son jeton dans les réglages de MuxAI, au Hub', 409);
+  const user = verifierInitData(c.body.initData);
+  if (!user) { audit('telegram.refuse', { compte: c.user.name, ip: clientIp(c.req) }); bad('Signature Telegram invalide ou expirée : rouvre la mini-application depuis le bot', 403); }
+  const id = String(user.id), avant = db.telegram.liens[id];
+  if (avant && avant.userId !== c.user.id) bad('Ce compte Telegram est déjà relié à un autre compte MuxAI', 409);
+  const conv = c.body.nouveau ? tgNouvelleConv(c.user) : (db.convs.find(x => x.id === str(c.body.conv, 32) && x.userId === c.user.id) || bad('Conversation introuvable', 404));
+  db.telegram.liens[id] = { userId: c.user.id, conv: conv.id, nom: str(user.username ? '@' + user.username : user.first_name, 64), quand: Date.now() };
+  save();
+  if (!avant) audit('telegram.relie', { compte: c.user.name, telegram: id });
+  await tgDire(user.id, c.body.nouveau ? '🆕 Nouvelle conversation. Écris ton message ici.' : `✅ « ${conv.title || 'Sans titre'} » — écris ton message ici.`);
+  return { ok: true, conv: conv.id };
+});
+R('DELETE', '/api/telegram/lien', c => {
+  let n = 0;
+  for (const [id, l] of Object.entries(db.telegram.liens)) if (l.userId === c.user.id) { delete db.telegram.liens[id]; n++; }
+  if (n) { save(); audit('telegram.delie', { compte: c.user.name, n }); }
+  return { ok: true, retires: n };
+});
+
+function demarrerTelegram() {
+  // Sans sélecteur dans Telegram : le connecteur et le modèle de la conversation, sinon ceux de la dernière
+  // conversation du compte (le même réglage qu'il a choisi sur le web), sinon le premier connecteur permis.
+  const derniere = (u, f) => db.convs.filter(c => c.userId === u.id && c.providerId && f(c)).sort((a, b) => b.updatedAt - a.updatedAt)[0];
+  const provPour = (u, conv) => [conv.providerId, derniere(u, () => true)?.providerId].map(id => db.providers.find(p => p.id === id)).concat(db.providers).find(p => canUse(u, p)) || null;
+  function listerChats(chat, u) {
+    const list = db.convs.filter(c => c.userId === u.id && !c.archived).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 8);
+    const kb = [[{ text: '➕ Nouvelle conversation', callback_data: 'new' }], ...list.map(c => [{ text: (c.title || 'Sans titre').slice(0, 48), callback_data: 'o:' + c.id }])];
+    return tgDire(chat, 'Choisis une conversation :', { reply_markup: { inline_keyboard: kb } });
+  }
+  async function envoyer(chat, { l, u }, texte) {
+    let conv = db.convs.find(c => c.id === l.conv && c.userId === u.id);
+    if (!conv) { conv = tgNouvelleConv(u); l.conv = conv.id; save(); }
+    if (runs.has(conv.id)) return tgDire(chat, '⏳ Une réponse est déjà en cours dans cette conversation.');
+    const provider = provPour(u, conv);
+    if (!provider) return tgDire(chat, 'Aucun connecteur IA dans MuxAI : ajoute-en un (Claude Code, Codex, Ollama…) depuis MuxAI.');
+    const msgs = loadMsgs(conv.id);
+    msgs.push({ id: newId(), role: 'user', content: texte, ts: Date.now() });
+    if (!conv.title) conv.title = texte.replace(/\s+/g, ' ').slice(0, 60);
+    const model = (conv.providerId === provider.id && conv.model) || derniere(u, c => c.providerId === provider.id && c.model)?.model || '';
+    Object.assign(conv, { providerId: provider.id, model, modelLabel: modelLabel(provider, model), updatedAt: Date.now() });
+    saveMsgs(conv.id, msgs); save();
+    const m = await tgDire(chat, '✍️ …'), mid = m && m.message_id;
+    const run = startRun(conv, msgs, null, provider, model, false);
+    let dernier = '', avant = 0, minuteur = null, fini = false;
+    const rendu = erreur => {
+      const outils = run.tools.map(t => `⚙︎ ${t.name}${t.detail ? ' ' + t.detail : ''}`).join('\n');
+      return ((outils ? outils + '\n\n' : '') + (run.text || (fini ? '' : '…')) + (erreur ? `\n\n⚠️ ${erreur}` : '')).slice(0, 3900) || '…';
+    };
+    const pousser = () => {
+      if (fini || !mid) return;
+      const t = Date.now();
+      if (t - avant < 1300) { if (!minuteur) minuteur = setTimeout(() => { minuteur = null; pousser(); }, 1300 - (t - avant)); return; }
+      const texteNeuf = rendu(); if (texteNeuf === dernier) return;
+      avant = t; dernier = texteNeuf; tgApi('editMessageText', { chat_id: chat, message_id: mid, text: texteNeuf });
+    };
+    run.subs.add({
+      send: ev => {
+        if (ev.t !== 'done') return pousser();
+        fini = true; clearTimeout(minuteur);
+        const final = rendu(ev.message && ev.message.error);
+        if (mid) tgApi('editMessageText', { chat_id: chat, message_id: mid, text: final }); else tgDire(chat, final);
+      },
+      end: () => {},
+    });
+  }
+  async function traiter(u) {
+    if (u.callback_query) {
+      const q = u.callback_query, chat = q.message && q.message.chat.id, data = String(q.data || '');
+      tgApi('answerCallbackQuery', { callback_query_id: q.id });
+      const r = tgLien(q.from && q.from.id); if (!r || !chat) return;
+      if (data === 'new') { r.l.conv = tgNouvelleConv(r.u).id; save(); return tgDire(chat, '🆕 Nouvelle conversation. Écris ton message ici.'); }
+      const conv = data.startsWith('o:') && db.convs.find(c => c.id === data.slice(2) && c.userId === r.u.id);
+      if (conv) { r.l.conv = conv.id; save(); return tgDire(chat, `✅ « ${conv.title || 'Sans titre'} » — écris ton message ici.`); }
+      return;
+    }
+    const m = u.message;
+    if (!m || !m.chat || (m.from && m.from.is_bot) || m.chat.type !== 'private') return;
+    if (Number(m.date) < tg.depart - 120) return; // rien de rejoué de ce qui attendait pendant l'arrêt
+    const r = tgLien(m.from && m.from.id), texte = String(m.text || '').trim();
+    if (!r) return tgDire(m.chat.id, POUR_RELIER);
+    if (!texte) return;
+    if (/^\/start\b/.test(texte)) return tgDire(m.chat.id, `MuxAI relié (compte ${r.u.name}). /chat pour choisir une conversation, /new pour en ouvrir une, ou écris directement.`);
+    if (/^\/chat\b/.test(texte)) return listerChats(m.chat.id, r.u);
+    if (/^\/new\b/.test(texte)) { r.l.conv = tgNouvelleConv(r.u).id; save(); return tgDire(m.chat.id, '🆕 Nouvelle conversation. Écris ton message ici.'); }
+    return envoyer(m.chat.id, r, texte);
+  }
+  let offset = 0;
+  (async function boucle() {
+    for (;;) {
+      const lot = await tgApi('getUpdates', { offset, timeout: 30, allowed_updates: ['message', 'callback_query'] });
+      for (const u of lot || []) {
+        offset = Math.max(offset, u.update_id + 1);
+        try { await traiter(u); } catch (e) { console.error('Telegram :', e.message); }
+      }
+      // Telegram injoignable : on réessaie sans marteler ; une réponse vide arrive d'elle-même après 30 s d'attente.
+      await new Promise(r => setTimeout(r, lot ? (lot.length ? 0 : 200) : 3000));
+    }
+  })();
+  tgApi('getMe').then(me => { if (me) tg.bot = '@' + me.username; });
+  if (/^https:\/\//.test(PUBLIC_URL)) tgApi('setChatMenuButton', { menu_button: { type: 'web_app', text: 'MuxAI', web_app: { url: PUBLIC_URL + '/miniapp' } } });
+  console.log('Telegram : bot actif' + (/^https:\/\//.test(PUBLIC_URL) ? `, mini-application sur ${PUBLIC_URL}/miniapp` : ''));
+}
+
 /* ───────────── Serveur HTTP ───────────── */
-let pageCache = null;
-function page() {
-  const mtime = fs.statSync(INDEX).mtimeMs;
-  if (pageCache && pageCache.mtime === mtime) return pageCache;
-  const html = fs.readFileSync(INDEX, 'utf8');
+// Une page, ses scripts autorisés un par un (empreinte), rien qui vienne d'ailleurs, jamais dans un cadre.
+const pageCaches = new Map();
+function page(fichier = INDEX) {
+  const mtime = fs.statSync(fichier).mtimeMs, vu = pageCaches.get(fichier);
+  if (vu && vu.mtime === mtime) return vu;
+  const html = fs.readFileSync(fichier, 'utf8');
   const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => `'sha256-${crypto.createHash('sha256').update(m[1]).digest('base64')}'`);
   const csp = `default-src 'none'; script-src ${hashes.join(' ')}; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
-  return (pageCache = { mtime, html, csp });
+  const p = { mtime, html, csp }; pageCaches.set(fichier, p); return p;
 }
 /* Hôte demandé : forme stricte, et sur la machine elle-même seuls ses propres noms (pare le rebinding DNS). */
 function hostOf(req) {
@@ -1575,8 +1733,8 @@ const server = http.createServer(async (req, res) => {
     hostOf(req);
     if (isHttps(req)) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
     const url = new URL(req.url, 'http://x');
-    if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
-      const p = page();
+    if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html' || url.pathname === '/miniapp')) {
+      const p = page(url.pathname === '/miniapp' ? MINIAPP : INDEX);
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'Content-Security-Policy': p.csp });
       return res.end(p.html);
     }
@@ -1624,6 +1782,7 @@ server.requestTimeout = 0; // les flux de réponse peuvent durer longtemps
 server.listen(PORT, HOST, () => {
   console.log(`MuxAI écoute sur http://${HOST}:${PORT} — données : ${DATA}`);
   if (!db.users.length && SETUP_TOKEN && !process.env.MUXAI_SETUP_TOKEN) console.log(`Jeton d’installation, demandé pour créer le premier compte : ${SETUP_TOKEN}`);
+  if (TG_TOKEN) demarrerTelegram();
 });
 
 setInterval(() => {

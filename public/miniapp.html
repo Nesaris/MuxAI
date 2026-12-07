@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>MuxAI</title>
+<style>
+  :root{
+    --bg:var(--tg-theme-bg-color,#17212b); --sec:var(--tg-theme-secondary-bg-color,#0e1621);
+    --section:var(--tg-theme-section-bg-color,#17212b); --header:var(--tg-theme-header-bg-color,#17212b);
+    --text:var(--tg-theme-text-color,#f5f6f7); --hint:var(--tg-theme-hint-color,#708499);
+    --link:var(--tg-theme-link-color,#62a8e8); --btn:var(--tg-theme-button-color,#50a8eb);
+    --btn-tx:var(--tg-theme-button-text-color,#fff); --sh:var(--tg-theme-section-header-text-color,#62a8e8);
+    --destr:var(--tg-theme-destructive-text-color,#ec3942); --line:rgba(127,127,127,.18);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%}
+  body{background:var(--sec);color:var(--text);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  .app{max-width:520px;height:100dvh;margin:0 auto;display:flex;flex-direction:column}
+  .top{display:flex;align-items:center;gap:11px;padding:12px 16px;padding-top:max(12px,env(safe-area-inset-top));background:var(--header);border-bottom:1px solid var(--line)}
+  .logo{width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#7c74ff,#50a8eb);display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff}
+  .ttl{flex:1;min-width:0}.ttl b{display:block;font-size:16px;font-weight:600}.ttl span{display:block;font-size:12.5px;color:var(--hint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .scroll{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch}
+  .view{display:none}.view.on{display:block}
+  .search{margin:12px 16px 4px;display:flex;align-items:center;gap:9px;background:var(--section);border-radius:11px;padding:0 13px;color:var(--hint)}
+  .search input{flex:1;border:0;background:transparent;color:var(--text);font:inherit;padding:10px 0;outline:none}
+  .search input::placeholder{color:var(--hint)}
+  .sh{padding:18px 20px 7px;color:var(--sh);font-size:13px;font-weight:600}
+  .group{background:var(--section);margin:0 12px;border-radius:12px;overflow:hidden}
+  .row{display:flex;gap:13px;align-items:center;padding:11px 14px;cursor:pointer;position:relative;width:100%;border:0;background:transparent;color:inherit;font:inherit;text-align:left}
+  .row:active{background:rgba(127,127,127,.12)}
+  .row+.row:before{content:"";position:absolute;top:0;left:69px;right:0;height:1px;background:var(--line)}
+  .av{width:42px;height:42px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:16px;color:#fff}
+  .rmid{flex:1;min-width:0}
+  .rtop{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+  .rtop b{font-weight:600;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rtop i{font-style:normal;color:var(--hint);font-size:12px;flex:none}
+  .snip{color:var(--hint);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;display:flex;align-items:center;gap:6px}
+  .live{width:7px;height:7px;border-radius:50%;background:#4cc5c0;flex:none}
+  .chev{color:var(--hint);opacity:.5;flex:none}
+  .add .av{background:rgba(98,168,232,.15);color:var(--link)} .add b{color:var(--link);font-weight:500}
+  .note{padding:10px 20px 24px;color:var(--hint);font-size:12.5px;line-height:1.5}
+  .card{background:var(--section);margin:16px 12px;border-radius:12px;padding:18px;text-align:center;color:var(--hint);font-size:14px;line-height:1.5}
+  .card b{display:block;color:var(--text);font-size:16px;margin-bottom:6px}
+  .card a,.btnl{display:inline-block;margin-top:12px;padding:11px 18px;border-radius:11px;background:var(--btn);color:var(--btn-tx);text-decoration:none;font-weight:600;border:0;font:inherit;cursor:pointer}
+  .warn{background:rgba(240,180,74,.12);color:#f0b44a;margin:12px 12px 0;border-radius:11px;padding:10px 13px;font-size:13.5px}
+  .tabs{display:flex;background:var(--header);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+  .tab{flex:1;padding:8px 4px 9px;background:0;border:0;color:var(--hint);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;font:inherit;font-size:11px;font-weight:500}
+  .tab.on{color:var(--link)}
+  .ovl{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;z-index:20}
+  .ovl.on{display:flex}
+  .ovl .card{max-width:300px}
+  .hide{display:none!important}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top">
+    <div class="logo">M</div>
+    <div class="ttl"><b id="titre">MuxAI</b><span id="sous">Choisis une conversation</span></div>
+  </div>
+  <div class="scroll">
+    <section class="view on" id="v-chats">
+      <div class="warn hide" id="avert"></div>
+      <label class="search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M21 21l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><input id="cherche" type="search" placeholder="Rechercher" autocomplete="off"></label>
+      <div class="sh">Conversations</div>
+      <div class="group" id="liste"></div>
+      <div class="note">Touche une conversation : elle s’ouvre dans ce chat Telegram, et la suite se passe dans le fil. Tu la retrouves identique dans MuxAI.</div>
+    </section>
+    <section class="view" id="v-quiz">
+      <div class="card"><b>Aucune question en attente</b>Quand Claude Code te pose plusieurs questions d’un coup, elles arrivent ici et tu y réponds pas à pas. Une fois tout répondu, c’est envoyé.</div>
+    </section>
+  </div>
+  <nav class="tabs">
+    <button class="tab on" data-v="v-chats"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M21 11.5a8 8 0 0 1-11.6 7.1L3 20l1.4-4.2A8 8 0 1 1 21 11.5z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Chats</button>
+    <button class="tab" data-v="v-quiz"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2.5" stroke="currentColor" stroke-width="1.8"/><path d="M9 8h6M9 12h6M9 16h3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>Questionnaire</button>
+  </nav>
+</div>
+<div class="ovl" id="ovl"><div class="card"><b id="ovlT">Conversation ouverte</b><span id="ovlS">Écris directement dans le chat Telegram : la réponse arrive dans le fil.</span></div></div>
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const PAL = ['#7c74ff', '#4cc5c0', '#f0875a', '#e2688f', '#5a9ded', '#5bc06a'];
+
+/* Telegram passe ses données dans le fragment de l'adresse. On les garde pour la
+   session : un passage par la page de connexion ne doit pas les perdre. */
+const frag = new URLSearchParams(location.hash.slice(1));
+let initData = frag.get('tgWebAppData') || '';
+try { if (initData) sessionStorage.setItem('muxai_tg', initData); else initData = sessionStorage.getItem('muxai_tg') || ''; } catch {}
+try {
+  const theme = JSON.parse(frag.get('tgWebAppThemeParams') || '{}');
+  for (const [k, v] of Object.entries(theme)) if (/^[a-z_]+$/.test(k) && /^#[0-9a-f]{3,8}$/i.test(v)) document.documentElement.style.setProperty('--tg-theme-' + k.replace(/_/g, '-'), v);
+} catch {}
+
+// Le pont vers l'application Telegram, sans script extérieur.
+function telegram(evenement, donnees = {}) {
+  const corps = JSON.stringify(donnees);
+  try {
+    if (window.TelegramWebviewProxy) return window.TelegramWebviewProxy.postEvent(evenement, corps);
+    if (window.external && 'notify' in window.external) return window.external.notify(JSON.stringify({ eventType: evenement, eventData: donnees }));
+  } catch {}
+}
+telegram('web_app_ready'); telegram('web_app_expand');
+
+const api = (methode, chemin, corps) => fetch(chemin, { method: methode, credentials: 'same-origin', headers: corps ? { 'Content-Type': 'application/json' } : {}, body: corps ? JSON.stringify(corps) : undefined })
+  .then(async r => { const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.error || ('Erreur ' + r.status)), { code: r.status }); return j; });
+
+function el(tag, attrs = {}, ...enfants) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) { if (k === 'class') e.className = v; else if (k === 'style') e.style.cssText = v; else e.setAttribute(k, v); }
+  for (const c of enfants) if (c != null) e.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  return e;
+}
+const quand = ts => { const d = new Date(ts), j = new Date(); return d.toDateString() === j.toDateString() ? d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }); };
+const chevron = () => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('class', 'chev'); s.setAttribute('width', '18'); s.setAttribute('height', '18'); s.setAttribute('viewBox', '0 0 24 24'); s.innerHTML = '<path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'; return s; };
+
+let convs = [];
+function afficher() {
+  const q = $('#cherche').value.trim().toLowerCase(), liste = $('#liste');
+  liste.replaceChildren();
+  const nouveau = el('button', { class: 'row add', type: 'button' }, el('div', { class: 'av' }, '+'), el('div', { class: 'rmid' }, el('div', { class: 'rtop' }, el('b', {}, 'Nouvelle conversation'))));
+  nouveau.onclick = () => ouvrir({ nouveau: true }, 'Nouvelle conversation');
+  liste.append(nouveau);
+  convs.filter(c => !q || (c.title || '').toLowerCase().includes(q)).forEach((c, i) => {
+    const titre = c.title || 'Sans titre', couleur = PAL[i % PAL.length];
+    const ligne = el('button', { class: 'row', type: 'button' },
+      el('div', { class: 'av', style: `background:linear-gradient(135deg,${couleur},${couleur}bb)` }, (titre.replace(/[^\p{L}\p{N}]/gu, '')[0] || '•').toUpperCase()),
+      el('div', { class: 'rmid' }, el('div', { class: 'rtop' }, el('b', {}, titre), el('i', {}, quand(c.updatedAt))),
+        el('div', { class: 'snip' }, c.running ? el('span', { class: 'live' }) : null, c.running ? 'en train d’écrire · ' + (c.modelLabel || '') : (c.modelLabel || ''))),
+      chevron());
+    ligne.onclick = () => ouvrir({ conv: c.id }, titre);
+    liste.append(ligne);
+  });
+}
+
+async function ouvrir(choix, titre) {
+  if (!initData) return avertir('Ouvre cette page depuis le bouton MuxAI du bot Telegram : c’est lui qui relie la conversation à la discussion.');
+  try {
+    await api('POST', '/api/telegram/ouvrir', { initData, ...choix });
+    $('#ovlT').textContent = choix.nouveau ? 'Nouvelle conversation' : 'Conversation ouverte';
+    $('#ovlS').textContent = (choix.nouveau ? '' : '« ' + titre + ' » — ') + 'écris directement dans le chat Telegram, la réponse arrive dans le fil.';
+    $('#ovl').classList.add('on');
+    setTimeout(() => telegram('web_app_close'), 700);
+  } catch (e) { avertir(e.message); }
+}
+function avertir(m) { const a = $('#avert'); a.textContent = m; a.classList.remove('hide'); }
+
+async function demarrer() {
+  try {
+    convs = (await api('GET', '/api/conversations')).filter(c => !c.archived);
+  } catch (e) {
+    if (e.code === 401) {
+      $('#v-chats').replaceChildren(el('div', { class: 'card' }, el('b', {}, 'Connecte-toi à MuxAI'), 'Une seule fois : ta session reste ouverte ici ensuite.', el('br'), el('a', { href: '/' }, 'Se connecter')));
+      return;
+    }
+    return avertir(e.message);
+  }
+  afficher();
+  try {
+    const t = await api('GET', '/api/telegram');
+    if (!t.actif) avertir('Le bot Telegram n’est pas encore branché : pose son jeton dans les réglages de MuxAI, au Hub.');
+    else if (t.conflit) avertir('Un autre programme lit déjà ce bot : MuxAI ne voit pas ses messages.');
+    if (t.bot) $('#sous').textContent = 'Choisis une conversation · ' + t.bot;
+  } catch {}
+}
+$('#cherche').addEventListener('input', afficher);
+document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === b.dataset.v));
+  $('#titre').textContent = b.dataset.v === 'v-quiz' ? 'Questionnaire' : 'MuxAI';
+}));
+demarrer();
+</script>
+</body>
+</html>

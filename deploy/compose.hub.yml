@@ -37,6 +37,10 @@ services:
       # L'IA du Hub (toutes ses IA, par sa passerelle) : posée par le Hub quand il en a une,
       # vide sinon. MuxAI en fait le connecteur « IA du Hub ».
       MUXAI_HUB_IA_URL: "{{provider.llm.chat.url}}"
+      # Le bot Telegram (facultatif) et l'adresse publique que pose le Hub : le bouton
+      # du bot ouvre alors la mini-application (<adresse>/miniapp).
+      TELEGRAM_BOT_TOKEN: "{{config.TELEGRAM_BOT_TOKEN}}"
+      MUXAI_PUBLIC_URL: "{{config.SOCLE_URL_PUBLIQUE}}"
 
 networks:
   hub:
