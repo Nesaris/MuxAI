@@ -54,3 +54,7 @@ No control changes status. Translations live in `i18n.js` (static data, no netwo
 ## Follow-up 2026-12-07 (0.16.1): return to the mini app after sign-in
 
 No control changes status. The return target is a fixed value (`?retour=miniapp` → `/miniapp`); no address is read from the URL, so there is no open redirect.
+
+## Follow-up 2026-12-07 (0.16.3): devices linked by the Hub
+
+No control changes status. New route `POST /api/hub/appareils`, Hub token only (same check as the other `/api/hub/*` routes, 404 without `MUXAI_HUB_TOKEN`). It returns the one-time install code (16 hex characters, 30 minutes, replaced on each call) and never the device token; calling it again for the same name replaces the code and the token, and does not duplicate the connector. Audited as `appareil.relie` with the Hub operator.

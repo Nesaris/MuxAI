@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.16.3",
+    "date": "2026-12-07",
+    "points": [
+      "Devices: the Hub can link a machine to MuxAI (and create a Claude Code connector that runs on it). Only a one-time install code comes back, valid 30 minutes; the device token never leaves MuxAI."
+    ]
+  },
+  {
     "version": "0.16.2",
     "date": "2026-12-07",
     "points": [
