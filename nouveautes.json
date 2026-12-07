@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.17.0",
+    "date": "2026-12-07",
+    "points": [
+      "Files: what Claude Code or Codex writes during an answer (a design in HTML, an image, a document…) comes back with the answer, on this server or on a linked device. The files are shown under the reply, images with a preview, and download with one click.",
+      "Telegram: when files are ready, the bot says so and adds a button that opens the finished conversation in MuxAI.",
+      "Protected: a file in a hidden folder (.ssh, .claude, .git…), a key or an env file is never sent back; at most 10 files of 2.5 MB per answer, encrypted at rest, visible only to the conversation's owner, and deleted with the conversation. Linked devices need their agent updated (run the install command again)."
+    ]
+  },
+  {
     "version": "0.16.4",
     "date": "2026-12-07",
     "points": [
