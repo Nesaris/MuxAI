@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.16.2",
+    "date": "2026-12-07",
+    "points": [
+      "Telegram: when no model has been picked yet for a connector (the Hub AI, Ollama, an OpenAI-style API), the bot uses the connector's first chat model instead of answering \"pick a model\". A model chosen in the web interface still wins."
+    ]
+  },
+  {
     "version": "0.16.1",
     "date": "2026-12-07",
     "points": [
