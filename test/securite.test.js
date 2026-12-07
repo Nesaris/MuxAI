@@ -272,6 +272,18 @@ test('comptes gérés par le Hub : son jeton seul, premier compte administrateur
   assert.equal((await hub('PATCH', '/api/hub/comptes/' + second.id, { role: 'admin' })).json.role, 'admin');
   assert.equal((await hub('DELETE', '/api/hub/comptes/' + second.id)).code, 200);
   assert.deepEqual((await hub('GET', '/api/hub/comptes')).json.map(u => u.name), ['chef']);
+  // Une machine reliée par le Hub : un code d'installation à usage unique, jamais le jeton de l'appareil.
+  assert.equal((await req(s, 'POST', '/api/hub/appareils', { corps: { name: 'VM essai' } })).code, 401);
+  const rel = await hub('POST', '/api/hub/appareils', { name: 'VM essai', connecteur: 'Claude Code (VM essai)' });
+  assert.equal(rel.code, 200); assert.match(rel.json.code, /^[a-f0-9]{16}$/);
+  assert.deepEqual(Object.keys(rel.json).sort(), ['appareil', 'code', 'connecteur']);
+  assert.ok(!JSON.stringify(rel.json).includes('token'), 'pas de jeton dans la réponse');
+  const script = await req(s, 'GET', '/i/' + rel.json.code);
+  assert.equal(script.code, 200); assert.match(script.texte, /relie cet appareil/);
+  const deux = await hub('POST', '/api/hub/appareils', { name: 'VM essai', connecteur: 'Claude Code (VM essai)' });
+  assert.equal(deux.json.appareil.id, rel.json.appareil.id, 'même appareil, nouveau code');
+  assert.equal(deux.json.connecteur.id, rel.json.connecteur.id, 'pas de connecteur en double');
+  assert.equal((await req(s, 'GET', '/i/' + rel.json.code)).code, 404, 'l’ancien code ne sert plus');
   assert.match(s.journal(), /"par":"hub:admin-du-hub"/);
   assert.ok(!s.journal().includes(JETON) && !s.journal().includes(MDP3), 'secret dans le journal');
   // Sans MUXAI_HUB_TOKEN, ces routes n'existent pas.

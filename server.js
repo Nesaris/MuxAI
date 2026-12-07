@@ -736,6 +736,23 @@ R('DELETE', '/api/hub/comptes/:id', c => {
   if (dernierAdmin(u)) bad('At least one administrator must remain', 409);
   return supprimerCompte(u.id, parHub(c));
 }, { hub: true });
+/* A machine linked by the Hub (the Hub's own token): the device, and if asked a Claude Code connector that runs on it.
+   Only the one-time install code comes back (valid 30 min); the device token never leaves this server. */
+R('POST', '/api/hub/appareils', c => {
+  const name = str(c.body.name, 60) || bad('Name required');
+  let d = db.devices.find(x => x.name === name);
+  if (!d) { d = { id: newId(), name, tokenHash: '', info: {}, createdAt: Date.now() }; db.devices.push(d); }
+  const { code } = newPair(d);   // a previous token for this device stops working
+  let p = null;
+  const nom = str(c.body.connecteur, 60);
+  if (nom) {
+    p = db.providers.find(x => x.deviceId === d.id && x.type === 'claude-code');
+    if (!p) { p = providerFields({ name: nom }, { id: newId(), type: 'claude-code', name: '', adminOnly: true }); p.deviceId = d.id; db.providers.push(p); }
+  }
+  save(); wake(dev(d));
+  audit('appareil.relie', { par: parHub(c), nom: d.name, connecteur: p ? p.name : null });
+  return { appareil: deviceView(d), code, connecteur: p ? { id: p.id, name: p.name } : null };
+}, { hub: true });
 R('PATCH', '/api/settings', c => { db.settings.openSignup = !!c.body.openSignup; save(); return db.settings; }, { admin: true });
 
 /* Connecteurs (admin) */
