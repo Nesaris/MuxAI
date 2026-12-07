@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.16.1",
+    "date": "2026-12-07",
+    "points": [
+      "Telegram mini app: after signing in from the mini app, you are taken back to the mini app instead of the main interface."
+    ]
+  },
+  {
     "version": "0.16.0",
     "date": "2026-12-07",
     "points": [

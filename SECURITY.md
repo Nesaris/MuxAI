@@ -51,3 +51,6 @@ No control changes status. Two static images (`public/icone-180.png`, `public/ic
 
 No control changes status. Translations live in `i18n.js` (static data, no network, no dependency). The mini app receives them inside its own inline script before the page's CSP hash is computed, so the policy is unchanged (one hash per script, nothing loaded from elsewhere). The language comes from `X-MuxAI-Lang`, then `Accept-Language`, then Telegram's `language_code`; it is reduced to a two-letter code from a closed list of six, so no request value is ever echoed into a message. Server errors keep their English text internally and are translated only when sent; dynamic parts are passed as separate values and inserted after translation.
 
+## Follow-up 2026-12-07 (0.16.1): return to the mini app after sign-in
+
+No control changes status. The return target is a fixed value (`?retour=miniapp` → `/miniapp`); no address is read from the URL, so there is no open redirect.
