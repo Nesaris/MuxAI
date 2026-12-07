@@ -836,7 +836,8 @@ R('POST', '/api/devices/:id/link', c => {
   save(); wake(dev(d));
   return { ...deviceView(d), ...pair };
 }, { admin: true });
-const origin = req => `${isHttps(req) ? 'https' : 'http'}://${hostOf(req)}`;
+// The public HTTPS address when the Hub gave one (behind a tunnel the request itself looks like plain HTTP).
+const origin = req => (/^https:\/\//.test(PUBLIC_URL) ? PUBLIC_URL : `${isHttps(req) ? 'https' : 'http'}://${hostOf(req)}`);
 const shq1 = v => "'" + String(v).replace(/'/g, "'\\''") + "'";
 function installSh(S, T) {
   return `#!/bin/sh

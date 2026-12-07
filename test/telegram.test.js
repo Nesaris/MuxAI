@@ -137,6 +137,15 @@ test('une vraie réponse s’écrit en direct dans Telegram et se retrouve dans 
   assert.equal(tgConv.model, 'modele-essai', 'même modèle que sur le web');
 });
 
+test('appareil relié derrière un tunnel : le script d’installation vise l’adresse publique en HTTPS', async () => {
+  const d = await req('POST', '/api/devices', { name: 'Poste essai' });
+  assert.equal(d.code, 200);
+  const r = await fetch(`${base}/i/${d.corps.code}`);
+  const script = await r.text();
+  assert.match(script, /S='https:\/\/muxai\.exemple\.fr'/);
+  assert.doesNotMatch(script, /S='http:\/\//);
+});
+
 test('délier : le compte Telegram ne pilote plus rien', async () => {
   assert.equal((await req('DELETE', '/api/telegram/lien')).corps.retires, 1);
   assert.deepEqual((await req('GET', '/api/telegram')).corps.relies, []);
