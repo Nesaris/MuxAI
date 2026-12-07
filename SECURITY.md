@@ -46,3 +46,8 @@ The attacks are kept as regression tests: `npm test`.
 ## Follow-up 2026-12-07 (0.15.1): PNG icons
 
 No control changes status. Two static images (`public/icone-180.png`, `public/icone-512.png`) are served without a session by a fixed two-name allowlist in `server.js` (no path built from the request), like the inline SVG icon before them; generated from the logo path, with no metadata.
+
+## Follow-up 2026-12-07 (0.16.0): interface languages
+
+No control changes status. Translations live in `i18n.js` (static data, no network, no dependency). The mini app receives them inside its own inline script before the page's CSP hash is computed, so the policy is unchanged (one hash per script, nothing loaded from elsewhere). The language comes from `X-MuxAI-Lang`, then `Accept-Language`, then Telegram's `language_code`; it is reduced to a two-letter code from a closed list of six, so no request value is ever echoed into a message. Server errors keep their English text internally and are translated only when sent; dynamic parts are passed as separate values and inserted after translation.
+
