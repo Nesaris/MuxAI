@@ -42,3 +42,7 @@ The attacks are kept as regression tests: `npm test`.
 - **A linked Telegram account is a key.** Whoever holds it (an unlocked phone) can drive MuxAI with the linked account's rights. Unlink it at once if the phone is lost (`DELETE /api/telegram/lien`, or revoke the bot token at @BotFather).
 - **The mini app does not open in Telegram Desktop or Web**, which show it inside a frame: framing stays forbidden. It opens on the phone apps, which show it full screen.
 - **Not tested:** the device agent on macOS and Windows under attack, Codex, real MCP servers.
+
+## Follow-up 2026-12-07 (0.15.1): PNG icons
+
+No control changes status. Two static images (`public/icone-180.png`, `public/icone-512.png`) are served without a session by a fixed two-name allowlist in `server.js` (no path built from the request), like the inline SVG icon before them; generated from the logo path, with no metadata.
