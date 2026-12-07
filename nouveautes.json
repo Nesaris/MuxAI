@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.17.1",
+    "date": "2026-12-07",
+    "points": [
+      "Connectors: a Claude Code connector that runs on a linked device can now be signed in from MuxAI (⋯ → Reconnect the account): the guided sign-in gives an account token that the device uses. Before, it needed a terminal on the device."
+    ]
+  },
+  {
     "version": "0.17.0",
     "date": "2026-12-07",
     "points": [
