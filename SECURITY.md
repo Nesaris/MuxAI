@@ -66,3 +66,7 @@ Fixed: behind a TLS-terminating tunnel without `MUXAI_TRUST_PROXY`, the request 
 ## Follow-up 2026-12-07 (0.17.0): files written by an agent
 
 No control changes status. Paths come from the CLI's own tool calls (Write/Edit/MultiEdit/NotebookEdit, Codex file changes); they are filtered twice, on the server and on the device agent: no hidden path segment, no `..`, no key, certificate, keystore or env file, real path inside the device's home or working folder (on the server: inside the workspace or the cloned repositories, never elsewhere in MuxAI's data), regular file of 2.5 MB at most, 10 per answer. Stored sealed like the messages (`data/files/<conversation>/`), deleted with the conversation. Served only to the conversation's owner (`own()`), with `Content-Security-Policy: default-src 'none'; sandbox`, `nosniff` and `private, no-store`; only PNG/JPEG/GIF/WebP may render inline (`?voir=1`), everything else, HTML and SVG included, is an `application/octet-stream` attachment, so an agent-written page never runs on MuxAI's origin. The Telegram link carries only the conversation id; opening it still requires a MuxAI session.
+
+## Follow-up 2026-12-08 (0.17.2): connector settings from the Hub
+
+No control changes status. `POST /api/hub/appareils` (Hub token only) also accepts `permission` (closed list, anything else becomes `default`), `telegram: true` (connector used first for new Telegram conversations) and `code: false` (adjust only: no new install code, the device token is kept). Audited with the permission and the Telegram choice.

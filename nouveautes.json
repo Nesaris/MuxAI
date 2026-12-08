@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.17.2",
+    "date": "2026-12-08",
+    "points": [
+      "Telegram: the Hub can choose which connector the bot uses for new conversations (for example Claude Code on a linked machine), ahead of the last one used on the web. The Hub can also set that connector's permission mode without linking the machine again."
+    ]
+  },
+  {
     "version": "0.17.1",
     "date": "2026-12-07",
     "points": [
