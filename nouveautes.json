@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.17.3",
+    "date": "2026-12-08",
+    "points": [
+      "Connectors: the Claude Code guided sign-in works again when the browser is on another device. Recent Claude Code versions end on a http://localhost/callback page that fails there: paste that page's full address into MuxAI and it is passed back to Claude Code."
+    ]
+  },
+  {
     "version": "0.17.2",
     "date": "2026-12-08",
     "points": [

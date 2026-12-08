@@ -70,3 +70,7 @@ No control changes status. Paths come from the CLI's own tool calls (Write/Edit/
 ## Follow-up 2026-12-08 (0.17.2): connector settings from the Hub
 
 No control changes status. `POST /api/hub/appareils` (Hub token only) also accepts `permission` (closed list, anything else becomes `default`), `telegram: true` (connector used first for new Telegram conversations) and `code: false` (adjust only: no new install code, the device token is kept). Audited with the permission and the Telegram choice.
+
+## Follow-up 2026-12-08 (0.17.3): sign-in callback replay for Claude Code
+
+No control changes status. The replay of a pasted `http://localhost/...callback` address, until now Codex only, also serves Claude Code. The target stays fixed: loopback only, path `/callback` or `/auth/callback`, and only the port taken from the `redirect_uri` of the sign-in link the CLI itself printed; any other address is refused (no request to an arbitrary host or port). Admin only, as before.
