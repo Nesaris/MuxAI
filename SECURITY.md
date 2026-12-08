@@ -135,6 +135,11 @@ The pending requests are also shown above the message field; the decision goes t
 
 No control changes status. The gitleaks check of 0.24.0 stopped on `test/publication.test.js`: the fake `MUXAI_KEY` of the test server (`cle-maitresse-des-essais-…`), not a real secret. History is never rewritten: that single finding (commit, file, rule, line) is listed in `.gitleaksignore`, and every other value is still scanned. Checked locally with gitleaks 8.30.1: no leaks found.
 
+## Follow-up 2026-12-08 (0.26.2): approvals in their own conversation
+- A request records the conversation it belongs to: the run's ticket for muxai-push; for the Hub route, the account's conversation working on a linked machine (else the last one finished there within 15 minutes). Display only: deciding still needs the owner's session (and the Telegram code when sensitive), and the request list is still filtered by account.
+- The Telegram button opens `/?c=<conversation id>`; the id is only usable with a signed-in session that owns it.
+- Tests: two Telegram tests waited too little on a slow runner (the checks failed on GitHub for 0.26.0 and 0.26.1); waiting limits raised, no behaviour changed.
+
 ## Follow-up 2026-12-08 (0.26.1): Ollama model without a server probe
 - With a model list typed by hand, the server no longer requests `<address>/api/tags` before each message; no control changes. The test of this connector no longer depends on how a network treats the 192.0.2.x example address (the checks failed on GitHub while this request hung).
 

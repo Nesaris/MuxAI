@@ -10,7 +10,7 @@
 <link rel="icon" href="/icone-512.png" type="image/png" sizes="512x512">
 <link rel="apple-touch-icon" href="/icone-180.png">
 <style>
-:root{--side:#0d0d0d;--main:#000;--pill:#212121;--hover:#1c1c1c;--on:#242424;--line:#262626;--text:#ececec;--muted:#9b9b9b;--blue:#7ab7ff;--ok:#3ecf8e;--bad:#ff7b72;
+:root{--side:#0d0d0d;--main:#000;--pill:#212121;--hover:#1c1c1c;--on:#242424;--line:#262626;--text:#ececec;--muted:#9b9b9b;--blue:#7ab7ff;--ok:#3ecf8e;--bad:#ff7b72;--warn:#ff9f2e;
   --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
 *{box-sizing:border-box}
 html,body,#root{height:100%;margin:0}
@@ -49,6 +49,7 @@ nav{padding:0 6px;display:grid;gap:2px}
 .r>.t span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .r>input{flex:1;min-width:0;height:30px;margin:4px 0 4px 6px;padding:0 6px;border:1px solid #555;border-radius:6px;background:#141414;outline:0}
 .r .ib{display:none}.r:hover .ib,.r .ib.armed,.r .ib:focus-visible{display:grid}
+.r .attend,.pc .attend{width:8px;height:8px;border-radius:50%;background:var(--warn);margin-right:8px;flex:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--warn) 25%,transparent)}
 .r .run{width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:8px;flex:none}
 .note{padding:4px 10px 0;color:var(--muted);font-size:13px}
 .foot{display:flex;align-items:center;gap:10px;padding:10px 12px;border-top:1px solid #161616}
@@ -816,7 +817,10 @@ async function majValidations() {
   try { const l = await api('GET', '/api/validations'); S.vlist = l.filter(v => v.statut === 'attente'); S.validations = S.vlist.length; } catch { return; }
   renderSide(); paintValidBar();
 }
-function validBarre() { return h('div', { class: 'vbar', id: 'vbar' }, S.vlist.map(valBarreCarte)); }
+/* Each request shows in its own conversation only; one without a conversation (or whose conversation is gone) everywhere. */
+const vIci = () => S.vlist.filter(v => !v.convId || !S.convs.some(c => c.id === v.convId) || (S.view === 'chat' && S.cur && S.cur.conv.id === v.convId));
+const attendAction = id => S.vlist.some(v => v.convId === id);
+function validBarre() { return h('div', { class: 'vbar', id: 'vbar' }, vIci().map(valBarreCarte)); }
 function valBarreCarte(v) {
   const reste = Math.max(0, Math.ceil((v.expire - Date.now()) / 60000));
   const lignes = String(v.details || '').split('\n').filter(Boolean);
@@ -829,9 +833,9 @@ function valBarreCarte(v) {
 }
 function paintValidBar() {
   const bar = $('#vbar'); if (!bar || bar.querySelector('input:focus')) return;
-  const ids = [...bar.children].map(x => x.dataset.id).join(), nouv = S.vlist.map(v => v.id).join();
-  if (ids === nouv && !S.vlist.some(v => v.sensible === undefined)) return;
-  put(bar, S.vlist.map(valBarreCarte));
+  const ici = vIci(), ids = [...bar.children].map(x => x.dataset.id).join(), nouv = ici.map(v => v.id).join();
+  if (ids === nouv) return;
+  put(bar, ici.map(valBarreCarte));
 }
 function suivreValidations() {
   if (suivreValidations.t) return;
@@ -868,7 +872,7 @@ function renderSide() {
     }
     return h('div', { class: 'r' + (c.archived ? ' arch' : '') + (S.view === 'chat' && S.cur && S.cur.conv.id === c.id ? ' on' : ''), oncontextmenu: e => { e.preventDefault(); convMenu(c, e.clientX, e.clientY); } },
       h('button', { class: 't', type: 'button', onclick: () => openConv(c.id) }, h('span', {}, c.title || 'Nouveau chat')),
-      c.running && h('span', { class: 'run', title: 'Réponse en cours' }),
+      attendAction(c.id) ? h('span', { class: 'attend', title: 'Attend ta validation' }) : c.running && h('span', { class: 'run', title: 'Réponse en cours' }),
       ib('dots', 'Actions sur la conversation', e => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); convMenu(c, r.left, r.bottom + 4); }, 'sm'));
   };
   const drawRecents = () => {
@@ -1260,7 +1264,7 @@ function renderMain() {
     onpaste: e => { const f = [...(e.clipboardData && e.clipboardData.files || [])]; if (f.length) { e.preventDefault(); joindre(f); } },
     onkeydown: e => { if (slashKey(e, e.target)) return; if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } } });
   const submit = () => { const t = input.value.trim(), pj = S.pj; if (!t && !pj.length) return;
-    if (/^\d{6}$/.test(t) && !pj.length && S.vlist.some(v => v.sensible)) { input.value = ''; S.codeProp = { texte: t }; return renderMain(); } if (S.live && !(S.cur && S.live.convId === S.cur.conv.id)) return; input.value = ''; input.style.height = ''; S.pj = []; if (S.live) enFile(t, pj); else send(t, false, pj); };
+    if (/^\d{6}$/.test(t) && !pj.length && vIci().some(v => v.sensible)) { input.value = ''; S.codeProp = { texte: t }; return renderMain(); } if (S.live && !(S.cur && S.live.convId === S.cur.conv.id)) return; input.value = ''; input.style.height = ''; S.pj = []; if (S.live) enFile(t, pj); else send(t, false, pj); };
   const pill = h('div', { class: 'pill' + (conv ? ' up' : '') },
     h('div', { class: 'slash', id: 'slash', role: 'listbox', 'aria-label': 'Commandes' }),
     S.pj.length > 0 && h('div', { class: 'chips' }, S.pj.map(f => chipNode(f))),
@@ -1289,7 +1293,7 @@ function renderMain() {
           !S.providers.length && isAdmin() ? h('div', { class: 'cta' }, h('button', { class: 'btn go', type: 'button', onclick: () => go('connectors', { wiz: true }) }, 'Ajouter un connecteur')) : [validBarre(), codeProposition(), horsLigneNode(null, prov), pill],
           proj && projConvs.length > 0 && h('div', { class: 'pconvs' }, h('div', { class: 'sect' }, `${projConvs.length} conversation${projConvs.length > 1 ? 's' : ''}`),
             projConvs.map(c => h('button', { class: 'pc', type: 'button', onclick: () => openConv(c.id) }, h('span', { class: 't' }, c.title || 'Nouveau chat'),
-              c.running ? h('span', { class: 'run', title: 'Réponse en cours' }) : h('span', { class: 'd' }, quand(c.updatedAt))))))),
+              attendAction(c.id) ? h('span', { class: 'attend', title: 'Attend ta validation' }) : c.running ? h('span', { class: 'run', title: 'Réponse en cours' }) : h('span', { class: 'd' }, quand(c.updatedAt))))))),
     conv && h('div', { class: 'dock' }, h('div', {}, validBarre(), codeProposition(), horsLigneNode(conv, prov), pill, h('div', { class: 'hint' }, 'La réponse continue côté serveur même si l’onglet est fermé.'))),
     h('div', { class: 'menu', id: 'menu' }));
   if (conv) { const sc = $('#chat'); sc.scrollTop = sc.scrollHeight; }

@@ -100,6 +100,15 @@ test('la tâche d’une IA ne porte ni le jeton GitHub ni un secret du serveur, 
   assert.match(prompt, /never wait or poll/, 'une IA ne tourne pas en boucle en attendant le propriétaire');
 });
 
+test('demande de la machine de publication : rattachée à la conversation dont l’IA travaille sur un appareil', async () => {
+  const hub = corps => fetch(base + '/api/hub/validations', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer jeton-du-hub-pour-les-essais-0123456789' }, body: JSON.stringify(corps) }).then(r => r.json());
+  assert.equal((await req('GET', `/api/conversations/${conv.id}`)).corps.conv.running, true, 'la réponse de la conversation tourne sur Poste-A');
+  const r = await hub({ compte: 'admin', titre: 'Publish Demo v1.2.3', details: '1 commit' });
+  const v = (await req('GET', '/api/validations')).corps.find(x => x.id === r.id);
+  assert.equal(v.convId, conv.id, 'affichée dans cette conversation seulement, avec le point orange dans la liste');
+  await req('POST', '/api/validations/' + r.id, { decision: 'non' });
+});
+
 test('push refusé sans validation : rien ne part tant que le propriétaire n’a pas répondu, ni après un refus', async () => {
   fs.writeFileSync(path.join(travail, 'a.txt'), 'un\n');
   const r = await pousser('feat: a');
@@ -111,6 +120,7 @@ test('push refusé sans validation : rien ne part tant que le propriétaire n’
   assert.deepEqual(surGithub(), ['first'], 'rien sur GitHub sans accord');
   const v = (await req('GET', '/api/validations')).corps.find(x => x.id === id);
   assert.equal(v.statut, 'attente'); assert.equal(v.sensible, false);
+  assert.equal(v.convId, conv.id, 'la demande appartient à la conversation qui l’a faite');
   assert.equal(v.titre, 'Push example-org/demo@main · v1.0.0');
   assert.match(v.details, /1 commit:\n• [0-9a-f]+ feat: a/);
   assert.match(v.details, /Changes: 1 file, \+1 −0/);
@@ -271,3 +281,4 @@ test('Ollama qui agit sur une machine : Claude Code de l’appareil pointé sur 
   assert.equal(job.args[job.args.indexOf('--model') + 1], 'qwen3.8:9b', 'le modèle Ollama, jamais un alias Anthropic');
   assert.ok(!job.args.includes('--effort'), 'pas d’effort pour un modèle Ollama');
 });
+

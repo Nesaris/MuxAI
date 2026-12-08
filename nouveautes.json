@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.26.2",
+    "date": "2026-12-08",
+    "points": [
+      "Approvals stay in their conversation: a publish request shows above the message field of the conversation that asked, not in the others, and that conversation gets an orange dot in the list until you decide. The Telegram « Open MuxAI » button opens it directly.",
+      "Requests from the publishing machine go to the conversation whose AI is working on a linked machine (or finished there in the last 15 minutes); one that matches no conversation still shows everywhere."
+    ]
+  },  {
     "version": "0.26.1",
     "date": "2026-12-08",
     "points": [

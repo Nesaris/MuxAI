@@ -922,7 +922,7 @@ const REPRISE = '[MuxAI: the user sent this while you were working, which interr
 function startRun(conv, msgs, agent, provider, model, regenerate, reprise = false) {
   const ac = new AbortController();
   const head = { agentName: agent ? agent.name : '', providerType: provider.type, providerName: provider.name, model, modelLabel: modelLabel(provider, model) };
-  const run = { msgId: newId(), text: '', tools: [], files: [], subs: new Set(), ac, head };
+  const run = { msgId: newId(), text: '', tools: [], files: [], subs: new Set(), ac, head, debut: Date.now(), appareil: !!provider.deviceId };
   runs.set(conv.id, run);
   const emit = ev => { for (const s of run.subs) s.send(ev); };
   const project = db.projects.find(p => p.id === conv.projectId);
@@ -983,6 +983,7 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
       save();
     }
     runs.delete(conv.id);
+    if (run.appareil) conv.finAppareil = Date.now();
     if (ticket) finTicket(ticket);
     // The first answer gives the conversation a real title; the client sees "titrage" and picks it up.
     const auteur = conv.titreAuto && !conv.titreEssaye && !error && run.text.trim() && db.users.find(u => u.id === conv.userId);
@@ -1150,7 +1151,7 @@ R('POST', '/api/hub/conversations', c => {
 if (!Array.isArray(db.validations)) db.validations = [];
 const VALIDITE = Math.min(30 * 60000, (Number(process.env.MUXAI_VALIDATION_SECONDS) || 1800) * 1000);
 function statutDe(v) { if (v.statut === 'attente' && Date.now() > v.expire) { v.statut = 'expiree'; delete v.codeHash; finirMessages(v); if (v.action) finPush(v); save(); } return v.statut; }
-const vView = v => ({ id: v.id, titre: v.titre, details: v.details, sensible: !!v.sensible, raisons: v.raisons || [], statut: statutDe(v), cree: v.cree, expire: v.expire, canal: v.canal || '', ...(v.resultat ? { resultat: v.resultat } : {}) });
+const vView = v => ({ id: v.id, titre: v.titre, details: v.details, sensible: !!v.sensible, raisons: v.raisons || [], statut: statutDe(v), cree: v.cree, expire: v.expire, canal: v.canal || '', convId: v.convId || '', ...(v.resultat ? { resultat: v.resultat } : {}) });
 const ETIQUETTES = { validee: '✅ Approved', refusee: '❌ Refused', expiree: '⌛ Expired' };
 function finirMessages(v) {
   for (const [chat, id] of v.messages || []) {
@@ -1188,6 +1189,8 @@ async function creerValidation(user, b, action) {
   const v = { id: newId(), userId: user.id, titre, details: str(b.details, 3000), sensible: !!b.sensible,
     raisons: (Array.isArray(b.raisons) ? b.raisons : []).map(x => str(x, 200)).filter(Boolean).slice(0, 10),
     statut: 'attente', cree: Date.now(), expire: Date.now() + VALIDITE, messages: [], ...(action ? { action } : {}) };
+  // Shown in its own conversation only (and marked in the list), never above the others.
+  v.convId = String((action && action.convId) || b.convId || '');
   const chats = Object.entries(db.telegram.liens).filter(([, l]) => l.userId === user.id).map(([id]) => id);
   if (v.sensible && (!TG_TOKEN || !chats.length)) bad(action ? 'A sensitive publish ({reasons}) needs a Telegram account linked to MuxAI (the code is sent there)' : 'A sensitive request needs a Telegram account linked to MuxAI (the code is sent there)', 409, { reasons: v.raisons.join('; ') });
   let code = '';
@@ -1197,7 +1200,7 @@ async function creerValidation(user, b, action) {
   audit('validation.demandee', { titre: titre.slice(0, 80), compte: user.name, sensible: v.sensible });
   for (const chat of chats) {
     const lang = v.lang = I18N.pick(db.telegram.liens[chat].langue);
-    const ouvrir = /^https:\/\//.test(PUBLIC_URL) ? [{ text: I18N.t(lang, 'Open MuxAI'), url: PUBLIC_URL + '/?validations=1' }] : [];
+    const ouvrir = /^https:\/\//.test(PUBLIC_URL) ? [{ text: I18N.t(lang, 'Open MuxAI'), url: PUBLIC_URL + (v.convId ? '/?c=' + v.convId : '/?validations=1') }] : [];
     const corps = `${v.sensible ? '⚠️ ' + I18N.t(lang, 'Sensitive action') : '🔐 ' + I18N.t(lang, 'Approval requested')}\n${titre}\n\n${v.details}${v.raisons.length ? '\n\n' + I18N.t(lang, 'Why it is sensitive:') + '\n• ' + v.raisons.join('\n• ') : ''}`;
     const texte = v.sensible ? `${corps}\n\n${I18N.t(lang, 'Code: {code} — type it in MuxAI → Validations (30 min).', { code })}` : corps;
     const clavier = v.sensible ? [[{ text: '❌ ' + I18N.t(lang, 'Refuse'), callback_data: `v:${v.id}:no` }], ...(ouvrir.length ? [ouvrir] : [])]
@@ -1208,10 +1211,20 @@ async function creerValidation(user, b, action) {
   code = ''; save();
   return v;
 }
+/* The conversation a request from the publishing machine belongs to: it carries none, so the one of this account
+   whose AI is working on a linked machine (the latest started), else the one whose machine run ended last, in the
+   last 15 minutes. None found: the request shows in every conversation, as before. */
+function convRecente(user) {
+  const mes = db.convs.filter(c => c.userId === user.id);
+  const actives = mes.filter(c => runs.get(c.id)?.appareil).sort((a, b) => runs.get(b.id).debut - runs.get(a.id).debut);
+  if (actives.length) return actives[0].id;
+  const fin = mes.filter(c => c.finAppareil > Date.now() - 15 * 60000).sort((a, b) => b.finAppareil - a.finAppareil)[0];
+  return fin ? fin.id : '';
+}
 // Asked by the Hub's token holder (the publishing machine): the owner decides, the asker polls.
 R('POST', '/api/hub/validations', async c => {
   const user = db.users.find(u => u.name.toLowerCase() === str(c.body.compte, 40).toLowerCase()) || bad('Not found', 404);
-  const v = await creerValidation(user, c.body);
+  const v = await creerValidation(user, { ...c.body, convId: convRecente(user) });
   return { id: v.id, statut: v.statut, telegram: v.messages.length };
 }, { hub: true });
 R('GET', '/api/hub/validations/:id', c => { const v = any(db.validations, c); return { id: v.id, statut: statutDe(v) }; }, { hub: true });
