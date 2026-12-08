@@ -134,3 +134,8 @@ The pending requests are also shown above the message field; the decision goes t
 ## Follow-up 2026-12-08 (0.24.1): secret scan
 
 No control changes status. The gitleaks check of 0.24.0 stopped on `test/publication.test.js`: the fake `MUXAI_KEY` of the test server (`cle-maitresse-des-essais-…`), not a real secret. History is never rewritten: that single finding (commit, file, rule, line) is listed in `.gitleaksignore`, and every other value is still scanned. Checked locally with gitleaks 8.30.1: no leaks found.
+
+## Follow-up 2026-12-08 (0.24.2): network errors in the interface
+- Interface only, no server change. Read requests (GET) are retried twice after a network failure; requests that change something (POST, PATCH, DELETE) are never retried automatically, so a decision is never sent twice. After a cut while approving, the interface reads the list of pending requests to tell whether the decision arrived.
+- Messages (toasts) moved to the top of the screen with `pointer-events: none`: they can no longer cover or intercept the Approve / Refuse buttons.
+- Not verified: behaviour on every mobile browser; checked in headless Chromium at phone width with simulated network cuts.

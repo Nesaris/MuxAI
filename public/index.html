@@ -259,7 +259,7 @@ code.inl{font:13px var(--mono);background:#1a1a1a;border-radius:5px;padding:2px 
 .auth>div{width:min(380px,100%)}
 .auth b{display:block;font-size:22px;font-weight:600;margin-bottom:28px}
 .auth h1{font-size:24px;font-weight:500;margin:0 0 4px}.auth p{color:var(--muted);margin:0 0 22px;font-size:14px}
-#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#fff;color:#000;border-radius:10px;padding:8px 14px;font-size:14px;z-index:20;max-width:90vw}
+#toast{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);pointer-events:none;box-shadow:0 4px 18px rgba(0,0,0,.35);background:#fff;color:#000;border-radius:10px;padding:8px 14px;font-size:14px;z-index:20;max-width:90vw}
 #toast:empty{display:none}
 .shade{display:none}
 /* Écrans tactiles : les actions révélées au survol restent visibles, cibles plus grandes */
@@ -312,7 +312,7 @@ code.inl{font:13px var(--mono);background:#1a1a1a;border-radius:5px;padding:2px 
   .form input:not([type=checkbox]),.form select,.form textarea,.find input,.r>input{font-size:16px}
   .form .actions .btn{flex:1 1 auto;justify-content:center}
   .cmd{font-size:12px}
-  #toast{bottom:calc(84px + env(safe-area-inset-bottom));width:max-content}
+  #toast{top:calc(60px + env(safe-area-inset-top));width:max-content;text-align:center}
 }
 @media (max-width:380px){.agent span:last-child{display:none}.agent{padding:0 10px}}
 /* Faible hauteur (téléphone en paysage) */
@@ -364,15 +364,27 @@ function armed(label, action, cls = 'sm') {
   }, cls);
   return b;
 }
+/* A dropped connection (phone back from the background, network switching) shows as a bare "Load failed" /
+   "Failed to fetch". Reads are tried again quietly; what remains is said plainly and marked as a network error. */
+const RESEAU = 'Connexion au serveur interrompue : réessaie dans un instant';
+const estReseau = e => !!e && (e.reseau || (e.name === 'TypeError' && /load failed|failed to fetch|networkerror|network connection|internet/i.test(e.message || '')));
 async function api(method, url, body) {
-  const r = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+  let r;
+  for (let essai = 0; ; essai++) {
+    try { r = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined }); break; }
+    catch (e) {
+      if (!estReseau(e)) throw e;
+      if (method !== 'GET' || essai >= 2) throw Object.assign(new Error(RESEAU), { reseau: true });
+      await new Promise(f => setTimeout(f, 600 * (essai + 1)));
+    }
+  }
   const j = await r.json().catch(() => ({}));
   if (r.status === 401 && S.me) { S.me = null; render(); }
   if (!r.ok) throw new Error(j.error || 'Erreur ' + r.status);
   return j;
 }
 let toastTimer;
-function toast(msg) { $('#toast').textContent = msg; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('#toast').textContent = ''; }, 4500); }
+function toast(msg) { if (msg && typeof msg === 'object') { if (estReseau(msg)) msg = RESEAU; else msg = msg.message; } $('#toast').textContent = msg; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('#toast').textContent = ''; }, 4500); }
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 async function copyText(t) {
   try { await navigator.clipboard.writeText(t); }
@@ -773,8 +785,13 @@ function render() {
    normal = Valider / Refuser; sensitive = the 6-digit code received on Telegram, typed here. */
 async function valDecider(v, decision, code, boutons, apres) {
   boutons.forEach(b => { b.disabled = true; });
-  try { await api('POST', '/api/validations/' + v.id, { decision, code }); toast(decision === 'ok' ? 'Validé' : 'Refusé'); }
-  catch (e) { toast(e.message); }
+  const fait = () => toast(decision === 'ok' ? 'Validé' : 'Refusé');
+  try { await api('POST', '/api/validations/' + v.id, { decision, code }); fait(); }
+  catch (e) {
+    // Connection lost on the way: the decision may have arrived all the same. The list says what happened.
+    if (estReseau(e)) { await majValidations(); if (!S.vlist.some(x => x.id === v.id)) { fait(); if (apres) apres(); return; } }
+    toast(e); boutons.forEach(b => { b.disabled = false; }); if (apres) apres(); return;
+  }
   await majValidations(); if (apres) apres();
 }
 function valAct(v, apres) {
@@ -1257,7 +1274,7 @@ async function openConv(id) {
     S.live = j.conv.running ? { convId: id, text: '', tools: [], head: {} } : null;
     go('chat');
     if (S.live) listen(fetch(`/api/conversations/${id}/stream`, { signal: (S.ac = new AbortController()).signal }), id);
-  } catch (e) { toast(e.message); }
+  } catch (e) { if (!estReseau(e)) toast(e.message); } // network: the page reloads it when the connection is back
 }
 async function delConv(id) {
   try {
@@ -1295,8 +1312,8 @@ async function listen(respPromise, id) {
     if (S.live && S.live.convId === id) setTimeout(() => openConv(id), 800); // flux coupé : on se rebranche
   } catch (e) {
     if (e.name === 'AbortError') return;
-    toast(e.message);
-    if (S.live && S.live.convId === id) { S.live = null; if (S.cur && S.cur.conv.id === id) openConv(id); }
+    const reseau = estReseau(e); if (!reseau) toast(e.message); // a stream cut by the network is picked up again, quietly
+    if (S.live && S.live.convId === id) { S.live = null; if (S.cur && S.cur.conv.id === id) setTimeout(() => openConv(id), reseau ? 1500 : 0); }
   }
 }
 /* Messages written while a reply runs: they wait their turn on the server (like Claude) and go out one by one. */

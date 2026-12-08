@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.24.2",
+    "date": "2026-12-08",
+    "points": [
+      "A dropped connection (phone back from the background, network switching) no longer shows a bare « Load failed » over the validation buttons: reads are tried again quietly, a cut reply stream is picked up without a message, and what remains says plainly that the connection was interrupted. Messages now appear at the top of the screen and never block a tap. Approving during a cut checks whether the decision went through, and the buttons come back if it did not."
+    ]
+  },
+  {
     "version": "0.24.1",
     "date": "2026-12-08",
     "points": [

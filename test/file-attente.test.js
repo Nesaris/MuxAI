@@ -135,3 +135,12 @@ test('interface : au retour sur la page, la conversation se recharge et reprend 
   assert.match(index, /conv && !S\.live && \(conv\.horsLigne \|\| \(conv\.attente \|\| \[\]\)\.length\)/, 'messages en attente sans réponse affichée : vérifiés toutes les quelques secondes');
   assert.doesNotMatch(index, /!ev\.message\.stopped && \(S\.cur\.conv\.attente/, 'après un arrêt aussi, la suite est reprise');
 });
+
+test('interface : une connexion coupée ne cache pas la demande et ne montre pas « Load failed »', () => {
+  const index = fs.readFileSync(path.join(racine, 'public', 'index.html'), 'utf8');
+  assert.match(index, /#toast\{position:fixed;left:50%;top:[^}]*pointer-events:none/, 'le message s’affiche en haut et laisse passer les touchers');
+  assert.doesNotMatch(index, /#toast\{[^}]*bottom:/, 'plus jamais par-dessus la zone de validation');
+  assert.match(index, /if \(method !== 'GET' \|\| essai >= 2\) throw Object\.assign\(new Error\(RESEAU\), \{ reseau: true \}\)/, 'les lectures sont réessayées, le reste dit clairement que la connexion a coupé');
+  assert.match(index, /const reseau = estReseau\(e\); if \(!reseau\) toast\(e\.message\)/, 'un flux coupé par le réseau reprend sans message');
+  assert.match(index, /if \(estReseau\(e\)\) \{ await majValidations\(\); if \(!S\.vlist\.some\(x => x\.id === v\.id\)\)/, 'Valider pendant une coupure : la liste dit si la décision est passée');
+});
