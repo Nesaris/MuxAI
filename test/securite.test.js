@@ -406,3 +406,10 @@ console.log(JSON.stringify({ type: 'result', result: 'Fait.', session_id: 's1' }
   assert.equal((await req(s, 'DELETE', `/api/conversations/${conv.id}`, { cookie: a })).code, 200);
   assert.ok(!fs.existsSync(path.join(s.data, 'files', conv.id)), 'parti avec la conversation');
 });
+
+test('connexion guidée : une adresse de retour localhost n’est rejouée que vers le port annoncé par le CLI', () => {
+  const src = fs.readFileSync(path.join(racine, 'server.js'), 'utf8');
+  assert.match(src, /searchParams\.get\('redirect_uri'\)\)\.port/);
+  assert.match(src, /\(u\.port \|\| '80'\) !== port/);
+  assert.match(src, /\/\^\\\/\(auth\\\/\)\?callback\//);
+});

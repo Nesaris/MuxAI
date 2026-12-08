@@ -1187,7 +1187,7 @@ function wizard(w) {
     say('', 'Préparation de la connexion…');
     put(body, h('ol', { class: 'steps' },
       h('li', {}, h('span', {}, 'Connecte-toi à ton compte dans l’onglet qui s’ouvre.'), h('div', { class: 'line' }, link)),
-      h('li', {}, h('span', {}, codex ? 'À la fin, si la page affiche une erreur du type « localhost est inaccessible », copie son adresse complète (barre d’adresse) et colle-la ici. Si la page confirme la connexion, il n’y a rien à coller.' : 'À la fin, la page affiche un code : copie-le et colle-le ici.'),
+      h('li', {}, h('span', {}, codex ? 'À la fin, si la page affiche une erreur du type « localhost est inaccessible », copie son adresse complète (barre d’adresse) et colle-la ici. Si la page confirme la connexion, il n’y a rien à coller.' : 'À la fin, colle ici le code affiché par la page, ou, si la page affiche une erreur du type « localhost » ou « la connexion a échoué », son adresse complète (barre d’adresse, elle commence par http://localhost).'),
         h('div', { class: 'line' }, code, h('button', { class: 'btn go', type: 'button', onclick: sendCode }, 'Valider')))),
       h('details', { class: 'out' }, h('summary', {}, 'Voir ce que répond le CLI'), out),
       h('div', { class: 'form', style: 'margin-top:16px' }, h('div', { class: 'actions' },

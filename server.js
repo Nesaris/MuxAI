@@ -1325,13 +1325,14 @@ R('GET', '/api/login/state', c => { const l = myLogin(c, c.query.get('id')); ret
 R('POST', '/api/login/input', async c => {
   const l = myLogin(c, c.body.id), text = str(c.body.text, 4000);
   if (l.status !== 'running') return { ok: true };
-  if (l.type !== 'codex') { l.child.stdin.write(text + '\r'); return { ok: true }; }
-  // Codex termine sa connexion par un retour vers http://localhost:<port>/auth/callback sur la machine du CLI.
-  // Si le navigateur est ailleurs, l'utilisateur colle cette adresse et le serveur la rejoue localement.
-  let u = null, port = '1455';
+  // Codex, and recent Claude Code versions, end the sign-in with a redirect to http://localhost:<port>/callback on the CLI's
+  // machine. When the browser is elsewhere (a phone, another PC), the page fails there: the person pastes its address and this
+  // server replays it to the CLI, only on the port the CLI itself announced in its sign-in link (no other target possible).
+  let u = null, port = l.type === 'codex' ? '1455' : '';
   try { u = new URL(text); } catch {}
   try { port = new URL(new URL(l.url).searchParams.get('redirect_uri')).port || port; } catch {}
-  if (!u || !/^(localhost|127\.0\.0\.1)$/.test(u.hostname) || !u.pathname.startsWith('/auth/callback') || (u.port || '80') !== port) bad('Paste the full page address: it starts with http://localhost:{port}/auth/callback', 400, { port });
+  if (l.type !== 'codex' && !u) { l.child.stdin.write(text + '\r'); return { ok: true }; }   // a code typed by hand
+  if (!u || !port || !/^(localhost|127\.0\.0\.1)$/.test(u.hostname) || !/^\/(auth\/)?callback/.test(u.pathname) || (u.port || '80') !== port) bad('Paste the full page address: it starts with http://localhost:{port}/callback', 400, { port: port || '…' });
   for (const host of ['localhost', '127.0.0.1']) {
     try { const r = await fetch(`http://${host}:${port}${u.pathname}${u.search}`, { signal: AbortSignal.timeout(15000), redirect: 'manual' }); if (r.status < 400) return { ok: true }; } catch {}
   }
