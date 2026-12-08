@@ -191,6 +191,15 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 .btn svg{width:16px;height:16px}
 .row{display:flex;align-items:center;gap:12px;padding:12px 2px;border-top:1px solid var(--line)}
 .row .n{flex:1;min-width:0}.row .n div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.row .n small{display:block;color:var(--muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vcard{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:0 0 12px}
+.vcard.sens{border-color:color-mix(in srgb,var(--bad) 55%,var(--line))}
+.vcard h3{margin:0 0 6px;font-size:15px;font-weight:600}
+.vcard pre{white-space:pre-wrap;font:inherit;font-size:13.5px;color:var(--muted);margin:0 0 10px}
+.vcard ul{margin:0 0 10px;padding-left:18px;font-size:13.5px}
+.vcard .act{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.vcard .act input{width:9.5em;letter-spacing:.2em;text-align:center;font-variant-numeric:tabular-nums}
+.vcard .etat{font-size:13px;color:var(--muted)}
+.badge{margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--bad);color:#fff;font-size:12px;line-height:20px;text-align:center}
 .row .st{font-size:13px;color:var(--muted);white-space:nowrap}.row .st.ok{color:var(--ok)}.row .st.ko{color:var(--bad)}
 .ghrepos{display:grid;gap:9px;padding:0 0 4px 36px}.ghrepos:not(:empty){padding-bottom:14px}.ghrepos label.check,.row label.check{display:flex;align-items:center;gap:9px;font-size:14px;cursor:pointer}.ghrepos small,.row .n small{color:var(--muted)}
 .none{padding:22px;border:1px dashed #333;border-radius:14px;color:var(--muted);font-size:14px}
@@ -719,8 +728,22 @@ function render() {
   if (new URLSearchParams(location.search).get('retour') === 'miniapp') return location.replace('/miniapp');
   // A link to one conversation (sent by the Telegram bot): open it once, then clean the address.
   { const c = new URLSearchParams(location.search).get('c'); if (c && /^[a-f0-9]{16}$/.test(c)) { history.replaceState(null, '', '/'); setTimeout(() => openConv(c).catch(() => {}), 0); } }
+  // Back from GitHub sign-in, or from a Telegram approval message: open the right page once, then clean the address.
+  { const q = new URLSearchParams(location.search), g = q.get('github');
+    if (g || q.get('validations')) { history.replaceState(null, '', '/'); S.view = g ? 'github' : 'validations';
+      if (g) setTimeout(() => toast(g === 'ok' ? 'GitHub est connecté' : 'Connexion GitHub refusée ou expirée : recommence'), 300); } }
+  suivreValidations();
   put($('#root'), h('div', { id: 'app', class: S.folded ? 'closed' : '' }, h('aside', { id: 'side' }), h('div', { class: 'shade', onclick: fold }), h('main', { id: 'main' })));
   renderSide(); renderMain();
+}
+/* Approvals waiting for the owner: the count in the menu, refreshed every 20 s while the page is visible. */
+function suivreValidations() {
+  if (suivreValidations.t) return;
+  suivreValidations.t = setInterval(async () => {
+    if (!S.me || document.hidden) return;
+    try { const l = await api('GET', '/api/validations'), n = l.filter(v => v.statut === 'attente').length;
+      if (n !== S.validations) { S.validations = n; renderSide(); if (S.view === 'validations') renderMain(); } } catch {}
+  }, 20000);
 }
 function fold() { S.folded = !S.folded; $('#app').classList.toggle('closed', S.folded); renderMain(); }
 const MQ = matchMedia('(max-width:820px)'), mobile = () => MQ.matches;
@@ -776,6 +799,7 @@ function renderSide() {
       isAdmin() && navItem('tool', 'Outils MCP', 'mcp', S.view === 'mcp'),
       navItem('box', 'Skills', 'skills', S.view === 'skills'),
       isAdmin() && navItem('git', 'GitHub', 'github', S.view === 'github'),
+      navItem('check', ['Validations', S.validations > 0 && h('span', { class: 'badge', 'aria-label': S.validations + ' en attente' }, String(S.validations))], 'validations', S.view === 'validations'),
       navItem('dots', 'Réglages', 'settings', S.view === 'settings')),
     h('div', { class: 'scroll' },
       h('div', { class: 'sect' }, 'Projets', ib('plus', 'Nouveau projet', () => go('project', {}), 'sm')),
@@ -1249,7 +1273,7 @@ const row = (lead, title, meta, ...right) => h('div', { class: 'row' }, lead, h(
 const back = view => () => go(view);
 async function saved(view) { await reload(); go(view); }
 const del = (label, url, view, after) => armed(label, async () => { try { await api('DELETE', url); if (after) after(); await saved(view); } catch (e) { toast(e.message); } }, '');
-const TITLES = { agents: 'Agents', connectors: 'Connecteurs', devices: 'Appareils', mcp: 'Outils MCP', skills: 'Skills', github: 'GitHub', settings: 'Réglages', project: 'Projet' };
+const TITLES = { validations: 'Validations', agents: 'Agents', connectors: 'Connecteurs', devices: 'Appareils', mcp: 'Outils MCP', skills: 'Skills', github: 'GitHub', settings: 'Réglages', project: 'Projet' };
 
 const BRANDS = [
   { k: 'claude-code', n: 'Claude Code', d: 'Ton abonnement Claude, via le CLI', type: 'claude-code', name: 'Claude', install: 'npm install -g @anthropic-ai/claude-code' },
@@ -1544,6 +1568,47 @@ function mcpCatalog(w) {
 }
 
 const pages = {
+  validations() {
+    const zone = h('div', {}, h('div', { class: 'none' }, 'Chargement…'));
+    const ETATS = { attente: 'En attente', validee: 'Validée', refusee: 'Refusée', expiree: 'Expirée' };
+    const quandV = t => new Date(t).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const charger = async () => {
+      let l; try { l = await api('GET', '/api/validations'); } catch (e) { return put(zone, h('div', { class: 'none' }, e.message)); }
+      S.validations = l.filter(v => v.statut === 'attente').length; renderSide();
+      if (!l.length) return put(zone, h('div', { class: 'none' }, 'Aucune demande pour l’instant.'));
+      put(zone, l.map(v => {
+        const decider = async (decision, code, boutons) => {
+          boutons.forEach(b => { b.disabled = true; });
+          try { await api('POST', '/api/validations/' + v.id, { decision, code }); toast(decision === 'ok' ? 'Validé' : 'Refusé'); }
+          catch (e) { toast(e.message); }
+          charger();
+        };
+        let act = h('div', { class: 'etat' }, ETATS[v.statut] || v.statut, v.canal === 'telegram' ? ' depuis Telegram' : '');
+        if (v.statut === 'attente') {
+          if (v.sensible) {
+            const code = h('input', { inputmode: 'numeric', maxlength: 6, autocomplete: 'one-time-code', placeholder: '000000', 'aria-label': 'Code reçu sur Telegram' });
+            const ok = h('button', { class: 'btn go', type: 'button' }, 'Valider'), non = h('button', { class: 'btn', type: 'button' }, 'Refuser');
+            ok.onclick = () => { if (!/^\d{6}$/.test(code.value.trim())) return toast('Recopie les 6 chiffres reçus sur Telegram'); decider('ok', code.value.trim(), [ok, non]); };
+            code.onkeydown = e => { if (e.key === 'Enter') ok.click(); };
+            non.onclick = () => decider('non', '', [ok, non]);
+            act = h('div', { class: 'act' }, code, ok, non);
+          } else {
+            const ok = h('button', { class: 'btn go', type: 'button' }, 'Valider'), non = h('button', { class: 'btn', type: 'button' }, 'Refuser');
+            ok.onclick = () => decider('ok', '', [ok, non]); non.onclick = () => decider('non', '', [ok, non]);
+            act = h('div', { class: 'act' }, ok, non);
+          }
+        }
+        return h('div', { class: 'vcard' + (v.sensible ? ' sens' : '') },
+          h('h3', {}, v.sensible ? '⚠️ ' : '', v.titre),
+          h('div', { class: 'etat', style: 'margin-bottom:8px' }, quandV(v.cree), v.sensible ? ' · sensible : code reçu sur Telegram' : ''),
+          v.details && h('pre', {}, v.details),
+          v.raisons.length > 0 && h('ul', {}, v.raisons.map(r => h('li', {}, r))),
+          act);
+      }));
+    };
+    charger();
+    return [h('p', {}, 'Ce que l’agent ou une autre machine te demande avant d’agir. Une demande normale se valide d’un bouton, ici ou sur Telegram. Une demande sensible (suppression, nouveau dépôt public…) exige le code reçu sur Telegram.'), zone];
+  },
   skills() {
     const install = async (corps, bouton) => {
       bouton.disabled = true; const avant = bouton.textContent; bouton.textContent = 'Installation…';
@@ -1700,6 +1765,10 @@ const pages = {
 
   github() {
     const g = S.github || {};
+    const viaGithub = h('button', { class: 'btn go', type: 'button', onclick: async e => { const b = e.currentTarget; b.disabled = true; try { location.href = (await api('POST', '/api/github/oauth')).url; } catch (ex) { toast(ex.message); b.disabled = false; } } }, icon('git'), ' Se connecter avec GitHub');
+    if (!g.connected && g.oauth) return [head('GitHub'), h('p', {}, 'Connecte ton compte GitHub, puis choisis les organisations et les dépôts sur lesquels les IA peuvent travailler. Rien n’est ouvert par défaut.'),
+      h('div', { class: 'form' }, h('div', { class: 'actions' }, viaGithub)),
+      h('p', { style: 'margin-top:14px' }, 'Sur la page de GitHub, accorde aussi l’accès à tes organisations (bouton « Grant » à côté de chacune) pour que l’agent puisse publier dans leurs dépôts.')];
     if (!g.connected) return [head('GitHub'), h('p', {}, 'Connecte ton compte GitHub, puis choisis les organisations et les dépôts sur lesquels les IA peuvent travailler. Rien n’est ouvert par défaut.'),
       form([{ k: 'token', label: 'Jeton d’accès GitHub', type: 'password', ac: 'new-password', hint: 'Jeton « classic » avec la case « repo » (et « read:org » pour voir tes organisations). Il reste sur ce serveur et n’est jamais donné aux IA.' }], {},
         { submit: 'Connecter', extra: h('a', { class: 'btn', href: 'https://github.com/settings/tokens/new?scopes=repo,read:org&description=MuxAI', target: '_blank', rel: 'noopener noreferrer' }, 'Créer un jeton'),
@@ -1718,7 +1787,7 @@ const pages = {
     }))).catch(e => put(list, h('div', { class: 'none' }, e.message)));
     return [head('GitHub'), h('p', {}, `Connecté en tant que ${g.login}. Coche une organisation entière, ou choisis ses dépôts un par un. Les IA ne peuvent lire et pousser que sur ce qui est coché.`), list,
       h('p', { style: 'margin-top:18px' }, 'Pour faire travailler une IA sur un dépôt : crée un projet et choisis le dépôt, il est copié sur le serveur. Ce réglage est un garde-fou, pas un coffre-fort : pour une limite garantie par GitHub, utilise un jeton restreint aux mêmes dépôts.'),
-      h('div', { class: 'form' }, h('div', { class: 'actions' }, h('button', { class: 'btn', type: 'button', onclick: async () => { try { S.github = await api('POST', '/api/github', { token: '' }); S.ghAllowed = undefined; renderMain(); } catch (e) { toast(e.message); } } }, 'Déconnecter GitHub')))];
+      h('div', { class: 'form' }, h('div', { class: 'actions' }, g.oauth && viaGithub, h('button', { class: 'btn', type: 'button', onclick: async () => { try { S.github = await api('POST', '/api/github', { token: '' }); S.ghAllowed = undefined; renderMain(); } catch (e) { toast(e.message); } } }, 'Déconnecter GitHub')))];
   },
 
   settings(edit) {

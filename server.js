@@ -213,6 +213,7 @@ function bootData(user) {
     devices: isAdmin(user) ? db.devices.map(deviceView) : [],
     mcps: isAdmin(user) ? db.mcps.map(mcpView) : [],
     github: isAdmin(user) ? ghView() : null,
+    validations: (db.validations || []).filter(v => v.userId === user.id && statutDe(v) === 'attente').length,
   };
 }
 
@@ -1042,6 +1043,81 @@ R('POST', '/api/hub/conversations', c => {
   save(); audit('hub.conversations', { compte: user.name, projet: project.name, crees: crees.length });
   return { crees, gardees };
 }, { hub: true });
+/* ───────────── Validations ─────────────
+   What a trusted machine (publishing to GitHub, for example) asks the owner before acting. An ordinary request is
+   approved with a button, in MuxAI or on Telegram. A sensitive one needs the 6-digit code sent on Telegram, typed
+   into MuxAI: two channels, the person in front of both. 30 minutes, 3 tries, then it lapses or is refused. */
+if (!Array.isArray(db.validations)) db.validations = [];
+const VALIDITE = 30 * 60000;
+function statutDe(v) { if (v.statut === 'attente' && Date.now() > v.expire) { v.statut = 'expiree'; finirMessages(v); save(); } return v.statut; }
+const vView = v => ({ id: v.id, titre: v.titre, details: v.details, sensible: !!v.sensible, raisons: v.raisons || [], statut: statutDe(v), cree: v.cree, expire: v.expire, canal: v.canal || '' });
+const ETIQUETTES = { validee: '✅ Approved', refusee: '❌ Refused', expiree: '⌛ Expired' };
+function finirMessages(v) {
+  for (const [chat, id] of v.messages || []) {
+    const lang = v.lang || 'en';
+    tgApi('editMessageText', { chat_id: chat, message_id: id, text: `${I18N.t(lang, ETIQUETTES[v.statut] || v.statut)} — ${v.titre}`.slice(0, 4000) });
+  }
+}
+function decider(v, user, decision, code, canal) {
+  if (v.userId !== user.id) bad('Not found', 404);
+  if (statutDe(v) !== 'attente') bad('This request is no longer pending', 409);
+  if (decision !== 'ok') v.statut = 'refusee';
+  else {
+    if (v.sensible) {
+      if (canal !== 'muxai') bad('A sensitive request is approved in MuxAI, with the code sent on Telegram', 403);
+      const ok = /^\d{6}$/.test(String(code || '')) && crypto.timingSafeEqual(Buffer.from(sha(String(code))), Buffer.from(v.codeHash));
+      if (!ok) {
+        v.essais = (v.essais || 0) + 1;
+        if (v.essais >= 3) { v.statut = 'refusee'; v.canal = canal; finirMessages(v); }
+        save(); audit('validation.code_faux', { titre: v.titre.slice(0, 80), par: user.name, essais: v.essais });
+        bad(v.essais >= 3 ? 'Wrong code: 3 tries used, the request is refused' : 'Wrong code', 403);
+      }
+    }
+    v.statut = 'validee';
+  }
+  v.decide = Date.now(); v.canal = canal; delete v.codeHash;
+  finirMessages(v); save();
+  audit('validation.' + v.statut, { titre: v.titre.slice(0, 80), par: user.name, canal });
+  return vView(v);
+}
+// Asked by the Hub's token holder (the publishing machine): the owner decides, the asker polls.
+R('POST', '/api/hub/validations', async c => {
+  const b = c.body;
+  const user = db.users.find(u => u.name.toLowerCase() === str(b.compte, 40).toLowerCase()) || bad('Not found', 404);
+  const titre = str(b.titre, 200) || bad('Name required');
+  const v = { id: newId(), userId: user.id, titre, details: str(b.details, 3000), sensible: !!b.sensible,
+    raisons: (Array.isArray(b.raisons) ? b.raisons : []).map(x => str(x, 200)).filter(Boolean).slice(0, 10),
+    statut: 'attente', cree: Date.now(), expire: Date.now() + VALIDITE, messages: [] };
+  const chats = Object.entries(db.telegram.liens).filter(([, l]) => l.userId === user.id).map(([id]) => id);
+  if (v.sensible && (!TG_TOKEN || !chats.length)) bad('A sensitive request needs a Telegram account linked to MuxAI (the code is sent there)', 409);
+  let code = '';
+  if (v.sensible) { code = String(crypto.randomInt(0, 1000000)).padStart(6, '0'); v.codeHash = sha(code); }
+  db.validations = db.validations.filter(x => x.cree > Date.now() - 7 * 86400000).slice(-200);
+  db.validations.push(v); save();
+  audit('validation.demandee', { titre: titre.slice(0, 80), compte: user.name, sensible: v.sensible });
+  for (const chat of chats) {
+    const lang = v.lang = I18N.pick(db.telegram.liens[chat].langue);
+    const ouvrir = /^https:\/\//.test(PUBLIC_URL) ? [{ text: I18N.t(lang, 'Open MuxAI'), url: PUBLIC_URL + '/?validations=1' }] : [];
+    const corps = `${v.sensible ? '⚠️ ' + I18N.t(lang, 'Sensitive action') : '🔐 ' + I18N.t(lang, 'Approval requested')}\n${titre}\n\n${v.details}${v.raisons.length ? '\n\n' + I18N.t(lang, 'Why it is sensitive:') + '\n• ' + v.raisons.join('\n• ') : ''}`;
+    const texte = v.sensible ? `${corps}\n\n${I18N.t(lang, 'Code: {code} — type it in MuxAI → Approvals (30 min).', { code })}` : corps;
+    const clavier = v.sensible ? [[{ text: '❌ ' + I18N.t(lang, 'Refuse'), callback_data: `v:${v.id}:no` }], ...(ouvrir.length ? [ouvrir] : [])]
+      : [[{ text: '✅ ' + I18N.t(lang, 'Approve'), callback_data: `v:${v.id}:ok` }, { text: '❌ ' + I18N.t(lang, 'Refuse'), callback_data: `v:${v.id}:no` }], ...(ouvrir.length ? [ouvrir] : [])];
+    const m = await tgDire(chat, texte, { reply_markup: { inline_keyboard: clavier }, link_preview_options: { is_disabled: true } });
+    if (m && m.message_id) v.messages.push([chat, m.message_id]);
+  }
+  code = ''; save();
+  return { id: v.id, statut: v.statut, telegram: v.messages.length };
+}, { hub: true });
+R('GET', '/api/hub/validations/:id', c => { const v = any(db.validations, c); return { id: v.id, statut: statutDe(v) }; }, { hub: true });
+// The owner, in MuxAI.
+R('GET', '/api/validations', c => db.validations.filter(v => v.userId === c.user.id).map(vView).sort((a, b) => (a.statut === 'attente') - (b.statut === 'attente') || a.cree - b.cree).reverse().slice(0, 50));
+R('POST', '/api/validations/:id', c => decider(own(db.validations, c), c.user, c.body.decision === 'ok' ? 'ok' : 'non', str(c.body.code, 12).trim(), 'muxai'));
+// The publishing machine pushes with the GitHub account connected here (never handed to an AI).
+R('POST', '/api/hub/github/jeton', () => {
+  if (!db.github.token) bad('GitHub is not connected', 409);
+  audit('github.jeton_remis', { a: 'hub' });
+  return { token: db.github.token, login: db.github.login };
+}, { hub: true });
 R('POST', '/api/hub/appareils', c => {
   const name = str(c.body.name, 60) || bad('Name required');
   let d = db.devices.find(x => x.name === name);
@@ -1721,7 +1797,10 @@ fs.writeFileSync(GH_HELPER, "const fs=require('fs');let i='';process.stdin.on('d
   "else process.stderr.write('MuxAI : le depot '+r+' n\\'est pas ouvert aux IA. Un administrateur peut le cocher dans MuxAI > GitHub.\\n')});\n", { mode: 0o600 });
 const ghSync = () => writeAtomic(GH_FILE, JSON.stringify({ token: db.github.token, orgs: db.github.orgs, repos: db.github.repos }));
 ghSync();
-const ghView = () => ({ connected: !!db.github.token, login: db.github.login, orgs: db.github.orgs, repos: db.github.repos });
+const GH_CLIENT = String(process.env.MUXAI_GITHUB_CLIENT_ID || '').trim(), GH_SECRET = String(process.env.MUXAI_GITHUB_CLIENT_SECRET || '').trim();
+const ghOauth = () => !!(GH_CLIENT && GH_SECRET && /^https:\/\//.test(String(process.env.MUXAI_PUBLIC_URL || '')));
+const ghView = () => ({ connected: !!db.github.token, login: db.github.login, orgs: db.github.orgs, repos: db.github.repos, oauth: ghOauth() });
+const ghEtats = new Map();
 const ghAllowed = full => { full = String(full).toLowerCase(); return db.github.orgs.includes(full.split('/')[0]) || db.github.repos.includes(full); };
 function gitEnv() {
   const g = db.github; if (!g.token) return {};
@@ -1757,6 +1836,31 @@ R('POST', '/api/github', async c => {
   else { const u = await gh('/user', token); db.github.token = token; db.github.login = String(u.login || ''); db.github.uid = Number(u.id) || 0; }
   ghCache.clear(); ghSync(); save(); audit(token ? 'github.connecte' : 'github.deconnecte', { par: c.user.name }); return ghView();
 }, { admin: true });
+// Sign in with GitHub: the state is single-use, 10 minutes, bound to the admin who clicked. The callback comes
+// from github.com (a cross-site navigation, so without the session cookie): the state alone identifies the account.
+R('POST', '/api/github/oauth', c => {
+  if (!ghOauth()) bad('GitHub sign-in is not set up: add the OAuth app in the Hub (MuxAI settings)', 409);
+  for (const [k, e] of ghEtats) if (e.t < Date.now() - 600000) ghEtats.delete(k);
+  const etat = crypto.randomBytes(24).toString('base64url');
+  ghEtats.set(etat, { u: c.user.id, t: Date.now() });
+  return { url: 'https://github.com/login/oauth/authorize?' + new URLSearchParams({ client_id: GH_CLIENT, redirect_uri: PUBLIC_URL + '/github/callback', scope: 'repo workflow read:org', state: etat, allow_signup: 'false' }) };
+}, { admin: true });
+R('GET', '/github/callback', async c => {
+  const fin = (q) => { c.res.writeHead(302, { Location: '/?github=' + q, 'Cache-Control': 'no-store' }); c.res.end(); return RAW; };
+  const etat = c.query.get('state') || '', e = ghEtats.get(etat); ghEtats.delete(etat);
+  const user = e && e.t > Date.now() - 600000 && db.users.find(u => u.id === e.u && isAdmin(u));
+  if (!user || !ghOauth()) return fin('refuse');
+  const code = c.query.get('code') || ''; if (!/^[\w-]{4,100}$/.test(code)) return fin('refuse');
+  try {
+    const r = await fetch('https://github.com/login/oauth/access_token', { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ client_id: GH_CLIENT, client_secret: GH_SECRET, code, redirect_uri: PUBLIC_URL + '/github/callback' }), signal: AbortSignal.timeout(15000) });
+    const j = await r.json().catch(() => ({}));
+    if (!j.access_token) return fin('refuse');
+    const u = await gh('/user', j.access_token);
+    db.github.token = j.access_token; db.github.login = String(u.login || ''); db.github.uid = Number(u.id) || 0;
+    ghCache.clear(); ghSync(); save(); audit('github.connecte', { par: user.name, via: 'oauth' });
+    return fin('ok');
+  } catch { return fin('erreur'); }
+}, { pub: true, etranger: true });
 R('PATCH', '/api/github', c => {
   const list = (v, re) => [...new Set((Array.isArray(v) ? v : []).map(x => String(x).toLowerCase()).filter(x => re.test(x) && !x.split("/").some(p => /^\.+$/.test(p))))].slice(0, 5000);
   db.github.orgs = list(c.body.orgs, /^[\w.-]{1,100}$/); db.github.repos = list(c.body.repos, /^[\w.-]{1,100}\/[\w.-]{1,100}$/);
@@ -2009,7 +2113,7 @@ R('POST', '/api/telegram/ouvrir', async c => {
   const id = String(user.id), avant = db.telegram.liens[id];
   if (avant && avant.userId !== c.user.id) bad('This Telegram account is already linked to another MuxAI account', 409);
   const conv = c.body.nouveau ? tgNouvelleConv(c.user) : (db.convs.find(x => x.id === str(c.body.conv, 32) && x.userId === c.user.id) || bad('Conversation not found', 404));
-  db.telegram.liens[id] = { userId: c.user.id, conv: conv.id, nom: str(user.username ? '@' + user.username : user.first_name, 64), quand: Date.now() };
+  db.telegram.liens[id] = { userId: c.user.id, conv: conv.id, nom: str(user.username ? '@' + user.username : user.first_name, 64), langue: str(user.language_code, 10), quand: Date.now() };
   save();
   if (!avant) audit('telegram.relie', { compte: c.user.name, telegram: id });
   const lang = tgLang(user);
@@ -2146,6 +2250,12 @@ function demarrerTelegram() {
       const q = u.callback_query, chat = q.message && q.message.chat.id, data = String(q.data || '');
       tgApi('answerCallbackQuery', { callback_query_id: q.id });
       const r = tgLien(q.from && q.from.id), lang = tgLang(q.from); if (!r || !chat) return;
+      if (data.startsWith('v:')) {
+        const [, id, d] = data.split(':'), v = db.validations.find(x => x.id === id);
+        if (!v) return;
+        try { decider(v, r.u, d === 'ok' ? 'ok' : 'non', '', 'telegram'); } catch (e) { return tgDire(chat, '⚠️ ' + I18N.t(lang, e.message)); }
+        return;
+      }
       if (data === 'new') { r.l.conv = tgNouvelleConv(r.u, r.l.prov).id; save(); await tgDire(chat, I18N.t(lang, NOUVELLE)); return listerIA(chat, r, lang); }
       if (data.startsWith('p:')) {
         const p = db.providers.find(x => x.id === data.slice(2) && canUse(r.u, x));
@@ -2295,7 +2405,7 @@ const server = http.createServer(async (req, res) => {
       const origin = req.headers.origin, site = req.headers['sec-fetch-site'];
       let foreign = !!site && site !== 'same-origin' && site !== 'none';
       if (origin !== undefined) { let host = ''; try { host = new URL(origin).host; } catch {} if (host !== req.headers.host) foreign = true; }
-      if (foreign) { audit('origine.refusee', { ip: clientIp(req), origine: String(origin || site).slice(0, 120), route: url.pathname.slice(0, 80) }); bad('Origin refused', 403); }
+      if (foreign && !route.etranger) { audit('origine.refusee', { ip: clientIp(req), origine: String(origin || site).slice(0, 120), route: url.pathname.slice(0, 80) }); bad('Origin refused', 403); }
       user = currentUser(req);
       if (!route.pub && !user) bad('Sign-in required', 401);
       if (route.admin && !isAdmin(user)) { audit('admin.refuse', { compte: user.name, route: url.pathname.slice(0, 80) }); bad('Administrators only', 403); }

@@ -40,6 +40,8 @@ services:
       # Le bot Telegram (facultatif) et l'adresse publique que pose le Hub : le bouton
       # du bot ouvre alors la mini-application (<adresse>/miniapp).
       TELEGRAM_BOT_TOKEN: "{{config.TELEGRAM_BOT_TOKEN}}"
+      MUXAI_GITHUB_CLIENT_ID: "{{config.GITHUB_CLIENT_ID}}"
+      MUXAI_GITHUB_CLIENT_SECRET: "{{config.GITHUB_CLIENT_SECRET}}"
       MUXAI_PUBLIC_URL: "{{config.SOCLE_URL_PUBLIQUE}}"
 
 networks:

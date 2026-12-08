@@ -8,6 +8,7 @@ const fs = require('node:fs'), os = require('node:os'), path = require('node:pat
 
 const racine = path.join(__dirname, '..');
 const JETON = '123456:jeton-de-bot-pour-les-essais';
+const JETON_HUB = 'jeton-du-hub-pour-les-essais-0123456789';
 const MOI = { id: 4242, first_name: 'Essai', username: 'essai' }, INCONNU = { id: 999, first_name: 'Inconnu' };
 
 // Le faux Telegram : chaque appel est noté ; getUpdates rend ce qu'on lui a confié.
@@ -59,7 +60,7 @@ before(async () => {
   await new Promise(r => faux.listen(0, '127.0.0.1', r));
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'muxai-tg-'));
   const port = await new Promise(r => { const x = require('node:net').createServer().listen(0, '127.0.0.1', () => { const n = x.address().port; x.close(() => r(n)); }); });
-  proc = spawn(process.execPath, [path.join(racine, 'server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', MUXAI_DATA: data, TELEGRAM_BOT_TOKEN: JETON, MUXAI_TELEGRAM_API: `http://127.0.0.1:${faux.address().port}`, MUXAI_PUBLIC_URL: 'https://muxai.exemple.fr/' }, stdio: ['ignore', 'pipe', 'inherit'] });
+  proc = spawn(process.execPath, [path.join(racine, 'server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', MUXAI_DATA: data, TELEGRAM_BOT_TOKEN: JETON, MUXAI_TELEGRAM_API: `http://127.0.0.1:${faux.address().port}`, MUXAI_PUBLIC_URL: 'https://muxai.exemple.fr/', MUXAI_HUB_TOKEN: JETON_HUB }, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise((ok, ko) => { let s = ''; proc.stdout.on('data', d => { s += d; if (s.includes('écoute')) setTimeout(ok, 150); }); proc.on('exit', c => ko(new Error('arrêt ' + c))); });
   base = 'http://127.0.0.1:' + port;
   const r = await fetch(base + '/api/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'admin', password: 'mot-de-passe-solide-1' }) });
@@ -424,6 +425,47 @@ test('titre trouvé par l’IA après la première réponse, jamais par-dessus u
   const vide = (await req('POST', '/api/conversations', {})).corps;
   assert.equal((await req('POST', `/api/conversations/${vide.id}/titre`)).code, 400);
   assert.equal((await req('POST', `/api/conversations/${vide.id}/titre`, null, false)).code, 401);
+});
+
+test('validations : bouton pour une demande ordinaire, code recopié dans MuxAI pour une demande sensible', async () => {
+  const hub = (m, chemin, corps) => fetch(base + chemin, { method: m, headers: { Authorization: 'Bearer ' + JETON_HUB, ...(corps ? { 'Content-Type': 'application/json' } : {}) }, body: corps ? JSON.stringify(corps) : undefined }).then(async r => ({ code: r.status, corps: await r.json().catch(() => null) }));
+  const cliquer = data => file.push({ update_id: ++idUpd, callback_query: { id: 'cq-v' + idUpd, from: MOI, data, message: { message_id: 1, chat: { id: MOI.id } } } });
+  assert.equal((await fetch(base + '/api/hub/validations', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status, 401);
+  // Ordinary: two buttons on Telegram, one click approves.
+  let n = appels.length;
+  const a = await hub('POST', '/api/hub/validations', { compte: 'admin', titre: 'Publish Relay v2.9.0', details: '3 commits, 5 files' });
+  assert.equal(a.code, 200); assert.equal(a.corps.telegram, 1);
+  const msg = await attendre(x => appels.indexOf(x) >= n && x.methode === 'sendMessage' && /Publish Relay v2\.9\.0/.test(x.corps.text || ''));
+  const boutons = msg.corps.reply_markup.inline_keyboard.flat().map(b => b.callback_data).filter(Boolean);
+  assert.deepEqual(boutons, [`v:${a.corps.id}:ok`, `v:${a.corps.id}:no`]);
+  assert.doesNotMatch(msg.corps.text, /\b\d{6}\b/, 'pas de code pour une demande ordinaire');
+  n = appels.length; cliquer(`v:${a.corps.id}:ok`);
+  assert.ok(await attendre(x => appels.indexOf(x) >= n && x.methode === 'editMessageText' && /Approved/.test(x.corps.text)));
+  assert.equal((await hub('GET', '/api/hub/validations/' + a.corps.id)).corps.statut, 'validee');
+  assert.equal((await req('POST', '/api/validations/' + a.corps.id, { decision: 'non' })).code, 409, 'décidée une seule fois');
+  // Sensitive: the code goes to Telegram, a Telegram click cannot approve, MuxAI needs the exact code.
+  n = appels.length;
+  const b = await hub('POST', '/api/hub/validations', { compte: 'admin', titre: 'Delete 12 files in Vigie', details: 'removes the old parser', sensible: true, raisons: ['12 files deleted'] });
+  const m2 = await attendre(x => appels.indexOf(x) >= n && x.methode === 'sendMessage' && /Delete 12 files/.test(x.corps.text || ''));
+  const code = /\b(\d{6})\b/.exec(m2.corps.text)[1];
+  assert.deepEqual(m2.corps.reply_markup.inline_keyboard.flat().map(x => x.callback_data).filter(Boolean), [`v:${b.corps.id}:no`], 'seulement Refuser sur Telegram');
+  cliquer(`v:${b.corps.id}:ok`); await new Promise(r => setTimeout(r, 300));
+  assert.equal((await hub('GET', '/api/hub/validations/' + b.corps.id)).corps.statut, 'attente');
+  const liste = (await req('GET', '/api/validations')).corps;
+  assert.ok(liste.some(v => v.id === b.corps.id && v.sensible && !('code' in v) && !('codeHash' in v)), 'le code ne sort jamais vers l’interface');
+  const faux = code === '000000' ? '111111' : '000000';
+  assert.equal((await req('POST', '/api/validations/' + b.corps.id, { decision: 'ok', code: faux })).code, 403);
+  assert.equal((await req('POST', '/api/validations/' + b.corps.id, { decision: 'ok', code })).code, 200);
+  assert.equal((await hub('GET', '/api/hub/validations/' + b.corps.id)).corps.statut, 'validee');
+  // Three wrong codes: refused for good.
+  const c3 = await hub('POST', '/api/hub/validations', { compte: 'admin', titre: 'New public repository', sensible: true });
+  for (let i = 0; i < 3; i++) await req('POST', '/api/validations/' + c3.corps.id, { decision: 'ok', code: '123456' === code ? '654321' : '123456' });
+  assert.equal((await hub('GET', '/api/hub/validations/' + c3.corps.id)).corps.statut, 'refusee');
+  // GitHub: no OAuth app set → no button; the callback refuses an unknown state; no token to hand out yet.
+  assert.equal((await req('POST', '/api/github/oauth')).code, 409);
+  const cb = await fetch(base + '/github/callback?code=abcd&state=inconnu', { redirect: 'manual', headers: { 'Sec-Fetch-Site': 'cross-site' } });
+  assert.equal(cb.status, 302); assert.equal(cb.headers.get('location'), '/?github=refuse');
+  assert.equal((await hub('POST', '/api/hub/github/jeton')).code, 409);
 });
 
 test('appareil relié derrière un tunnel : le script d’installation vise l’adresse publique en HTTPS', async () => {
