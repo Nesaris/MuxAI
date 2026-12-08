@@ -95,7 +95,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 .col{width:min(770px,100%);margin:0 auto;padding:12px 20px 24px}
 .u.enfile{opacity:.6;border:1px dashed var(--line2,#555);background:transparent}
 .u.enfile .fq{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted,#999);margin-top:6px}
-.u.enfile .fq button{background:none;border:0;color:inherit;cursor:pointer;padding:0;text-decoration:underline}
+.u.enfile.edit{opacity:1;width:min(520px,75%)}.qedit{width:100%;background:none;border:0;outline:0;resize:vertical;color:inherit;font:inherit}.u.enfile .fq button{background:none;border:0;color:inherit;cursor:pointer;padding:0;text-decoration:underline}
 .u{margin:18px 0 18px auto;width:fit-content;max-width:75%;background:var(--pill);border-radius:20px;padding:10px 16px;white-space:pre-wrap;overflow-wrap:anywhere}
 .a{margin:18px 0}
 .a .who{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;margin-bottom:6px}
@@ -1188,7 +1188,18 @@ async function listen(respPromise, id) {
 /* Messages written while a reply runs: they wait their turn on the server (like Claude) and go out one by one. */
 function fileNode() {
   const f = (S.cur && S.cur.conv.attente) || [];
-  return f.map(q => h('div', { class: 'u enfile' }, q.fichiers && q.fichiers.length ? filesNode({ files: q.fichiers.map(x => ({ ...x, size: 0 })) }) : null, q.texte === SANS_TEXTE ? null : q.texte, h('div', { class: 'fq' }, 'En attente', h('button', { type: 'button', onclick: () => annulerFile(q.id) }, 'Retirer'))));
+  return f.map(q => S.editQ === q.id ? editNode(q) : h('div', { class: 'u enfile' }, q.fichiers && q.fichiers.length ? filesNode({ files: q.fichiers.map(x => ({ ...x, size: 0 })) }) : null, q.texte === SANS_TEXTE ? null : q.texte, h('div', { class: 'fq' }, 'En attente', h('button', { type: 'button', onclick: () => { S.editQ = q.id; renderMain(); } }, 'Modifier'), h('button', { type: 'button', onclick: () => annulerFile(q.id) }, 'Retirer'))));
+}
+function editNode(q) {
+  const t = h('textarea', { class: 'qedit', rows: 3, 'aria-label': 'Modifier le message en attente' }); t.value = q.texte === SANS_TEXTE ? '' : q.texte;
+  const fin = () => { S.editQ = null; renderMain(); };
+  const ok = async () => {
+    try { const conv = await api('PATCH', `/api/conversations/${S.cur.conv.id}/attente/${q.id}`, { content: t.value.trim() }); S.cur.conv.attente = conv.attente || []; fin(); }
+    catch (e) { toast(e.message); }
+  };
+  t.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ok(); } else if (e.key === 'Escape') fin(); };
+  setTimeout(() => t.focus(), 0);
+  return h('div', { class: 'u enfile edit' }, t, h('div', { class: 'fq' }, h('button', { type: 'button', onclick: ok }, 'Enregistrer'), h('button', { type: 'button', onclick: fin }, 'Annuler')));
 }
 async function enFile(text, pj) {
   const k = pick(), agent = currentAgent();

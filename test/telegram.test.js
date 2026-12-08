@@ -310,13 +310,18 @@ test('fichiers écrits avec le message : joints à l’envoi, y compris en file 
   assert.deepEqual(file.corps.attente.map(f => [f.texte, f.fichiers.map(x => x.name)]), [['deux', ['liste.csv']]], 'le fichier attend avec son message');
   const seul = await req('POST', `/api/conversations/${conv.id}/messages`, { files: [{ name: 'seul.txt', data: b64('x') }], providerId: prov.id, model: 'modele-par-defaut' });
   assert.equal(seul.code, 200, 'un fichier sans texte est un message');
+  const qid = file.corps.attente[0].id;
+  assert.equal((await req('PATCH', `/api/conversations/${conv.id}/attente/${qid}`, { content: '' })).code, 200, 'texte vide permis avec un fichier');
+  const ed = await req('PATCH', `/api/conversations/${conv.id}/attente/${qid}`, { content: 'deux (modifié)' });
+  assert.deepEqual(ed.corps.attente.map(f => f.texte), ['deux (modifié)', '(see the attached files)']);
+  assert.equal((await req('PATCH', `/api/conversations/${conv.id}/attente/zzz`, { content: 'x' })).code, 404);
   await premier;
   const fin = Date.now() + 8000; let msgs = [];
   while (Date.now() < fin) { msgs = (await req('GET', `/api/conversations/${conv.id}`)).corps.messages; if (msgs.length === 6) break; await new Promise(x => setTimeout(x, 100)); }
   const users = msgs.filter(m => m.role === 'user');
   assert.deepEqual(users.map(m => m.files.map(f => f.name)), [['notes.txt'], ['liste.csv'], ['seul.txt']]);
   assert.match(users[0].content, /^un\n\n\[Attached file: notes\.txt\]/);
-  assert.match(users[1].content, /^deux\n\n\[Attached file: liste\.csv\]/);
+  assert.match(users[1].content, /^deux \(modifié\)\n\n\[Attached file: liste\.csv\]/);
   assert.equal((await req('GET', `/api/conversations/${conv.id}/fichiers/${users[1].files[0].id}`)).code, 200);
 });
 

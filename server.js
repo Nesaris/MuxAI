@@ -2071,6 +2071,13 @@ R('DELETE', '/api/conversations/:id/attente/:qid', c => {
   conv.file = (conv.file || []).filter(f => f.id !== q); save();
   return convView(conv);
 });
+R('PATCH', '/api/conversations/:id/attente/:qid', c => {
+  const conv = own(db.convs, c), f = (conv.file || []).find(x => x.id === String(c.p.qid || '')) || bad('Not found', 404);
+  const texte = str(c.body.content, 400000);
+  if (!texte && !(f.pieces || []).length) bad('Empty message');
+  f.texte = texte || '(see the attached files)'; save();
+  return convView(conv);
+});
 R('POST', '/api/conversations/:id/stop', c => { runs.get(own(db.convs, c).id)?.ac.abort(); return { ok: true }; });
 
 /* ───────────── Telegram : une deuxième façade sur les mêmes conversations ─────────────
