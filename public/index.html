@@ -207,6 +207,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 .ghcard .gt{flex:1;min-width:0;display:grid;gap:3px}.ghcard .gt small{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
 .ghcard .ga{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.ghhint{font-size:13px;color:var(--muted)}
 @media(max-width:600px){.ghcard{flex-wrap:wrap}.ghcard .ga{width:100%;justify-content:stretch}.ghcard .ga .btn{flex:1}.vcard .act input{width:100%}.vcard .act .btn{flex:1}}
+.plab .mach{margin-left:8px;color:var(--muted);font-size:.85em}.plab .mach::before{content:'· ';}
 .vbar{display:grid;gap:8px;margin:0 0 10px}.vbar:empty{display:none}
 .vb{border:1px solid var(--line);border-radius:16px;padding:12px 14px;background:var(--pill);display:grid;gap:6px}
 .vb.sens{border-color:color-mix(in srgb,var(--bad) 55%,var(--line))}
@@ -892,7 +893,7 @@ const effModel = k => {
   const p = providerById(k.providerId), d = S.models[k.providerId];
   return p && !isCli(p.type) && d && d.models && d.models.length ? d.models[0].id : '';
 };
-function providerLabel() { const k = pick(), p = k && providerById(k.providerId); return p ? p.name : 'Aucun connecteur'; }
+function providerLabel() { const k = pick(), p = k && providerById(k.providerId); if (!p) return 'Aucun connecteur'; const plusieurs = S.providers.filter(x => x.type === p.type).length > 1 || p.machine; return plusieurs && p.type !== 'openai' ? [iaNom(p), h('small', { class: 'mach' }, machineNom(p))] : iaNom(p); }
 function modelBtnLabel() { const k = pick(); return k && k.model ? pickLabel() : 'Auto'; }
 function drawModelMenu() {
   const k = pick() || {}, p = providerById(k.providerId);
@@ -922,14 +923,30 @@ function openModelMenu(anchor, above) {
   m.dataset.kind = 'model'; m.anchor = anchor; openKeys.clear(); drawModelMenu(); m.classList.add('show'); placeMenu(anchor, above, 270 + 230);
   loadModels(k.providerId);
 }
+/* The top menu: first the AI (Claude Code, Codex, Ollama…), then the machine it runs on when there are several. */
+const machineNom = p => p.machine || (p.hub ? 'Passerelle du Hub' : 'Serveur MuxAI');
+const iaNom = p => (p.type === 'openai' ? p.name : TYPES[p.type] || p.name);
+function groupesIA() {
+  const g = new Map();
+  for (const p of S.providers) { const k = p.type === 'openai' ? 'openai:' + p.id : p.type; if (!g.has(k)) g.set(k, []); g.get(k).push(p); }
+  return [...g.values()];
+}
 function openProviderMenu(anchor) {
   const m = $('#menu'); if (m.classList.contains('show') && m.dataset.kind === 'provider' && m.anchor === anchor) return closeMenu();
   const k = pick() || {};
-  m.dataset.kind = 'provider'; m.anchor = anchor;
-  put(m, ...S.providers.map(p => h('button', { class: 'item', type: 'button', onclick: () => { if (p.id !== k.providerId) setPick(p.id, '', ''); closeMenu(); renderMain(); loadModels(p.id).then(() => renderMain()); } }, dot(TYPEC[p.type]), h('span', {}, p.name, h('small', {}, TYPES[p.type])), k.providerId === p.id && icon('check', 'check'))),
+  const choisir = p => { if (p.id !== k.providerId) setPick(p.id, '', ''); closeMenu(); renderMain(); loadModels(p.id).then(() => renderMain()); };
+  const machineItem = (p, doublon) => h('button', { class: 'item', type: 'button', onclick: () => choisir(p) },
+    h('span', {}, machineNom(p), h('small', {}, doublon ? p.name : p.machineOn === false ? 'hors ligne' : p.machine ? 'appareil relié' : 'ce serveur')), k.providerId === p.id && icon('check', 'check'));
+  m.dataset.kind = 'provider'; m.anchor = anchor; openKeys.clear();
+  put(m, ...groupesIA().map(ps => {
+    const p0 = ps[0];
+    if (ps.length === 1) return h('button', { class: 'item', type: 'button', onclick: () => choisir(p0) }, dot(TYPEC[p0.type]), h('span', {}, iaNom(p0), h('small', {}, machineNom(p0) + (p0.machineOn === false ? ' · hors ligne' : ''))), k.providerId === p0.id && icon('check', 'check'));
+    const noms = ps.map(machineNom);
+    return sub(dot(TYPEC[p0.type]), h('span', {}, iaNom(p0), h('small', {}, `${ps.length} machines`)), h('div', { class: 'fly leaf' }, ps.map((p, i) => machineItem(p, noms.indexOf(noms[i]) !== i || noms.lastIndexOf(noms[i]) !== i))), ps.some(p => p.id === k.providerId), 'ia:' + p0.type);
+  }),
     ...(S.providers.length ? [] : [h('div', { class: 'wait' }, isAdmin() ? 'Aucun connecteur configuré.' : 'Aucun connecteur disponible pour ton compte.')]),
-    ...(isAdmin() ? [h('hr'), h('button', { class: 'item', type: 'button', onclick: () => { closeMenu(); go('connectors'); } }, 'Configurer un connecteur…')] : []));
-  m.classList.add('show'); placeMenu(anchor, false, 270);
+    ...(isAdmin() ? [h('hr'), h('button', { class: 'item', type: 'button', onclick: () => { closeMenu(); go('connectors'); } }, 'Connecter une IA…')] : []));
+  m.classList.add('show'); placeMenu(anchor, false, 270 + 230);
 }
 /* Skills and MCP tools of the conversation, ticked from the + menu (before the first message: kept as a draft). */
 const skillsDuFil = () => (S.cur ? S.cur.conv.skillIds || [] : S.draftSkills);
@@ -1141,7 +1158,7 @@ function renderMain() {
   const prev = $('#input'), draft = prev ? prev.value : '';
   const conv = S.cur && S.cur.conv, busy = !!S.live, k = pick(), prov = k && providerById(k.providerId), agent = currentAgent();
   if (k && prov && !S.models[k.providerId]) loadModels(k.providerId);
-  const input = h('textarea', { id: 'input', rows: 1, placeholder: prov ? (busy ? 'Écrire la suite (envoyée après la réponse)' : 'Demander à ' + prov.name) : 'Ajoute d’abord un connecteur', 'aria-label': 'Message', disabled: !prov, value: draft,
+  const input = h('textarea', { id: 'input', rows: 1, placeholder: prov ? (busy ? 'Écrire la suite (envoyée après la réponse)' : 'Demander à ' + iaNom(prov)) : 'Ajoute d’abord un connecteur', 'aria-label': 'Message', disabled: !prov, value: draft,
     oninput: e => { e.target.style.height = 'auto'; e.target.style.height = e.target.scrollHeight + 'px'; slashIdx = 0; slashUpdate(e.target); },
     onblur: () => setTimeout(() => { if (document.activeElement === $('#input')) return; const b = $('#slash'); if (b) b.classList.remove('show'); slashList = []; }, 120),
     onpaste: e => { const f = [...(e.clipboardData && e.clipboardData.files || [])]; if (f.length) { e.preventDefault(); joindre(f); } },
@@ -1160,7 +1177,7 @@ function renderMain() {
   put(main, 
     h('div', { class: 'bar' },
       (S.folded !== mobile()) && ib('panel', 'Ouvrir le panneau', fold),
-      h('button', { class: 'model', id: 'modelBtn', type: 'button', title: 'Choisir l’IA', onclick: e => openProviderMenu(e.currentTarget) }, dot(prov ? TYPEC[prov.type] : '#555'), h('span', {}, providerLabel()), icon('down', 'chev')),
+      h('button', { class: 'model', id: 'modelBtn', type: 'button', title: 'Choisir l’IA', onclick: e => openProviderMenu(e.currentTarget) }, dot(prov ? TYPEC[prov.type] : '#555'), h('span', { class: 'plab' }, providerLabel()), icon('down', 'chev')),
       agent && h('span', { class: 'tag' }, dot(COLORS[agent.color]), agent.name, h('button', { type: 'button', title: 'Retirer l’agent', 'aria-label': 'Retirer l’agent', onclick: () => { S.draftAgent = null; renderMain(); } }, icon('x'))),
       h('span', { class: 'sp' }),
       conv && S.projects.length > 0 && h('select', { 'aria-label': 'Projet de la conversation', onchange: async e => { try { Object.assign(conv, await api('PATCH', '/api/conversations/' + conv.id, { projectId: e.target.value || null })); await refreshConvs(); } catch (ex) { toast(ex.message); } } },

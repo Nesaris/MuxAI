@@ -125,3 +125,5 @@ The pending requests are also shown above the message field; the decision goes t
 ## Follow-up 2026-12-08 (0.24.0): one-command publication for the AIs
 
 No control changes status. `muxai-push` runs inside the AI's session on this server only (not on linked devices). It uses the same allow-list as the git credential helper (organisations and repositories opened in MuxAI > GitHub, read from the same file at each call) and the same credential helper, so it cannot reach a repository the AIs could not already push to. It never prints the token, stages with `git add -A`, then refuses (and unstages) any file named like a secret (.env, private keys, .pem, credentials.json, .npmrc, .netrc), so such a file is not committed by this command. It does not replace the owner's validations for Hub releases, which remain a separate flow. The AI instruction added to prompts is one fixed sentence.
+
+Each connector now tells which machine it runs on (the linked device's name, or this server) and whether that device is online; a non-administrator gets only that name, never the device id, the environment or the keys.

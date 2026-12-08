@@ -190,11 +190,13 @@ const userView = u => ({ id: u.id, name: u.name, role: u.role });
 const isAdmin = u => u.role === 'admin';
 const canUse = (u, p) => !!p && (isAdmin(u) || !p.adminOnly);
 const CLI = new Set(['claude-code', 'codex']);
+// The machine a connector runs on (a linked device, or this server): shown to everyone who may use the connector.
+function machineDe(p) { const dv = p.deviceId && db.devices.find(x => x.id === p.deviceId); return dv ? { machine: dv.name, machineOn: online(dv) } : { machine: '', machineOn: true }; }
 function providerView(p, user) {
-  if (!isAdmin(user)) return { id: p.id, type: p.type, name: p.name, slash: p.slash || [], ...(p.hub ? { hub: true } : {}) };
+  if (!isAdmin(user)) return { id: p.id, type: p.type, name: p.name, slash: p.slash || [], ...machineDe(p), ...(p.hub ? { hub: true } : {}) };
   const { apiKey, env, seen, ...rest } = p;
   if (p.hub) rest.baseUrl = 'passerelle du Hub';
-  return { ...rest, hasKey: !!apiKey, env: envText(env) };
+  return { ...rest, ...machineDe(p), hasKey: !!apiKey, env: envText(env) };
 }
 const convView = c => ({ id: c.id, title: c.title, projectId: c.projectId, agentId: c.agentId || null, providerId: c.providerId || null, model: c.model || '', modelLabel: c.modelLabel || '', archived: !!c.archived, updatedAt: c.updatedAt, running: runs.has(c.id), titrage: !!c.titrage, skillIds: c.skillIds || [], mcpIds: Array.isArray(c.mcpIds) ? c.mcpIds : null, attente: (c.file || []).map(f => ({ id: f.id, texte: f.texte, ts: f.ts, fichiers: (f.pieces || []).map(p => ({ id: p.fichier.id, name: p.fichier.name, type: p.fichier.type })) })) });
 const visibleAgents = user => db.agents.filter(a => a.userId === user.id || a.shared).map(a => ({ ...a, mine: a.userId === user.id }));

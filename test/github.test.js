@@ -130,3 +130,16 @@ test('validations : une demande sensible sans Telegram relié est refusée d’e
   assert.equal(s.code, 409);
   assert.equal((await req('GET', '/api/validations')).corps.some(v => v.titre === 'Delete 12 files'), false);
 });
+
+test('connecteurs : chacun dit sur quelle machine il tourne (appareil relié ou ce serveur), aussi pour un compte non administrateur', async () => {
+  const d = (await req('POST', '/api/devices', { name: 'VM-essai' })).corps;
+  const a = (await req('POST', '/api/providers', { type: 'claude-code', brand: 'claude-code', name: 'Claude Code', deviceId: d.id })).corps;
+  const b = (await req('POST', '/api/providers', { type: 'codex', brand: 'codex', name: 'Codex', deviceId: '' })).corps;
+  await req('PATCH', '/api/providers/' + b.id, { adminOnly: false });
+  const l = (await req('GET', '/api/boot')).corps.providers;
+  assert.deepEqual([l.find(p => p.id === a.id).machine, l.find(p => p.id === b.id).machine], ['VM-essai', '']);
+  assert.equal(l.find(p => p.id === a.id).machineOn, false, 'appareil jamais vu : hors ligne');
+  const ck = (await req('POST', '/api/auth/login', { name: 'membre', password: MOT }, '')).cookie;
+  const vu = (await req('GET', '/api/boot', null, ck)).corps.providers.find(p => p.id === b.id);
+  assert.ok(vu && vu.machine === '' && !('deviceId' in vu) && !('env' in vu), 'le nom de la machine, rien de plus');
+});
