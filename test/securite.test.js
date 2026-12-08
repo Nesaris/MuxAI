@@ -284,6 +284,12 @@ test('comptes gérés par le Hub : son jeton seul, premier compte administrateur
   assert.equal(deux.json.appareil.id, rel.json.appareil.id, 'même appareil, nouveau code');
   assert.equal(deux.json.connecteur.id, rel.json.connecteur.id, 'pas de connecteur en double');
   assert.equal((await req(s, 'GET', '/i/' + rel.json.code)).code, 404, 'l’ancien code ne sert plus');
+  // Régler le connecteur sans relier à nouveau : permissions, connecteur de Telegram, et le jeton de l'appareil ne change pas.
+  const regle = await hub('POST', '/api/hub/appareils', { name: 'VM essai', connecteur: 'Claude Code (VM essai)', permission: 'bypassPermissions', telegram: true, code: false });
+  assert.equal(regle.code, 200); assert.equal(regle.json.code, null);
+  assert.deepEqual([regle.json.connecteur.permission, regle.json.connecteur.telegram], ['bypassPermissions', true]);
+  assert.equal((await req(s, 'GET', '/i/' + deux.json.code)).code, 200, 'le code en cours reste valable');
+  assert.equal((await hub('POST', '/api/hub/appareils', { name: 'VM essai', connecteur: 'x', permission: 'root' })).json.connecteur.permission, 'default', 'liste fermée');
   assert.match(s.journal(), /"par":"hub:admin-du-hub"/);
   assert.ok(!s.journal().includes(JETON) && !s.journal().includes(MDP3), 'secret dans le journal');
   // Sans MUXAI_HUB_TOKEN, ces routes n'existent pas.

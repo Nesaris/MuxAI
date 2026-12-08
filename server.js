@@ -792,16 +792,19 @@ R('POST', '/api/hub/appareils', c => {
   const name = str(c.body.name, 60) || bad('Name required');
   let d = db.devices.find(x => x.name === name);
   if (!d) { d = { id: newId(), name, tokenHash: '', info: {}, createdAt: Date.now() }; db.devices.push(d); }
-  const { code } = newPair(d);   // a previous token for this device stops working
+  // A new install code (the previous token stops working), unless the Hub only adjusts the connector.
+  const { code } = c.body.code === false && d.tokenHash ? { code: null } : newPair(d);
   let p = null;
   const nom = str(c.body.connecteur, 60);
   if (nom) {
     p = db.providers.find(x => x.deviceId === d.id && x.type === 'claude-code');
     if (!p) { p = providerFields({ name: nom }, { id: newId(), type: 'claude-code', name: '', adminOnly: true }); p.deviceId = d.id; db.providers.push(p); }
+    if ('permission' in c.body) p.permissionMode = PERMS.includes(c.body.permission) ? c.body.permission : 'default';
+    if (c.body.telegram === true) db.settings.tgProvider = p.id;
   }
   save(); wake(dev(d));
-  audit('appareil.relie', { par: parHub(c), nom: d.name, connecteur: p ? p.name : null });
-  return { appareil: deviceView(d), code, connecteur: p ? { id: p.id, name: p.name } : null };
+  audit('appareil.relie', { par: parHub(c), nom: d.name, connecteur: p ? p.name : null, permission: p ? p.permissionMode || 'default' : null, telegram: !!p && db.settings.tgProvider === p.id });
+  return { appareil: deviceView(d), code, connecteur: p ? { id: p.id, name: p.name, permission: p.permissionMode || 'default', telegram: db.settings.tgProvider === p.id } : null };
 }, { hub: true });
 R('PATCH', '/api/settings', c => { db.settings.openSignup = !!c.body.openSignup; save(); return db.settings; }, { admin: true });
 
@@ -1702,7 +1705,8 @@ function demarrerTelegram() {
   // Sans sélecteur dans Telegram : le connecteur et le modèle de la conversation, sinon ceux de la dernière
   // conversation du compte (le même réglage qu'il a choisi sur le web), sinon le premier connecteur permis.
   const derniere = (u, f) => db.convs.filter(c => c.userId === u.id && c.providerId && f(c)).sort((a, b) => b.updatedAt - a.updatedAt)[0];
-  const provPour = (u, conv) => [conv.providerId, derniere(u, () => true)?.providerId].map(id => db.providers.find(p => p.id === id)).concat(db.providers).find(p => canUse(u, p)) || null;
+  // The connector chosen for Telegram by the Hub comes before the last one used on the web.
+  const provPour = (u, conv) => [conv.providerId, db.settings.tgProvider, derniere(u, () => true)?.providerId].map(id => db.providers.find(p => p.id === id)).concat(db.providers).find(p => canUse(u, p)) || null;
   function listerChats(chat, u, lang) {
     const list = db.convs.filter(c => c.userId === u.id && !c.archived).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 8);
     const kb = [[{ text: I18N.t(lang, '➕ New conversation'), callback_data: 'new' }], ...list.map(c => [{ text: (c.title || I18N.t(lang, 'Untitled')).slice(0, 48), callback_data: 'o:' + c.id }])];
