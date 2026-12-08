@@ -85,11 +85,24 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 
 .chat{flex:1;overflow:auto}
 .col{width:min(770px,100%);margin:0 auto;padding:12px 20px 24px}
+.u.enfile{opacity:.6;border:1px dashed var(--line2,#555);background:transparent}
+.u.enfile .fq{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted,#999);margin-top:6px}
+.u.enfile .fq button{background:none;border:0;color:inherit;cursor:pointer;padding:0;text-decoration:underline}
 .u{margin:18px 0 18px auto;width:fit-content;max-width:75%;background:var(--pill);border-radius:20px;padding:10px 16px;white-space:pre-wrap;overflow-wrap:anywhere}
 .a{margin:18px 0}
 .a .who{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;margin-bottom:6px}
 .a .acts{display:flex;gap:2px;margin:4px 0 0 -6px}
 .tools{margin:0 0 10px;color:var(--muted);font-size:13px}
+.apercu{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.72);display:flex;flex-direction:column;padding:18px}
+.apercu .ah{display:flex;align-items:center;gap:10px;color:#fff;margin:0 auto 12px;width:min(1200px,100%)}
+.apercu .ah b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.apercu .ah a,.apercu .ah button{color:#fff;background:rgba(255,255,255,.12);border:0;border-radius:999px;padding:7px 14px;font:inherit;font-size:13px;cursor:pointer;text-decoration:none}
+.apercu .ab{flex:1;min-height:0;width:min(1200px,100%);margin:0 auto;display:flex;align-items:center;justify-content:center}
+.apercu .ab img{max-width:100%;max-height:100%;object-fit:contain;border-radius:8px;background:#fff1}
+.apercu .ab iframe{width:100%;height:100%;border:0;border-radius:10px;background:#fff}
+.apercu .ab pre,.apercu .ab .md{width:100%;height:100%;overflow:auto;margin:0;background:var(--bg,#111);color:var(--ink,#eee);border-radius:10px;padding:16px;font:13px/1.5 var(--mono);white-space:pre-wrap}
+.apercu .ab .md{font:15px/1.6 inherit;white-space:normal}
+.apercu .ab p{color:#fff}
 .files{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}.file{display:flex;align-items:center;gap:8px;max-width:100%;border:1px solid var(--line);border-radius:10px;padding:6px 10px;color:inherit;text-decoration:none;font-size:13px}.file:hover{background:var(--hover,rgba(127,127,127,.08))}.file img{width:44px;height:44px;object-fit:cover;border-radius:6px}.ficon{font:600 10px var(--mono);border:1px solid var(--line);border-radius:6px;padding:8px 6px;color:var(--muted)}.fname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px}.fsize{color:var(--muted)}
 .tools summary{cursor:pointer;width:fit-content;max-width:100%;border:1px solid var(--line);border-radius:10px;padding:5px 10px;list-style:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tools summary::-webkit-details-marker{display:none}
@@ -944,9 +957,30 @@ function filesNode(m) {
   if (!m.files || !m.files.length || !S.cur) return null;
   const url = (f, voir) => `/api/conversations/${encodeURIComponent(S.cur.conv.id)}/fichiers/${encodeURIComponent(f.id)}${voir ? '?voir=1' : ''}`;
   const taille = n => n < 1024 ? n + ' o' : n < 1048576 ? Math.round(n / 1024) + ' Ko' : (n / 1048576).toFixed(1) + ' Mo';
-  return h('div', { class: 'files' }, m.files.map(f => h('a', { class: 'file', href: url(f), download: f.name },
+  return h('div', { class: 'files' }, m.files.map(f => h('a', { class: 'file', href: url(f), download: f.name, onclick: e => { e.preventDefault(); apercu(f, url); } },
     /^image\/(png|jpeg|gif|webp)$/.test(f.type) ? h('img', { src: url(f, true), alt: '' }) : h('span', { class: 'ficon' }, (f.name.split('.').pop() || '').slice(0, 4).toUpperCase()),
     h('span', { class: 'fname' }, f.name), h('span', { class: 'fsize' }, taille(f.size)))));
+}
+/* Preview of a conversation file (like Claude): images shown, HTML pages run in a sandboxed frame, text and code
+   displayed; download from the preview. */
+async function apercu(f, url) {
+  const fermer = () => { boite.remove(); document.removeEventListener('keydown', echap); };
+  const echap = e => { if (e.key === 'Escape') fermer(); };
+  const corps = h('div', { class: 'ab' }, h('p', {}, 'Chargement…'));
+  const boite = h('div', { class: 'apercu', role: 'dialog', 'aria-label': 'Aperçu de ' + f.name, onclick: e => { if (e.target === boite) fermer(); } },
+    h('div', { class: 'ah' }, h('b', {}, f.name), h('a', { href: url(f), download: f.name }, 'Télécharger'), h('button', { type: 'button', onclick: fermer, 'aria-label': 'Fermer' }, 'Fermer')),
+    corps);
+  document.body.append(boite); document.addEventListener('keydown', echap);
+  const type = f.type || '', ext = (f.name.split('.').pop() || '').toLowerCase();
+  try {
+    if (/^image\/(png|jpeg|gif|webp|svg\+xml)$/.test(type)) put(corps, h('img', { src: url(f, true), alt: f.name }));
+    else if (type === 'text/html') put(corps, h('iframe', { src: url(f, true), sandbox: 'allow-scripts allow-forms allow-popups allow-modals', title: f.name }));
+    else if (/^text\/|^application\/json$/.test(type) || /^(txt|md|json|csv|js|mjs|ts|css|py|sh|yml|yaml|xml|log|sql|go|rs|java|c|h|cpp)$/.test(ext)) {
+      if (f.size > 2 * 1024 * 1024) throw new Error('Trop gros pour l’aperçu : télécharge-le');
+      const t = await (await fetch(url(f))).text();
+      put(corps, ext === 'md' || type === 'text/markdown' ? h('div', { class: 'md', html: md(t) }) : h('pre', {}, t));
+    } else put(corps, h('p', {}, 'Pas d’aperçu pour ce type de fichier : télécharge-le.'));
+  } catch (e) { put(corps, h('p', {}, e.message)); }
 }
 function messageNode(m, last) {
   // Files sent from Telegram: shown as files; the note the AI reads stays out of the bubble.
@@ -980,12 +1014,12 @@ function renderMain() {
   if (S.view !== 'chat') return renderPage(main);
   const prev = $('#input'), draft = prev ? prev.value : '';
   const conv = S.cur && S.cur.conv, busy = !!S.live, k = pick(), prov = k && providerById(k.providerId), agent = currentAgent();
-  const input = h('textarea', { id: 'input', rows: 1, placeholder: prov ? 'Demander à ' + prov.name : 'Ajoute d’abord un connecteur', 'aria-label': 'Message', disabled: !prov, value: draft,
+  const input = h('textarea', { id: 'input', rows: 1, placeholder: prov ? (busy ? 'Écrire la suite (envoyée après la réponse)' : 'Demander à ' + prov.name) : 'Ajoute d’abord un connecteur', 'aria-label': 'Message', disabled: !prov, value: draft,
     oninput: e => { e.target.style.height = 'auto'; e.target.style.height = e.target.scrollHeight + 'px'; slashIdx = 0; slashUpdate(e.target); },
     onblur: () => setTimeout(() => { if (document.activeElement === $('#input')) return; const b = $('#slash'); if (b) b.classList.remove('show'); slashList = []; }, 120),
     onpaste: e => { const f = [...(e.clipboardData && e.clipboardData.files || [])]; if (f.length) { e.preventDefault(); joindre(f); } },
     onkeydown: e => { if (slashKey(e, e.target)) return; if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } } });
-  const submit = () => { const t = input.value.trim(); if (!t || S.live) return; input.value = ''; send(t); };
+  const submit = () => { const t = input.value.trim(); if (!t) return; input.value = ''; if (S.live && S.cur && S.live.convId === S.cur.conv.id) enFile(t); else if (!S.live) send(t); };
   const pill = h('div', { class: 'pill' + (conv ? ' up' : '') },
     h('div', { class: 'slash', id: 'slash', role: 'listbox', 'aria-label': 'Commandes' }),
     h('button', { class: 'rb', type: 'button', 'data-plus': true, title: 'Joindre un fichier, choisir un agent', 'aria-label': 'Joindre un fichier ou choisir un agent', onclick: e => openAgentMenu(e.currentTarget) }, icon('plus')),
@@ -1005,7 +1039,7 @@ function renderMain() {
       conv && ib('save', 'Exporter en Markdown', () => exportConv())),
     conv
       ? h('div', { class: 'chat', id: 'chat', onclick: e => { const b = e.target.closest('.copy'); if (!b) return; copyText(b.parentNode.querySelector('code').textContent); b.textContent = 'Copié'; setTimeout(() => { b.textContent = 'Copier'; }, 1500); } },
-          h('div', { class: 'col' }, S.cur.messages.map((m, i) => messageNode(m, !busy && i === S.cur.messages.length - 1 && m.role === 'assistant')), busy && liveNode()))
+          h('div', { class: 'col' }, S.cur.messages.map((m, i) => messageNode(m, !busy && i === S.cur.messages.length - 1 && m.role === 'assistant')), busy && liveNode(), fileNode()))
       : h('div', { class: 'home' }, h('div', {},
           h('h2', {}, !S.providers.length ? 'Il manque un connecteur' : proj ? proj.name : agent ? agent.name : 'On commence par quoi ?'),
           !S.providers.length && h('p', {}, isAdmin() ? 'Un connecteur relie MuxAI à une IA : Claude Code, Codex, Ollama ou une API.' : 'Aucun connecteur n’est disponible pour ton compte. Demande à l’administrateur.'),
@@ -1047,7 +1081,7 @@ function onEvent(ev, id) {
   else if (ev.t === 'commands') { const p = providerById(ev.providerId); if (p) p.slash = ev.list; }
   else if (ev.t === 'delta') { S.live.text += ev.text; paintLive(); }
   else if (ev.t === 'tool') { S.live.tools.push(ev.tool); paintLive(); }
-  else if (ev.t === 'done') { S.cur.messages.push(ev.message); S.live = null; S.ac = null; if (S.view === 'chat') renderMain(); refreshConvs().catch(() => {}); }
+  else if (ev.t === 'done') { S.cur.messages.push(ev.message); S.live = null; S.ac = null; if (S.view === 'chat') renderMain(); refreshConvs().catch(() => {}); if (!ev.message.stopped && (S.cur.conv.attente || []).length) setTimeout(() => { if (S.cur && S.cur.conv.id === id && !S.live) openConv(id); }, 400); }
 }
 async function listen(respPromise, id) {
   try {
@@ -1069,6 +1103,22 @@ async function listen(respPromise, id) {
     toast(e.message);
     if (S.live && S.live.convId === id) { S.live = null; if (S.cur && S.cur.conv.id === id) openConv(id); }
   }
+}
+/* Messages written while a reply runs: they wait their turn on the server (like Claude) and go out one by one. */
+function fileNode() {
+  const f = (S.cur && S.cur.conv.attente) || [];
+  return f.map(q => h('div', { class: 'u enfile' }, q.texte, h('div', { class: 'fq' }, 'En attente', h('button', { type: 'button', onclick: () => annulerFile(q.id) }, 'Retirer'))));
+}
+async function enFile(text) {
+  const k = pick(), agent = currentAgent();
+  try {
+    const conv = await api('POST', `/api/conversations/${S.cur.conv.id}/messages`, { content: text, providerId: k.providerId, model: k.model, agentId: agent ? agent.id : null });
+    S.cur.conv.attente = conv.attente || []; renderMain();
+  } catch (e) { toast(e.message); }
+}
+async function annulerFile(qid) {
+  try { const conv = await api('DELETE', `/api/conversations/${S.cur.conv.id}/attente/${qid}`); S.cur.conv.attente = conv.attente || []; renderMain(); }
+  catch (e) { toast(e.message); }
 }
 /* Files joined to the conversation (button + or paste): sent at once, shown in the conversation, and carried by the
    next message. On a connector that runs on a linked device, they are written to its recus/ folder. */

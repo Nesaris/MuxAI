@@ -22,7 +22,7 @@ const faux = http.createServer((req, res) => {
       let i = 0; const t = setInterval(() => {
         if (i < morceaux.length) res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: morceaux[i++] } }] })}\n\n`);
         else { clearInterval(t); res.end('data: [DONE]\n\n'); }
-      }, 120);
+      }, faux.lent ? 500 : 120);
       return;
     }
     if (req.url.startsWith(`/file/bot${JETON}/`)) { const f = fichiersTg[req.url.slice(`/file/bot${JETON}/`.length)]; res.writeHead(f ? 200 : 404); return res.end(f || ''); }
@@ -115,7 +115,7 @@ test('une vraie réponse s’écrit en direct dans Telegram et se retrouve dans 
   await req('POST', '/api/telegram/ouvrir', { initData: initData(MOI), nouveau: true });
   const avant0 = appels.length;
   ecrire(MOI, 'sans modèle choisi');
-  const fin0 = await attendre(a => appels.indexOf(a) >= avant0 && a.methode === 'editMessageText' && a.corps.text === 'Bonjour depuis Telegram !', 6000);
+  const fin0 = await attendre(a => appels.indexOf(a) >= avant0 && a.methode === 'sendMessage' && a.corps.text === 'Bonjour depuis Telegram !', 6000);
   assert.ok(fin0, 'répond au lieu de « choisis un modèle »');
   assert.equal(faux.dernierModele, 'modele-par-defaut');
   // Le modèle se choisit sur le web : une première conversation avec ce connecteur le retient.
@@ -129,9 +129,10 @@ test('une vraie réponse s’écrit en direct dans Telegram et se retrouve dans 
   ecrire(MOI, 'salut, réponds-moi');
   const enCours = await attendre(a => appels.indexOf(a) >= avant && a.methode === 'sendMessage' && a.corps.chat_id === MOI.id && a.corps.text === '💭 Thinking…');
   assert.ok(enCours, 'un message « en réflexion » part tout de suite');
-  const fin = await attendre(a => appels.indexOf(a) >= avant && a.methode === 'editMessageText' && a.corps.text === 'Bonjour depuis Telegram !', 6000);
+  const fin = await attendre(a => appels.indexOf(a) >= avant && a.methode === 'sendMessage' && a.corps.text === 'Bonjour depuis Telegram !', 6000);
   assert.ok(fin, 'puis il est remplacé par la réponse complète');
-  assert.deepEqual([...new Set(appels.slice(avant).filter(a => a.methode === 'editMessageText' && a.corps.chat_id === MOI.id).map(a => a.corps.text))], ['Bonjour depuis Telegram !'], 'ni texte à moitié écrit ni commandes : seulement la réponse finale');
+  assert.ok(appels.slice(avant).filter(a => a.methode === 'editMessageText' && a.corps.chat_id === MOI.id).every(a => /^💭 Thinking…/.test(a.corps.text)), 'pendant la réponse : seulement l’état, ni texte à moitié écrit ni commandes');
+  assert.ok(appels.slice(avant).some(a => a.methode === 'deleteMessage' && a.corps.chat_id === MOI.id), 'le message d’état disparaît');
   const convs = (await req('GET', '/api/conversations')).corps;
   const tgConv = convs.find(c => c.title === 'salut, réponds-moi');
   assert.ok(tgConv, 'la conversation de Telegram apparaît dans MuxAI');
@@ -171,7 +172,7 @@ test('/new : choisir l’IA puis le modèle depuis Telegram', async () => {
   assert.ok(await attendre(a => appels.indexOf(a) >= k && a.methode === 'sendMessage' && /Essai · zz-modele answers from now on/.test(a.corps.text)));
   const j = appels.length;
   ecrire(MOI, 'avec le modèle choisi');
-  assert.ok(await attendre(a => appels.indexOf(a) >= j && a.methode === 'editMessageText' && a.corps.text === 'Bonjour depuis Telegram !', 6000));
+  assert.ok(await attendre(a => appels.indexOf(a) >= j && a.methode === 'sendMessage' && a.corps.text === 'Bonjour depuis Telegram !', 6000));
   assert.equal(faux.dernierModele, 'zz-modele');
   // /model : le même choix pour la conversation en cours ; un index inconnu ne fait rien.
   const q = appels.length;
@@ -202,7 +203,7 @@ test('fichier envoyé au bot : gardé, puis joint au message suivant (connecteur
   assert.deepEqual(deja.map(m => [m.role, (m.files || []).map(f => f.name)]), [['user', ['notes.txt']]]);
   const n = appels.length;
   ecrire(MOI, 'résume ce fichier');
-  assert.ok(await attendre(a => appels.indexOf(a) >= n && a.methode === 'editMessageText' && a.corps.text === 'Bonjour depuis Telegram !', 6000));
+  assert.ok(await attendre(a => appels.indexOf(a) >= n && a.methode === 'sendMessage' && a.corps.text === 'Bonjour depuis Telegram !', 6000));
   const dernier = faux.dernierCorps.messages.at(-1).content;
   assert.match(dernier, /^résume ce fichier\n\n\[Attached file: notes\.txt\]/);
   assert.match(dernier, /Ligne une\nLigne deux/);
@@ -216,7 +217,7 @@ test('fichier envoyé au bot : gardé, puis joint au message suivant (connecteur
   // Une seule fois : le message suivant n'emporte plus le fichier.
   const n2 = appels.length;
   ecrire(MOI, 'et maintenant ?');
-  assert.ok(await attendre(a => appels.indexOf(a) >= n2 && a.methode === 'editMessageText' && a.corps.text === 'Bonjour depuis Telegram !', 6000));
+  assert.ok(await attendre(a => appels.indexOf(a) >= n2 && a.methode === 'sendMessage' && a.corps.text === 'Bonjour depuis Telegram !', 6000));
   assert.doesNotMatch(faux.dernierCorps.messages.at(-1).content, /Attached file/);
 });
 
@@ -274,6 +275,56 @@ test('pièce jointe depuis le site : visible tout de suite, portée par le messa
   assert.deepEqual(msgs.map(m => m.role), ['user', 'assistant'], 'un seul message de l’utilisateur, pas deux à la suite');
   assert.match(msgs[0].content, /^additionne\n\n\[Attached file: tableau\.csv\]/);
   assert.match(faux.dernierCorps.messages.at(-1).content, /a,b\n1,2/);
+  // Aperçu : une page HTML s'affiche dans un cadre isolé (origine opaque), jamais comme une page de MuxAI.
+  const page = await req('POST', `/api/conversations/${conv.id}/fichiers`, { name: 'page.html', data: Buffer.from('<script>document.cookie</script>').toString('base64'), providerId: prov.id });
+  const u = `${base}/api/conversations/${conv.id}/fichiers/${page.corps.fichier.id}`;
+  const vu = await fetch(u + '?voir=1', { headers: { cookie } });
+  assert.equal(vu.headers.get('content-type'), 'text/html; charset=utf-8');
+  assert.match(vu.headers.get('content-security-policy'), /^sandbox allow-scripts/);
+  assert.doesNotMatch(vu.headers.get('content-security-policy'), /allow-same-origin/);
+  assert.equal(vu.headers.get('x-frame-options'), 'SAMEORIGIN');
+  const brut = await fetch(u, { headers: { cookie } });
+  assert.equal(brut.headers.get('content-type'), 'application/octet-stream');
+  assert.match(brut.headers.get('content-disposition'), /^attachment/);
+  assert.equal((await fetch(u + '?voir=1')).status, 401, 'aperçu réservé au propriétaire');
+  const pageApp = await fetch(base + '/', {});
+  assert.match(pageApp.headers.get('content-security-policy'), /frame-src 'self'/);
+});
+
+test('messages écrits pendant une réponse : mis en file, puis envoyés un par un (site et Telegram)', async () => {
+  const prov = (await req('GET', '/api/boot')).corps.providers.find(p => p.name === 'Essai');
+  const conv = (await req('POST', '/api/conversations', {})).corps;
+  const premier = req('POST', `/api/conversations/${conv.id}/messages`, { content: 'un', providerId: prov.id, model: 'modele-par-defaut' });
+  await new Promise(x => setTimeout(x, 150));
+  const deux = await req('POST', `/api/conversations/${conv.id}/messages`, { content: 'deux', providerId: prov.id, model: 'modele-par-defaut' });
+  assert.equal(deux.code, 200, JSON.stringify(deux.corps));
+  assert.deepEqual(deux.corps.attente.map(f => f.texte), ['deux']);
+  const trois = await req('POST', `/api/conversations/${conv.id}/messages`, { content: 'trois', providerId: prov.id, model: 'modele-par-defaut' });
+  const qid = trois.corps.attente.find(f => f.texte === 'trois').id;
+  assert.deepEqual((await req('DELETE', `/api/conversations/${conv.id}/attente/${qid}`)).corps.attente.map(f => f.texte), ['deux'], 'un message en attente se retire');
+  await premier;
+  const fin = Date.now() + 8000; let msgs = [];
+  while (Date.now() < fin) { msgs = (await req('GET', `/api/conversations/${conv.id}`)).corps.messages; if (msgs.length === 4) break; await new Promise(x => setTimeout(x, 100)); }
+  assert.deepEqual(msgs.map(m => [m.role, m.role === 'user' ? m.content : '']), [['user', 'un'], ['assistant', ''], ['user', 'deux'], ['assistant', '']]);
+  assert.deepEqual((await req('GET', `/api/conversations/${conv.id}`)).corps.conv.attente, []);
+
+  const n0 = appels.length;
+  ecrire(MOI, '/new');
+  assert.ok(await attendre(a => appels.indexOf(a) >= n0 && a.corps.reply_markup && /AI should answer/.test(a.corps.text || '')));
+  const nP = appels.length;
+  file.push({ update_id: ++idUpd, callback_query: { id: 'cq-q', from: MOI, data: 'p:' + prov.id, message: { message_id: 1, chat: { id: MOI.id } } } });
+  assert.ok(await attendre(a => appels.indexOf(a) >= nP && /Essai answers from now on/.test(a.corps.text || '')));
+  const avant = appels.length;
+  faux.lent = true;
+  ecrire(MOI, 'première question');
+  await attendre(a => appels.indexOf(a) >= avant && a.methode === 'sendMessage' && /Thinking/.test(a.corps.text || ''));
+  ecrire(MOI, 'deuxième question');
+  const q = await attendre(a => appels.indexOf(a) >= avant && a.methode === 'sendMessage' && /Queued \(1 waiting\)/.test(a.corps.text || ''));
+  assert.ok(q, 'le bot dit que le message attend son tour');
+  const fini = Date.now() + 10000;
+  while (Date.now() < fini && appels.slice(avant).filter(a => a.methode === 'sendMessage' && a.corps.text === 'Bonjour depuis Telegram !').length < 2) await new Promise(x => setTimeout(x, 100));
+  faux.lent = false;
+  assert.equal(appels.slice(avant).filter(a => a.methode === 'sendMessage' && a.corps.text === 'Bonjour depuis Telegram !').length, 2, 'les deux questions ont leur réponse, l’une après l’autre');
 });
 
 test('appareil relié derrière un tunnel : le script d’installation vise l’adresse publique en HTTPS', async () => {

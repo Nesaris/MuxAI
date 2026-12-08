@@ -86,3 +86,8 @@ No control changes status. The model buttons carry only an index (`m:<n>`) into 
 ## Follow-up 2026-12-08 (0.18.2): attachments from the web
 
 No control changes status. `POST /api/conversations/:id/fichiers` requires a session and owns the conversation (`own()`), like every conversation route; the body is read only after authentication, with a route-specific cap of 15 MB (4 MB everywhere else). The file goes through the same path as Telegram files: base64 checked, 10 MB at most, plain name, sealed storage, sandboxed download, `recus/` on the device with the agent's own checks. A connector given explicitly must be one the account may use.
+
+## Follow-up 2026-12-08 (0.18.3): message queue and file preview
+
+One header changes, by design. The interface CSP gains `frame-src 'self'` (frames only from MuxAI itself) so a conversation file can be previewed. `?voir=1` on an HTML file now serves it as `text/html` with `Content-Security-Policy: sandbox allow-scripts allow-forms allow-popups allow-modals` (no `allow-same-origin`: the page runs in an opaque origin, without MuxAI's cookies, storage or API), `frame-ancestors 'self'` and `X-Frame-Options: SAMEORIGIN`; the frame also carries the same `sandbox` attribute. Without `?voir=1` every file is still an `application/octet-stream` attachment. SVG previews are served as images under `default-src 'none'; sandbox`. Owner only (`own()`), as before.
+Queue: at most 10 waiting messages per conversation, stored with it; removing one requires owning the conversation. A queued Telegram message is answered only if the Telegram account is still linked to the conversation's owner.

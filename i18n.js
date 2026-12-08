@@ -107,6 +107,8 @@ const ENTRIES = [
   ['{n} actions', '{n} actions', '{n} acciones', '{n} Aktionen', '{n} ações', '{n} azioni'],
   ['Invalid file', 'Fichier invalide', 'Archivo no válido', 'Ungültige Datei', 'Ficheiro inválido', 'File non valido'],
   ['Request too large', 'Requête trop volumineuse', 'Solicitud demasiado grande', 'Anfrage zu groß', 'Pedido demasiado grande', 'Richiesta troppo grande'],
+  ['⏳ Queued ({n} waiting): sent as soon as the current reply ends.', '⏳ En attente ({n}) : envoyé dès que la réponse en cours se termine.', '⏳ En cola ({n}): se enviará en cuanto termine la respuesta en curso.', '⏳ In der Warteschlange ({n}): wird gesendet, sobald die laufende Antwort fertig ist.', '⏳ Em fila ({n}): enviado assim que a resposta em curso terminar.', '⏳ In coda ({n}): inviato appena finisce la risposta in corso.'],
+  ['Too many messages waiting in this conversation', 'Trop de messages en attente dans cette conversation', 'Demasiados mensajes en espera en esta conversación', 'Zu viele wartende Nachrichten in dieser Unterhaltung', 'Demasiadas mensagens em espera nesta conversa', 'Troppi messaggi in attesa in questa conversazione'],
   ['📎 File ready: {name}', '📎 Fichier prêt : {name}', '📎 Archivo listo: {name}', '📎 Datei bereit: {name}', '📎 Ficheiro pronto: {name}', '📎 File pronto: {name}'],
   ['Open the conversation', 'Ouvrir la conversation', 'Abrir la conversación', 'Unterhaltung öffnen', 'Abrir a conversa', 'Apri la conversazione'],
   ['Pick a conversation', 'Choisir une conversation', 'Elegir una conversación', 'Unterhaltung wählen', 'Escolher uma conversa', 'Scegliere una conversazione'],

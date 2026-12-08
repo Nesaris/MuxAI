@@ -398,7 +398,9 @@ console.log(JSON.stringify({ type: 'result', result: 'Fait.', session_id: 's1' }
   assert.equal(dl.entetes['content-type'], 'application/octet-stream', 'jamais servi comme page sur cette origine');
   assert.match(dl.entetes['content-disposition'], /^attachment/);
   assert.match(dl.entetes['content-security-policy'], /sandbox/);
-  assert.equal((await req(s, 'GET', url + '?voir=1', { cookie: a })).entetes['content-type'], 'application/octet-stream', 'une page HTML ne s’affiche pas, même demandée');
+  const vu = await req(s, 'GET', url + '?voir=1', { cookie: a });
+  assert.match(vu.entetes['content-security-policy'], /^sandbox allow-scripts/, 'une page HTML ne s’affiche qu’isolée');
+  assert.ok(!/allow-same-origin/.test(vu.entetes['content-security-policy']), 'jamais avec l’origine de MuxAI');
   assert.equal((await req(s, 'GET', url)).code, 401);
   const autre = await membre(s, a);
   assert.equal((await req(s, 'GET', url, { cookie: autre })).code, 404, 'pas le fichier d’un autre');

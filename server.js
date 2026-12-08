@@ -195,7 +195,7 @@ function providerView(p, user) {
   if (p.hub) rest.baseUrl = 'passerelle du Hub';
   return { ...rest, hasKey: !!apiKey, env: envText(env) };
 }
-const convView = c => ({ id: c.id, title: c.title, projectId: c.projectId, agentId: c.agentId || null, providerId: c.providerId || null, model: c.model || '', modelLabel: c.modelLabel || '', archived: !!c.archived, updatedAt: c.updatedAt, running: runs.has(c.id) });
+const convView = c => ({ id: c.id, title: c.title, projectId: c.projectId, agentId: c.agentId || null, providerId: c.providerId || null, model: c.model || '', modelLabel: c.modelLabel || '', archived: !!c.archived, updatedAt: c.updatedAt, running: runs.has(c.id), attente: (c.file || []).map(f => ({ id: f.id, texte: f.texte, ts: f.ts })) });
 const visibleAgents = user => db.agents.filter(a => a.userId === user.id || a.shared).map(a => ({ ...a, mine: a.userId === user.id }));
 const deviceView = d => ({ id: d.id, name: d.name, info: d.info || {}, online: online(d), createdAt: d.createdAt });
 const mcpView = m => ({ ...m, env: envText(m.env), headers: headersText(m.headers) });
@@ -658,6 +658,32 @@ function attach(run, res) {
   run.subs.add(sub);
   res.on('close', () => { clearInterval(hb); run.subs.delete(sub); });
 }
+/* Messages sent while a reply runs wait their turn, in order (like Claude): one queue per conversation, kept with it.
+   Stopping a reply keeps the queue; it goes on with the next reply or the next message. */
+const FILE_MAX = 10;
+function mettreEnFile(conv, item) {
+  conv.file = conv.file || [];
+  if (conv.file.length >= FILE_MAX) bad('Too many messages waiting in this conversation', 429);
+  const f = { id: newId(), ts: Date.now(), ...item, texte: str(item.texte, 400000) };
+  conv.file.push(f); save(); return f;
+}
+let tgReprendre = null;   // set by the Telegram bot: a queued Telegram message is answered in Telegram
+function suivant(conv) {
+  if (runs.has(conv.id) || !db.convs.includes(conv) || !(conv.file || []).length) return;
+  const f = conv.file.shift(); save();
+  try {
+    if (f.source === 'telegram') { if (tgReprendre) tgReprendre(conv, f); return; }
+    const user = db.users.find(u => u.id === conv.userId);
+    const provider = user && db.providers.find(p => p.id === (f.providerId || conv.providerId) && canUse(user, p));
+    if (!provider) return suivant(conv);
+    const agent = f.agentId ? visibleAgents(user).find(a => a.id === f.agentId) || null : null;
+    const model = str(f.model ?? conv.model ?? '', 160), msgs = loadMsgs(conv.id);
+    messageUtilisateur(msgs, f.texte);
+    Object.assign(conv, { agentId: agent ? agent.id : null, providerId: provider.id, model, modelLabel: modelLabel(provider, model), updatedAt: Date.now() });
+    saveMsgs(conv.id, msgs); save();
+    startRun(conv, msgs, agent, provider, model, false);
+  } catch (e) { console.log('[file]', e.message); }
+}
 function startRun(conv, msgs, agent, provider, model, regenerate) {
   const ac = new AbortController();
   const head = { agentName: agent ? agent.name : '', providerType: provider.type, providerName: provider.name, model, modelLabel: modelLabel(provider, model) };
@@ -708,6 +734,7 @@ function startRun(conv, msgs, agent, provider, model, regenerate) {
     }
     runs.delete(conv.id);
     for (const s of run.subs) { s.send({ t: 'done', message }); s.end(); }
+    if (!ac.signal.aborted) setImmediate(() => suivant(conv));
   })();
   return run;
 }
@@ -1633,11 +1660,17 @@ R('GET', '/api/conversations/:id/fichiers/:fid', c => {
   const f = /^[a-f0-9]{16}$/.test(fid) && loadMsgs(conv.id).flatMap(m => m.files || []).find(x => x.id === fid);
   if (!f) bad('Not found', 404);
   let data; try { data = Buffer.from(unseal(fs.readFileSync(path.join(FILE_DIR, conv.id, fid), 'utf8')), 'base64'); } catch { bad('Not found', 404); }
-  const image = IMAGE_SURE.has(f.type) && c.query.get('voir') === '1';
+  const voir = c.query.get('voir') === '1';
+  const image = voir && (IMAGE_SURE.has(f.type) || f.type === 'image/svg+xml');
+  // An HTML page is previewed like an artifact: in a frame of MuxAI, but sandboxed without same-origin, so its scripts
+  // run in an opaque origin that cannot read MuxAI's cookies, storage or API.
+  const page = voir && f.type === 'text/html';
   c.res.writeHead(200, {
-    'Content-Type': image ? f.type : 'application/octet-stream', 'Content-Length': data.length, 'X-Content-Type-Options': 'nosniff',
-    'Content-Security-Policy': "default-src 'none'; sandbox", 'Cache-Control': 'private, no-store',
-    'Content-Disposition': `${image ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(f.name)}`,
+    'Content-Type': page ? 'text/html; charset=utf-8' : image ? f.type : 'application/octet-stream', 'Content-Length': data.length, 'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': page ? "sandbox allow-scripts allow-forms allow-popups allow-modals; default-src * data: blob: 'unsafe-inline' 'unsafe-eval'; frame-ancestors 'self'" : "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+    ...(page ? { 'X-Frame-Options': 'SAMEORIGIN' } : {}),
+    'Cache-Control': 'private, no-store',
+    'Content-Disposition': `${image || page ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(f.name)}`,
   });
   c.res.end(data);
   return RAW;
@@ -1652,7 +1685,12 @@ R('DELETE', '/api/conversations/:id', c => {
 });
 R('POST', '/api/conversations/:id/messages', c => {
   const conv = own(db.convs, c), b = c.body;
-  if (runs.has(conv.id)) bad('A reply is already running in this conversation', 409);
+  if (runs.has(conv.id)) {
+    if (b.regenerate) bad('A reply is already running in this conversation', 409);
+    const content = str(b.content, 400000) || bad('Empty message');
+    mettreEnFile(conv, { source: 'web', texte: content, providerId: str(b.providerId, 40) || null, model: 'model' in b ? str(b.model, 160) : null, agentId: str(b.agentId, 40) || null });
+    return convView(conv);
+  }
   const agentId = 'agentId' in b ? b.agentId : conv.agentId;
   const agent = agentId ? visibleAgents(c.user).find(a => a.id === agentId) || null : null;
   const provider = db.providers.find(p => p.id === (b.providerId || conv.providerId || (agent && agent.providerId)));
@@ -1684,6 +1722,11 @@ R('POST', '/api/conversations/:id/fichiers', async c => {
 R('GET', '/api/conversations/:id/stream', c => {
   const run = runs.get(own(db.convs, c).id) || bad('No reply in progress', 404);
   attach(run, c.res); return RAW;
+});
+R('DELETE', '/api/conversations/:id/attente/:qid', c => {
+  const conv = own(db.convs, c), q = String(c.p.qid || '');
+  conv.file = (conv.file || []).filter(f => f.id !== q); save();
+  return convView(conv);
 });
 R('POST', '/api/conversations/:id/stop', c => { runs.get(own(db.convs, c).id)?.ac.abort(); return { ok: true }; });
 
@@ -1799,10 +1842,14 @@ function demarrerTelegram() {
     const kb = ids.map((id, i) => [{ text: (id === actuel ? '✅ ' : '') + (id ? modelLabel(provider, id) : I18N.t(lang, 'Default model')).slice(0, 48), callback_data: 'm:' + i }]);
     return tgDire(chat, I18N.t(lang, 'Which model of {name}?', { name: provider.name }), { reply_markup: { inline_keyboard: kb } });
   }
-  async function envoyer(chat, { l, u }, texte, lang) {
-    let conv = db.convs.find(c => c.id === l.conv && c.userId === u.id);
+  async function envoyer(chat, { l, u }, texte, lang, convImposee = null, tgDe = null) {
+    let conv = convImposee || db.convs.find(c => c.id === l.conv && c.userId === u.id);
     if (!conv) { conv = tgNouvelleConv(u, l.prov); l.conv = conv.id; save(); }
-    if (runs.has(conv.id)) return tgDire(chat, I18N.t(lang, '⏳ A reply is already running in this conversation.'));
+    if (runs.has(conv.id)) {
+      try { mettreEnFile(conv, { source: 'telegram', texte, chat, lang, from: tgDe || chat }); }
+      catch (e) { return tgDire(chat, '⚠️ ' + I18N.t(lang, e.message)); }
+      return tgDire(chat, I18N.t(lang, '⏳ Queued ({n} waiting): sent as soon as the current reply ends.', { n: conv.file.length }));
+    }
     const provider = provPour(u, conv);
     if (!provider) return tgDire(chat, I18N.t(lang, 'No AI connector in MuxAI: add one (Claude Code, Codex, Ollama…) from MuxAI.'));
     const msgs = loadMsgs(conv.id);
@@ -1822,7 +1869,7 @@ function demarrerTelegram() {
     // Once done: the answer alone. The details stay in MuxAI.
     const rendu = erreur => {
       if (!fini) return enCours();
-      return ((run.text || '') + (erreur ? `\n\n⚠️ ${I18N.t(lang, erreur)}` : '')).slice(0, 3900) || '…';
+      return [run.text || '', erreur ? `⚠️ ${I18N.t(lang, erreur)}` : ''].map(x => x.trim()).filter(Boolean).join('\n\n') || '…';
     };
     const pousser = () => {
       if (fini || !mid) return;
@@ -1835,8 +1882,13 @@ function demarrerTelegram() {
       send: ev => {
         if (ev.t !== 'done') return pousser();
         fini = true; clearTimeout(minuteur);
+        // The status message goes away; the answer arrives as a new message at the bottom of the chat (so nothing
+        // written meanwhile hides it), in several messages when it is longer than Telegram allows.
         const final = rendu(ev.message && ev.message.error);
-        if (mid) tgApi('editMessageText', { chat_id: chat, message_id: mid, text: final }); else tgDire(chat, final);
+        (async () => {
+          if (mid) await tgApi('deleteMessage', { chat_id: chat, message_id: mid });
+          for (let i = 0; i < final.length; i += 3900) await tgDire(chat, final.slice(i, i + 3900));
+        })().catch(() => {});
         const fichiers = (ev.message && ev.message.files) || [];
         if (fichiers.length) {
           const lignes = fichiers.map(f => I18N.t(lang, '📎 File ready: {name}', { name: f.name })).join('\n');
@@ -1870,6 +1922,11 @@ function demarrerTelegram() {
     if (texte) return envoyer(chat, rl, texte, lang);
     return tgDire(chat, `${accuse} ${I18N.t(lang, 'Tell me what to do with it.')}`);
   }
+  tgReprendre = (conv, f) => {
+    const rl = tgLien(f.from);
+    if (!rl || rl.u.id !== conv.userId) return suivant(conv);
+    envoyer(f.chat, rl, f.texte, f.lang, conv, f.from).catch(e => console.error('Telegram :', e.message));
+  };
   async function traiter(u) {
     if (u.callback_query) {
       const q = u.callback_query, chat = q.message && q.message.chat.id, data = String(q.data || '');
@@ -1919,7 +1976,7 @@ function demarrerTelegram() {
       return (await listerModeles(m.chat.id, r, lang, p)) || tgDire(m.chat.id, I18N.t(lang, '{name} has a single model.', { name: p.name }));
     }
     if (/^\/(ai|ia)\b/.test(texte)) return listerIA(m.chat.id, r, lang);
-    return envoyer(m.chat.id, r, texte, lang);
+    return envoyer(m.chat.id, r, texte, lang, null, m.from && m.from.id);
   }
   let offset = 0;
   (async function boucle() {
@@ -1949,7 +2006,7 @@ function page(fichier = INDEX) {
   // The translations go into the page itself: still one script per hash, nothing loaded from elsewhere.
   const html = fs.readFileSync(fichier, 'utf8').replace('/*I18N*/null', () => JSON.stringify({ langs: I18N.LANGS, names: I18N.NAMES, t: I18N.T }));
   const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => `'sha256-${crypto.createHash('sha256').update(m[1]).digest('base64')}'`);
-  const csp = `default-src 'none'; script-src ${hashes.join(' ')}; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+  const csp = `default-src 'none'; script-src ${hashes.join(' ')}; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-src 'self'; frame-ancestors 'none'`;
   const p = { mtime, html, csp }; pageCaches.set(fichier, p); return p;
 }
 /* Hôte demandé : forme stricte, et sur la machine elle-même seuls ses propres noms (pare le rebinding DNS). */
