@@ -111,3 +111,7 @@ No control changes status. `POST /api/hub/validations` (Hub token only, constant
 ## Follow-up 2026-12-08 (0.22.0): files written with the message
 
 No control changes status. Files chosen or pasted in the web composer are kept in the browser until the message is sent, then travel inside it (`files`, base64, at most 10 per message and 10 MB each, same checks as the existing upload route: valid base64, owner-only conversation, stored encrypted per conversation, written to the device's `recus/` only through the connector's agent). The same applies when the message waits in the queue while a reply runs: the files are stored when it is queued, the queue entry exposes only their id, name and type, and withdrawing the entry leaves them stored with the conversation like any other upload. A waiting message's text can be edited (`PATCH /api/conversations/:id/attente/:qid`), with the same owner-only check, the same 400,000-character limit and a 404 for an unknown entry. The message route's body limit is raised to 80 MB to carry the encoded files; every other route keeps its limit. The Content-Security-Policy is unchanged (previews use `data:` images, no `blob:`). Choosing the connector and the model is client-side only; the server still checks that the account may use the connector.
+
+## Follow-up 2026-12-08 (0.22.1): side panel scrolling
+
+No control changes status. Layout change only (CSS and the structure of the side panel); no server, route or permission change.

@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.22.1",
+    "date": "2026-12-08",
+    "points": [
+      "Side panel: the whole panel now scrolls (menu, projects and conversations together) instead of only the conversation list, so many more conversations are visible at once."
+    ]
+  },  {
     "version": "0.22.0",
     "date": "2026-12-08",
     "points": [
