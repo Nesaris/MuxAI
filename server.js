@@ -1071,8 +1071,8 @@ R('POST', '/api/hub/conversations', c => {
    approved with a button, in MuxAI or on Telegram. A sensitive one needs the 6-digit code sent on Telegram, typed
    into MuxAI: two channels, the person in front of both. 30 minutes, 3 tries, then it lapses or is refused. */
 if (!Array.isArray(db.validations)) db.validations = [];
-const VALIDITE = 30 * 60000;
-function statutDe(v) { if (v.statut === 'attente' && Date.now() > v.expire) { v.statut = 'expiree'; finirMessages(v); save(); } return v.statut; }
+const VALIDITE = Math.min(30 * 60000, (Number(process.env.MUXAI_VALIDATION_SECONDS) || 1800) * 1000);
+function statutDe(v) { if (v.statut === 'attente' && Date.now() > v.expire) { v.statut = 'expiree'; delete v.codeHash; finirMessages(v); save(); } return v.statut; }
 const vView = v => ({ id: v.id, titre: v.titre, details: v.details, sensible: !!v.sensible, raisons: v.raisons || [], statut: statutDe(v), cree: v.cree, expire: v.expire, canal: v.canal || '' });
 const ETIQUETTES = { validee: '✅ Approved', refusee: '❌ Refused', expiree: '⌛ Expired' };
 function finirMessages(v) {
@@ -1086,12 +1086,13 @@ function decider(v, user, decision, code, canal) {
   if (statutDe(v) !== 'attente') bad('This request is no longer pending', 409);
   if (decision !== 'ok') v.statut = 'refusee';
   else {
+    if (v.sensible && !v.codeHash) bad('This request is no longer pending', 409);
     if (v.sensible) {
       if (canal !== 'muxai') bad('A sensitive request is approved in MuxAI, with the code sent on Telegram', 403);
       const ok = /^\d{6}$/.test(String(code || '')) && crypto.timingSafeEqual(Buffer.from(sha(String(code))), Buffer.from(v.codeHash));
       if (!ok) {
         v.essais = (v.essais || 0) + 1;
-        if (v.essais >= 3) { v.statut = 'refusee'; v.canal = canal; finirMessages(v); }
+        if (v.essais >= 3) { v.statut = 'refusee'; v.canal = canal; v.decide = Date.now(); delete v.codeHash; finirMessages(v); }
         save(); audit('validation.code_faux', { titre: v.titre.slice(0, 80), par: user.name, essais: v.essais });
         bad(v.essais >= 3 ? 'Wrong code: 3 tries used, the request is refused' : 'Wrong code', 403);
       }
@@ -1122,7 +1123,7 @@ R('POST', '/api/hub/validations', async c => {
     const lang = v.lang = I18N.pick(db.telegram.liens[chat].langue);
     const ouvrir = /^https:\/\//.test(PUBLIC_URL) ? [{ text: I18N.t(lang, 'Open MuxAI'), url: PUBLIC_URL + '/?validations=1' }] : [];
     const corps = `${v.sensible ? '⚠️ ' + I18N.t(lang, 'Sensitive action') : '🔐 ' + I18N.t(lang, 'Approval requested')}\n${titre}\n\n${v.details}${v.raisons.length ? '\n\n' + I18N.t(lang, 'Why it is sensitive:') + '\n• ' + v.raisons.join('\n• ') : ''}`;
-    const texte = v.sensible ? `${corps}\n\n${I18N.t(lang, 'Code: {code} — type it in MuxAI → Approvals (30 min).', { code })}` : corps;
+    const texte = v.sensible ? `${corps}\n\n${I18N.t(lang, 'Code: {code} — type it in MuxAI → Validations (30 min).', { code })}` : corps;
     const clavier = v.sensible ? [[{ text: '❌ ' + I18N.t(lang, 'Refuse'), callback_data: `v:${v.id}:no` }], ...(ouvrir.length ? [ouvrir] : [])]
       : [[{ text: '✅ ' + I18N.t(lang, 'Approve'), callback_data: `v:${v.id}:ok` }, { text: '❌ ' + I18N.t(lang, 'Refuse'), callback_data: `v:${v.id}:no` }], ...(ouvrir.length ? [ouvrir] : [])];
     const m = await tgDire(chat, texte, { reply_markup: { inline_keyboard: clavier }, link_preview_options: { is_disabled: true } });
@@ -1820,9 +1821,10 @@ fs.writeFileSync(GH_HELPER, "const fs=require('fs');let i='';process.stdin.on('d
   "else process.stderr.write('MuxAI : le depot '+r+' n\\'est pas ouvert aux IA. Un administrateur peut le cocher dans MuxAI > GitHub.\\n')});\n", { mode: 0o600 });
 const ghSync = () => writeAtomic(GH_FILE, JSON.stringify({ token: db.github.token, orgs: db.github.orgs, repos: db.github.repos }));
 ghSync();
+const GH_WEB = (process.env.MUXAI_GITHUB_WEB || 'https://github.com').replace(/\/+$/, '');
 const GH_CLIENT = String(process.env.MUXAI_GITHUB_CLIENT_ID || '').trim(), GH_SECRET = String(process.env.MUXAI_GITHUB_CLIENT_SECRET || '').trim();
 const ghOauth = () => !!(GH_CLIENT && GH_SECRET && /^https:\/\//.test(String(process.env.MUXAI_PUBLIC_URL || '')));
-const ghView = () => ({ connected: !!db.github.token, login: db.github.login, orgs: db.github.orgs, repos: db.github.repos, oauth: ghOauth() });
+const ghView = () => ({ connected: !!db.github.token, login: db.github.login, orgs: db.github.orgs, repos: db.github.repos, oauth: ghOauth(), callback: PUBLIC_URL ? PUBLIC_URL + '/github/callback' : '' });
 const ghEtats = new Map();
 const ghAllowed = full => { full = String(full).toLowerCase(); return db.github.orgs.includes(full.split('/')[0]) || db.github.repos.includes(full); };
 function gitEnv() {
@@ -1866,7 +1868,7 @@ R('POST', '/api/github/oauth', c => {
   for (const [k, e] of ghEtats) if (e.t < Date.now() - 600000) ghEtats.delete(k);
   const etat = crypto.randomBytes(24).toString('base64url');
   ghEtats.set(etat, { u: c.user.id, t: Date.now() });
-  return { url: 'https://github.com/login/oauth/authorize?' + new URLSearchParams({ client_id: GH_CLIENT, redirect_uri: PUBLIC_URL + '/github/callback', scope: 'repo workflow read:org', state: etat, allow_signup: 'false' }) };
+  return { url: GH_WEB + '/login/oauth/authorize?' + new URLSearchParams({ client_id: GH_CLIENT, redirect_uri: PUBLIC_URL + '/github/callback', scope: 'repo workflow read:org', state: etat, allow_signup: 'false' }) };
 }, { admin: true });
 R('GET', '/github/callback', async c => {
   const fin = (q) => { c.res.writeHead(302, { Location: '/?github=' + q, 'Cache-Control': 'no-store' }); c.res.end(); return RAW; };
@@ -1875,7 +1877,7 @@ R('GET', '/github/callback', async c => {
   if (!user || !ghOauth()) return fin('refuse');
   const code = c.query.get('code') || ''; if (!/^[\w-]{4,100}$/.test(code)) return fin('refuse');
   try {
-    const r = await fetch('https://github.com/login/oauth/access_token', { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ client_id: GH_CLIENT, client_secret: GH_SECRET, code, redirect_uri: PUBLIC_URL + '/github/callback' }), signal: AbortSignal.timeout(15000) });
+    const r = await fetch(GH_WEB + '/login/oauth/access_token', { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ client_id: GH_CLIENT, client_secret: GH_SECRET, code, redirect_uri: PUBLIC_URL + '/github/callback' }), signal: AbortSignal.timeout(15000) });
     const j = await r.json().catch(() => ({}));
     if (!j.access_token) return fin('refuse');
     const u = await gh('/user', j.access_token);

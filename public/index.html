@@ -198,6 +198,15 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 .vcard ul{margin:0 0 10px;padding-left:18px;font-size:13.5px}
 .vcard .act{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .vcard .act input{width:9.5em;letter-spacing:.2em;text-align:center;font-variant-numeric:tabular-nums}
+.vhead{display:flex;align-items:flex-start;gap:10px;justify-content:space-between}.vhead h3{margin:0 0 4px}
+.pastille{flex:none;font-size:12px;padding:2px 9px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}.pastille.sens{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 55%,var(--line))}
+.vcard.fini{opacity:.7}.vcard .raisons{margin:0 0 10px;font-size:13.5px}.vcard .raisons ul{margin:4px 0 0}
+.vcard pre{max-height:260px;overflow:auto}
+.ghcard{display:flex;align-items:center;gap:14px;border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:0 0 22px}
+.ghcard .gi{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--hover);flex:none}
+.ghcard .gt{flex:1;min-width:0;display:grid;gap:3px}.ghcard .gt small{color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.ghcard .ga{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.ghhint{font-size:13px;color:var(--muted)}
+@media(max-width:600px){.ghcard{flex-wrap:wrap}.ghcard .ga{width:100%;justify-content:stretch}.ghcard .ga .btn{flex:1}.vcard .act input{width:100%}.vcard .act .btn{flex:1}}
 .vcard .etat{font-size:13px;color:var(--muted)}
 .badge{margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--bad);color:#fff;font-size:12px;line-height:20px;text-align:center}
 .row .st{font-size:13px;color:var(--muted);white-space:nowrap}.row .st.ok{color:var(--ok)}.row .st.ko{color:var(--bad)}
@@ -737,6 +746,7 @@ function render() {
   renderSide(); renderMain();
 }
 /* Approvals waiting for the owner: the count in the menu, refreshed every 20 s while the page is visible. */
+let validations_t = 0;
 function suivreValidations() {
   if (suivreValidations.t) return;
   suivreValidations.t = setInterval(async () => {
@@ -1626,16 +1636,18 @@ const pages = {
             act = h('div', { class: 'act' }, ok, non);
           }
         }
-        return h('div', { class: 'vcard' + (v.sensible ? ' sens' : '') },
-          h('h3', {}, v.sensible ? '⚠️ ' : '', v.titre),
-          h('div', { class: 'etat', style: 'margin-bottom:8px' }, quandV(v.cree), v.sensible ? ' · sensible : code reçu sur Telegram' : ''),
+        const reste = Math.max(0, Math.ceil((v.expire - Date.now()) / 60000));
+        return h('div', { class: 'vcard' + (v.sensible ? ' sens' : '') + (v.statut !== 'attente' ? ' fini' : '') },
+          h('div', { class: 'vhead' }, h('h3', {}, v.titre), h('span', { class: 'pastille' + (v.sensible ? ' sens' : '') }, v.sensible ? 'Sensible' : 'Normale')),
+          h('div', { class: 'etat', style: 'margin-bottom:8px' }, quandV(v.cree), v.statut === 'attente' ? ` · expire dans ${reste} min` : ''),
           v.details && h('pre', {}, v.details),
-          v.raisons.length > 0 && h('ul', {}, v.raisons.map(r => h('li', {}, r))),
+          v.raisons.length > 0 && h('div', { class: 'raisons' }, h('b', {}, 'Pourquoi elle est sensible'), h('ul', {}, v.raisons.map(r => h('li', {}, r)))),
+          v.statut === 'attente' && v.sensible && h('p', { class: 'etat' }, 'Un code à 6 chiffres vient d’être envoyé sur Telegram. Recopie-le ci-dessous : 3 erreurs et la demande est refusée.'),
           act);
       }));
     };
-    charger();
-    return [h('p', {}, 'Ce que l’agent ou une autre machine te demande avant d’agir. Une demande normale se valide d’un bouton, ici ou sur Telegram. Une demande sensible (suppression, nouveau dépôt public…) exige le code reçu sur Telegram.'), zone];
+    charger(); clearInterval(validations_t); validations_t = setInterval(() => { if (S.view !== 'validations' || document.hidden || zone.querySelector('input:focus')) return; charger(); }, 15000);
+    return [h('p', {}, 'Ce que l’agent ou une autre machine te demande avant d’agir. Une demande normale se valide d’un bouton, ici ou sur Telegram. Une demande sensible (fichiers supprimés, nouveau dépôt, workflows CI modifiés, gros retrait de code) exige le code reçu sur Telegram, recopié ici. Chaque demande expire au bout de 30 minutes.'), zone];
   },
   skills() {
     const install = async (corps, bouton) => {
@@ -1798,6 +1810,7 @@ const pages = {
       h('div', { class: 'form' }, h('div', { class: 'actions' }, viaGithub)),
       h('p', { style: 'margin-top:14px' }, 'Sur la page de GitHub, accorde aussi l’accès à tes organisations (bouton « Grant » à côté de chacune) pour que l’agent puisse publier dans leurs dépôts.')];
     if (!g.connected) return [head('GitHub'), h('p', {}, 'Connecte ton compte GitHub, puis choisis les organisations et les dépôts sur lesquels les IA peuvent travailler. Rien n’est ouvert par défaut.'),
+      h('p', { class: 'ghhint' }, 'Pour un bouton « Se connecter avec GitHub » : crée une application OAuth sur GitHub (adresse de retour ' + (g.callback || '<adresse de MuxAI>/github/callback') + '), puis renseigne GITHUB_CLIENT_ID et GITHUB_CLIENT_SECRET dans la configuration de MuxAI au Hub.'),
       form([{ k: 'token', label: 'Jeton d’accès GitHub', type: 'password', ac: 'new-password', hint: 'Jeton « classic » avec la case « repo » (et « read:org » pour voir tes organisations). Il reste sur ce serveur et n’est jamais donné aux IA.' }], {},
         { submit: 'Connecter', extra: h('a', { class: 'btn', href: 'https://github.com/settings/tokens/new?scopes=repo,read:org&description=MuxAI', target: '_blank', rel: 'noopener noreferrer' }, 'Créer un jeton'),
           onSubmit: async v => { if (!v.token.trim()) throw new Error('Colle le jeton'); S.github = await api('POST', '/api/github', v); S.ghAllowed = undefined; renderMain(); } })];
@@ -1827,6 +1840,7 @@ const pages = {
     const ok = h('span', { class: 'okmsg' }), users = h('div', {}, h('div', { class: 'none' }, 'Chargement…'));
     if (isAdmin()) api('GET', '/api/users').then(l => put(users, ...l.map(u => row(h('span', { class: 'av' }, u.name.slice(0, 2)), u.name, u.role === 'admin' ? 'Administrateur' : 'Utilisateur', u.id !== S.me.id && del('Supprimer le compte et ses données', '/api/users/' + u.id, 'settings'))))).catch(e => { users.textContent = e.message; });
     return [head('Réglages'), h('p', {}, `Connecté en tant que ${S.me.name}.`),
+      isAdmin() && githubCarte(),
       h('h3', {}, 'Mot de passe'), form([
         { k: 'current', label: 'Mot de passe actuel', type: 'password', ac: 'current-password' },
         { k: 'next', label: 'Nouveau mot de passe', type: 'password', ac: 'new-password', hint: '12 caractères minimum. Les autres sessions ouvertes seront déconnectées.' },
@@ -1835,6 +1849,21 @@ const pages = {
         h('div', { class: 'form', style: 'margin-top:16px' }, h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: S.openSignup, onchange: async e => { try { await api('PATCH', '/api/settings', { openSignup: e.target.checked }); S.openSignup = e.target.checked; } catch (ex) { toast(ex.message); } } }), 'Autoriser la création de compte depuis la page de connexion'))]];
   },
 };
+/* GitHub in the settings: one button to sign in, the account shown once connected, one button to disconnect. The token
+   itself never reaches the browser; it serves the repositories the AIs work on and the releases the Hub publishes. */
+function githubCarte() {
+  const g = S.github || {};
+  const connecter = async e => { const b = e.currentTarget; b.disabled = true; try { location.href = (await api('POST', '/api/github/oauth')).url; } catch (ex) { toast(ex.message); b.disabled = false; } };
+  const deconnecter = async () => { try { S.github = await api('POST', '/api/github', { token: '' }); S.ghAllowed = undefined; renderMain(); renderSide(); toast('GitHub déconnecté'); } catch (e) { toast(e.message); } };
+  return h('div', { class: 'ghcard' },
+    h('span', { class: 'gi' }, icon('git')),
+    h('div', { class: 'gt' }, h('b', {}, 'GitHub'),
+      h('small', {}, g.connected ? `Connecté : ${g.login}. Ce compte sert à publier les versions (le jeton reste sur le serveur).` : g.oauth ? 'Non connecté. Un clic, puis tu autorises MuxAI sur la page de GitHub.' : 'Non connecté. Pour le bouton, ajoute l’application OAuth dans la configuration de MuxAI au Hub (GITHUB_CLIENT_ID et GITHUB_CLIENT_SECRET, adresse de retour ' + (g.callback || '<adresse de MuxAI>/github/callback') + ').')),
+    h('div', { class: 'ga' },
+      g.connected ? [h('button', { class: 'btn', type: 'button', onclick: () => go('github') }, 'Dépôts'), h('button', { class: 'btn', type: 'button', onclick: deconnecter }, 'Déconnecter')]
+        : g.oauth ? h('button', { class: 'btn go', type: 'button', onclick: connecter }, icon('git'), ' Se connecter avec GitHub')
+        : h('button', { class: 'btn', type: 'button', onclick: () => go('github') }, 'Utiliser un jeton')));
+}
 function renderPage(main) {
   if (!pages[S.view] || (['connectors', 'devices', 'mcp', 'github'].includes(S.view) && !isAdmin())) { S.view = 'chat'; return renderMain(); }
   put(main, h('div', { class: 'bar' }, (S.folded !== mobile()) && ib('panel', 'Ouvrir le panneau', fold), h('h1', {}, TITLES[S.view])),

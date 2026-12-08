@@ -488,6 +488,14 @@ test('validations : bouton pour une demande ordinaire, code recopié dans MuxAI 
   const c3 = await hub('POST', '/api/hub/validations', { compte: 'admin', titre: 'New public repository', sensible: true });
   for (let i = 0; i < 3; i++) await req('POST', '/api/validations/' + c3.corps.id, { decision: 'ok', code: '123456' === code ? '654321' : '123456' });
   assert.equal((await hub('GET', '/api/hub/validations/' + c3.corps.id)).corps.statut, 'refusee');
+  assert.match(m2.corps.text, /MuxAI → Validations/, 'le texte nomme la vraie page');
+  // A Telegram click can refuse a sensitive request (never approve it).
+  n = appels.length;
+  const c4 = await hub('POST', '/api/hub/validations', { compte: 'admin', titre: 'CI workflow changed', sensible: true, raisons: ['.github/workflows/ci.yml changed'] });
+  cliquer(`v:${c4.corps.id}:no`);
+  assert.ok(await attendre(x => appels.indexOf(x) >= n && x.methode === 'editMessageText' && /Refused/.test(x.corps.text)));
+  assert.equal((await hub('GET', '/api/hub/validations/' + c4.corps.id)).corps.statut, 'refusee');
+  assert.equal((await req('POST', '/api/validations/' + c4.corps.id, { decision: 'ok', code })).code, 409, 'refusée : plus rien à approuver, même avec un code');
   // GitHub: no OAuth app set → no button; the callback refuses an unknown state; no token to hand out yet.
   assert.equal((await req('POST', '/api/github/oauth')).code, 409);
   const cb = await fetch(base + '/github/callback?code=abcd&state=inconnu', { redirect: 'manual', headers: { 'Sec-Fetch-Site': 'cross-site' } });

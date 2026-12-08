@@ -28,7 +28,7 @@ const ENTRIES = [
   ['Sensitive action', 'Action sensible', 'Acción sensible', 'Heikle Aktion', 'Ação sensível', 'Azione sensibile'],
   ['Approval requested', 'Validation demandée', 'Aprobación solicitada', 'Bestätigung angefragt', 'Aprovação pedida', 'Approvazione richiesta'],
   ['Why it is sensitive:', 'Pourquoi c’est sensible :', 'Por qué es sensible:', 'Warum es heikel ist:', 'Porque é sensível:', 'Perché è sensibile:'],
-  ['Code: {code} — type it in MuxAI → Approvals (30 min).', 'Code : {code} — à recopier dans MuxAI → Validations (30 min).', 'Código: {code} — escríbelo en MuxAI → Aprobaciones (30 min).', 'Code: {code} — in MuxAI → Bestätigungen eingeben (30 Min.).', 'Código: {code} — escreve-o no MuxAI → Aprovações (30 min).', 'Codice: {code} — inseriscilo in MuxAI → Approvazioni (30 min).'],
+  ['Code: {code} — type it in MuxAI → Validations (30 min).', 'Code : {code} — à recopier dans MuxAI → Validations (30 min).', 'Código: {code} — escríbelo en MuxAI → Validaciones (30 min).', 'Code: {code} — in MuxAI → Validierungen eingeben (30 Min.).', 'Código: {code} — escreve-o no MuxAI → Validações (30 min).', 'Codice: {code} — inseriscilo in MuxAI → Validazioni (30 min).'],
   ['Approve', 'Valider', 'Aprobar', 'Bestätigen', 'Aprovar', 'Approva'],
   ['Refuse', 'Refuser', 'Rechazar', 'Ablehnen', 'Recusar', 'Rifiuta'],
   ['Not found', 'Introuvable', 'No encontrado', 'Nicht gefunden', 'Não encontrado', 'Non trovato'],
