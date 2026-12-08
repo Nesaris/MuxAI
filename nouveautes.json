@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.19.0",
+    "date": "2026-12-08",
+    "points": [
+      "Skills: a new Skills page installs a skill (a folder with a SKILL.md) from a GitHub link or a file (SKILL.md, .zip, .skill). In a conversation, the + button lists the skills to tick; the AI follows the ticked ones. Claude Code and Codex on a linked device get the skill's files on that device (device agent 6, reinstall it from Devices); the other connectors get its text.",
+      "Connectors per conversation: the + button also lists the MCP tools of the current connector, to turn some off for this conversation only."
+    ]
+  },
+  {
     "version": "0.18.3",
     "date": "2026-12-08",
     "points": [
