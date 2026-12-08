@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.24.0",
+    "date": "2026-12-08",
+    "points": [
+      "Publishing to GitHub is now one command for the AIs: muxai-push \"message\" stages, commits and pushes, and answers with a single line (instead of status, diff, add, commit and push, each with its long output). Far fewer tokens per release. It only pushes to repositories you opened to the AIs, and refuses files that look like secrets (.env, keys…).",
+      "A project linked to a GitHub repository tells the AI about it in one short sentence."
+    ]
+  },  {
     "version": "0.23.0",
     "date": "2026-12-08",
     "points": [
