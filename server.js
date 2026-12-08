@@ -214,12 +214,12 @@ function machineAttendue(c) {
   const p = db.providers.find(x => x.id === (f.providerId || c.providerId)), d = p && p.deviceId && db.devices.find(x => x.id === p.deviceId);
   return d && !online(d) ? d.name : '';
 }
-const convView = c => ({ horsLigne: machineAttendue(c), id: c.id, title: c.title, projectId: c.projectId, agentId: c.agentId || null, providerId: c.providerId || null, model: c.model || '', modelLabel: c.modelLabel || '', archived: !!c.archived, updatedAt: c.updatedAt, running: runs.has(c.id), titrage: !!c.titrage, skillIds: c.skillIds || [], mcpIds: Array.isArray(c.mcpIds) ? c.mcpIds : null, attente: (c.file || []).map(f => ({ id: f.id, texte: f.texte, ts: f.ts, fichiers: (f.pieces || []).map(p => ({ id: p.fichier.id, name: p.fichier.name, type: p.fichier.type })) })) });
+const convView = c => ({ horsLigne: machineAttendue(c), id: c.id, title: c.title, projectId: c.projectId, agentId: c.agentId || null, providerId: c.providerId || null, model: c.model || '', modelLabel: c.modelLabel || '', effort: c.effort || '', archived: !!c.archived, updatedAt: c.updatedAt, running: runs.has(c.id), titrage: !!c.titrage, skillIds: c.skillIds || [], mcpIds: Array.isArray(c.mcpIds) ? c.mcpIds : null, attente: (c.file || []).map(f => ({ id: f.id, texte: f.texte, ts: f.ts, fichiers: (f.pieces || []).map(p => ({ id: p.fichier.id, name: p.fichier.name, type: p.fichier.type })) })) });
 const visibleAgents = user => db.agents.filter(a => a.userId === user.id || a.shared).map(a => ({ ...a, mine: a.userId === user.id }));
 const deviceView = d => ({ id: d.id, name: d.name, info: d.info || {}, online: online(d), createdAt: d.createdAt });
 const mcpView = m => ({ ...m, env: envText(m.env), headers: headersText(m.headers) });
 function bootData(user) {
-  const base = { setup: db.users.length === 0, setupToken: db.users.length === 0 && !!SETUP_TOKEN, hub: !!HUB_TOKEN, openSignup: !!db.settings.openSignup, me: user ? userView(user) : null, gui: process.platform !== 'linux' || !!process.env.DISPLAY };
+  const base = { setup: db.users.length === 0, setupToken: db.users.length === 0 && !!SETUP_TOKEN, hub: !!HUB_TOKEN, openSignup: !!db.settings.openSignup, concis: db.settings.concis !== false, me: user ? userView(user) : null, gui: process.platform !== 'linux' || !!process.env.DISPLAY };
   if (!user) return base;
   return {
     ...base,
@@ -499,7 +499,12 @@ function resumeId(job) {
 async function withResume(job, attempt) {
   const resume = resumeId(job);
   try { return await attempt(resume); }
-  catch (e) { if (resume && e.noOutput && !job.signal.aborted) return attempt(null); throw e; }
+  catch (e) {
+    // An older CLI that does not know the effort option: the same turn again without it.
+    if (job.effort && !job.sansEffort && e.noOutput && !job.signal.aborted && /effort/i.test(e.message)) { job.sansEffort = true; return withResume(job, attempt); }
+    if (resume && e.noOutput && !job.signal.aborted) return attempt(null);
+    throw e;
+  }
 }
 
 const drivers = {
@@ -534,6 +539,7 @@ const drivers = {
     return withResume(job, async resume => {
       const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
       if (job.model) args.push('--model', job.model);
+      if (job.effort && !job.interne && !job.sansEffort) args.push('--effort', job.effort);
       if (job.system) args.push('--append-system-prompt', job.system);
       // An internal task: text only, no built-in tool, no MCP server, nothing the connector adds.
       if (job.interne) args.push('--tools', '', '--strict-mcp-config');
@@ -574,6 +580,7 @@ const drivers = {
       const args = resume ? ['exec', 'resume', resume] : ['exec'];
       args.push('--json', '--skip-git-repo-check');
       if (job.model) args.push('-m', job.model);
+      if (job.effort && !job.sansEffort) args.push('-c', `model_reasoning_effort="${job.effort === 'max' ? 'xhigh' : job.effort}"`);
       if (p.sandbox && !resume) args.push('--sandbox', p.sandbox);
       args.push(...codexMcpArgs(p, job.conv), ...(p.extraArgs || []), '-');
       let prompt = cliPrompt(job, !!resume);
@@ -889,7 +896,9 @@ async function renommer(conv, user, auto) {
   } finally { delete conv.titrage; save(); }
 }
 
-const PUSH_NOTE = '# Publishing\nTo publish your work to GitHub run `muxai-push "commit message"` (optional `--branch name`): it stages and commits, asks the owner for approval, waits, and prints one line; MuxAI pushes once approved. If it says the approval is still pending, run the `muxai-push --wait <id>` it prints. Never run git push yourself, and do not run git status, diff or log first.';
+const PUSH_NOTE = '# Publishing\nTo publish to GitHub run `muxai-push "commit message"` (optional `--branch name`): it commits, asks the owner and prints one line. If it says it was sent for approval, end your turn: MuxAI pushes after approval, never wait or poll. Never run git push; no git status/diff/log first.';
+// Short replies by default (Settings): fewer words to read, fewer output tokens, the same work done.
+const CONCIS = '# Replies\nBe brief: short, direct answers in the user\'s language. No preamble, no recap of the steps you took, no restating the question; details only when asked or truly needed.';
 // The device agent (version 7 and later) puts muxai-push in the CLI's PATH.
 const pousseSurAppareil = p => { const d = p.deviceId && db.devices.find(x => x.id === p.deviceId); return !!d && Number((d.info || {}).version) >= 7; };
 function startRun(conv, msgs, agent, provider, model, regenerate) {
@@ -900,6 +909,7 @@ function startRun(conv, msgs, agent, provider, model, regenerate) {
   const emit = ev => { for (const s of run.subs) s.send(ev); };
   const project = db.projects.find(p => p.id === conv.projectId);
   const system = [
+    db.settings.concis !== false && CONCIS,
     agent && agent.system,
     project && conv.title && `# Conversation « ${conv.title} » du projet « ${project.name} »\nThis conversation is about « ${conv.title} »: unless told otherwise, the work here concerns it.`,
     project && project.instructions && `# Instructions du projet « ${project.name} »\n${project.instructions}`,
@@ -910,7 +920,7 @@ function startRun(conv, msgs, agent, provider, model, regenerate) {
   // A CLI on a linked machine gets a publish ticket that lives as long as this run: muxai-push can only ASK with it.
   const ticket = CLI.has(provider.type) && provider.deviceId ? ticketPour(conv, provider) : null;
   const job = {
-    provider, conv, msgs, regenerate, system: avecSkills, model, cwd: (project && project.cwd) || null, signal: ac.signal,
+    provider, conv, msgs, regenerate, system: avecSkills, model, effort: effortDe(conv.effort), cwd: (project && project.cwd) || null, signal: ac.signal,
     env: ticket ? { MUXAI_PUSH_TICKET: ticket, ...(/^https:\/\//.test(PUBLIC_URL) ? { MUXAI_PUSH_URL: PUBLIC_URL } : {}) } : undefined,
     onModel: real => {
       const label = claudeLabel(real.replace(/\[.*$/, ''));
@@ -1211,7 +1221,11 @@ R('POST', '/api/hub/appareils', c => {
   audit('appareil.relie', { par: parHub(c), nom: d.name, connecteur: p ? p.name : null, permission: p ? p.permissionMode || 'default' : null, telegram: !!p && db.settings.tgProvider === p.id });
   return { appareil: deviceView(d), code, connecteur: p ? { id: p.id, name: p.name, permission: p.permissionMode || 'default', telegram: db.settings.tgProvider === p.id } : null };
 }, { hub: true });
-R('PATCH', '/api/settings', c => { db.settings.openSignup = !!c.body.openSignup; save(); return db.settings; }, { admin: true });
+R('PATCH', '/api/settings', c => {
+  if ('openSignup' in c.body) db.settings.openSignup = !!c.body.openSignup;
+  if ('concis' in c.body) db.settings.concis = !!c.body.concis;
+  save(); return db.settings;
+}, { admin: true });
 
 /* Connecteurs (admin) */
 const PERMS = ['default', 'acceptEdits', 'plan', 'bypassPermissions'];
@@ -2083,14 +2097,23 @@ R('GET', '/api/push/:id', c => {
 /* Projets */
 /* The AI and machine chosen are kept with the conversation and with its project: the next conversation of the project
    starts on the same machine without choosing again. */
+/* Effort (thinking depth) of the CLIs: '' = the CLI's own default. Claude Code takes all five, Codex stops at xhigh. */
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+const effortDe = v => (EFFORTS.includes(v) ? v : '');
 function retenir(conv, provider, model) {
   Object.assign(conv, { providerId: provider.id, model, modelLabel: modelLabel(provider, model) });
   const project = conv.projectId && db.projects.find(p => p.id === conv.projectId && p.userId === conv.userId);
   if (project) Object.assign(project, { providerId: provider.id, model });
 }
+function retenirEffort(conv, effort) {
+  conv.effort = effortDe(effort);
+  const project = conv.projectId && db.projects.find(p => p.id === conv.projectId && p.userId === conv.userId);
+  if (project) project.effort = conv.effort;
+}
 function projectFields(b, p, user) {
   if ('name' in b) p.name = str(b.name, 80) || bad('Name required');
   if ('providerId' in b) { const pr = db.providers.find(x => x.id === str(b.providerId, 40) && canUse(user, x) && !surServeur(x)); p.providerId = pr ? pr.id : ''; p.model = pr ? str(b.model, 160) : ''; }
+  if ('effort' in b) p.effort = effortDe(b.effort);
   if ('instructions' in b) p.instructions = str(b.instructions, 50000);
   if ('context' in b) p.context = str(b.context, 200000);
   if ('repo' in b && isAdmin(user)) p.repo = str(b.repo, 220).toLowerCase();
@@ -2124,6 +2147,7 @@ R('POST', '/api/conversations', c => {
   const project = conv.projectId && db.projects.find(p => p.id === conv.projectId);
   const prov = project && project.providerId && db.providers.find(p => p.id === project.providerId && canUse(c.user, p) && !surServeur(p));
   if (prov) Object.assign(conv, { providerId: prov.id, model: project.model || '', modelLabel: modelLabel(prov, project.model || '') });
+  if (project && project.effort) conv.effort = project.effort;
   db.convs.push(conv); saveMsgs(conv.id, []); save(); return convView(conv);
 });
 R('POST', '/api/conversations/:id/titre', async c => { const conv = own(db.convs, c); if (runs.has(conv.id)) bad('Wait for the answer to finish'); await renommer(conv, c.user); return convView(conv); });
@@ -2140,6 +2164,7 @@ R('PATCH', '/api/conversations/:id', c => {
     if (surServeur(p)) bad('Claude Code and Codex on the MuxAI server only do internal tasks: pick a linked machine', 403);
     retenir(conv, p, str(c.body.model, 160));
   }
+  if ('effort' in c.body) retenirEffort(conv, c.body.effort);
   save(); return convView(conv);
 });
 /* A file of the conversation, for its owner only. Never rendered as a page on this origin: images are shown, everything else is downloaded, in a sandbox. */

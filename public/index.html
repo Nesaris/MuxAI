@@ -176,6 +176,11 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 .r.arch>.t{color:var(--muted)}
 .menu hr{border:0;border-top:1px solid #303030;margin:6px 4px}
 .menu .wait{padding:10px 12px;color:var(--muted);font-size:13px}
+.menu .phead{display:flex;align-items:center;gap:8px;padding:2px 2px 6px}.menu .phead b{font-size:15px;font-weight:600}
+.menu .pback{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:#2a2a2a}.menu .pback:hover{background:#333}.menu .pback svg{width:16px;height:16px}
+.menu .pval{margin-left:auto;font-style:normal;color:var(--muted);font-size:13px;white-space:nowrap;max-width:120px;overflow:hidden;text-overflow:ellipsis}.menu .item:has(.pval) .chev{margin-left:4px}
+.menu .pnote{padding:8px 10px 4px;color:var(--muted);font-size:12px;line-height:1.45}
+.menu[data-kind=agent]{min-width:270px}
 .menu .filter{width:100%;height:32px;margin:0 0 4px;padding:0 10px;border:1px solid #333;border-radius:8px;background:#171717;outline:0;font-size:13px}
 
 /* Pages et formulaires */
@@ -348,7 +353,7 @@ const P = {
   plug: 'M9 7V3M15 7V3M7 7h10v5a5 5 0 0 1-10 0zM12 17v4', screen: 'M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM8 21h8M12 17v4',
   tool: 'M14 6a4 4 0 0 0 5 5l-8.5 8.5a2.1 2.1 0 0 1-3-3L16 8M14 6l2-2 4 4-2 2', dots: 'M5 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM19 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z',
   folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', out: 'M10 5H5v14h5M14 8l4 4-4 4M18 12H9',
-  plus: 'M12 5v14M5 12h14', clip: 'M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8', up: 'M12 19V5M6 11l6-6 6 6', stop: 'M7 7h10v10H7z', down: 'M6 9l6 6 6-6', right: 'M9 6l6 6-6 6', check: 'M5 12l5 5 9-10',
+  plus: 'M12 5v14M5 12h14', clip: 'M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8', up: 'M12 19V5M6 11l6-6 6 6', stop: 'M7 7h10v10H7z', down: 'M6 9l6 6 6-6', right: 'M9 6l6 6-6 6', left: 'M15 6l-6 6 6 6', gauge: 'M4 16a8 8 0 1 1 16 0M12 16l4-5', check: 'M5 12l5 5 9-10',
   x: 'M6 6l12 12M18 6L6 18', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', pen: 'M4 20h4L19 9l-4-4L4 16z', copy: 'M9 9h11v11H9zM5 15V5a1 1 0 0 1 1-1h9',
   redo: 'M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6', box: 'M4 6h16v4H4zM6 10v9h12v-9M10 14h4', save: 'M12 4v11M7 11l5 5 5-5M5 20h14',
 };
@@ -986,33 +991,57 @@ function openProviderMenu(anchor) {
 const skillsDuFil = () => (S.cur ? S.cur.conv.skillIds || [] : S.draftSkills);
 const mcpsDuFil = () => { const k = pick(), p = k && providerById(k.providerId), tous = (p && p.mcpIds) || []; const choix = S.cur ? S.cur.conv.mcpIds : S.draftMcps; return Array.isArray(choix) ? tous.filter(id => choix.includes(id)) : tous; };
 async function regler(champ, valeur) {
-  if (!S.cur) { if (champ === 'skillIds') S.draftSkills = valeur; else S.draftMcps = valeur; return; }
+  if (!S.cur) { if (champ === 'skillIds') S.draftSkills = valeur; else if (champ === 'effort') S.draftEffort = valeur; else S.draftMcps = valeur; return; }
   try { Object.assign(S.cur.conv, await api('PATCH', '/api/conversations/' + S.cur.conv.id, { [champ]: valeur })); } catch (e) { toast(e.message); }
 }
-function menuSkills() {
+/* The + menu: one short page (attach, effort, skills, tools, agent), each row opening its own page with a back arrow. */
+const EFFORTS = [['', 'Auto', 'Le réglage de l’IA'], ['low', 'Faible', 'Rapide, le moins de jetons'], ['medium', 'Moyen', 'Le bon équilibre pour la plupart des tâches'], ['high', 'Élevé', 'Plus de réflexion'], ['xhigh', 'Extra', 'Pour les problèmes difficiles'], ['max', 'Max', 'Réflexion maximale']];
+const effortDuFil = () => (S.cur ? S.cur.conv.effort || '' : S.draftEffort || '');
+const avecEffort = () => { const k = pick(), p = k && providerById(k.providerId); return !!p && (p.type === 'claude-code' || p.type === 'codex'); };
+function plusPage(vue) {
   const k = pick(), p = k && providerById(k.providerId), mcps = ((p && p.mcpIds) || []).map(id => S.mcps.find(m => m.id === id)).filter(Boolean);
-  const coche = (actif, libelle, bascule) => h('button', { class: 'item', type: 'button', onclick: async e => { e.stopPropagation(); await bascule(); openAgentMenu($('[data-plus]'), true); } }, h('span', {}, libelle), actif && icon('check', 'check'));
-  const sk = skillsDuFil(), mc = mcpsDuFil();
+  const rester = async fn => { await fn(); openAgentMenu($('[data-plus]'), true, vue); };
+  const coche = (actif, lead, libelle, detail, bascule) => h('button', { class: 'item', type: 'button', onclick: e => { e.stopPropagation(); rester(bascule); } }, lead, h('span', {}, libelle, detail && h('small', {}, detail)), actif && icon('check', 'check'));
+  const entete = titre => h('div', { class: 'phead' }, h('button', { class: 'pback', type: 'button', 'aria-label': 'Retour', onclick: e => { e.stopPropagation(); openAgentMenu($('[data-plus]'), true, ''); } }, icon('left')), h('b', {}, titre));
+  const gerer = (texte, vue2) => h('button', { class: 'item sub2', type: 'button', onclick: () => { closeMenu(); go(vue2); } }, texte);
+  if (vue === 'effort') {
+    const e = effortDuFil();
+    return [entete('Effort'), ...EFFORTS.map(([v, l, d]) => coche(e === v, null, l, d, () => regler('effort', v))),
+      h('div', { class: 'pnote' }, 'Plus d’effort : des réponses plus approfondies, mais plus lentes et plus de jetons consommés. Gardé pour la conversation et son projet.')];
+  }
+  if (vue === 'skills') {
+    const sk = skillsDuFil();
+    return [entete('Skills'), ...S.skills.map(x => coche(sk.includes(x.id), null, x.titre, '', () => regler('skillIds', sk.includes(x.id) ? sk.filter(i => i !== x.id) : [...sk, x.id]))),
+      !S.skills.length && h('div', { class: 'pnote' }, 'Aucun skill installé.'), h('hr'), gerer(S.skills.length ? 'Gérer les skills…' : 'Installer un skill…', 'skills')];
+  }
+  if (vue === 'mcp') {
+    const mc = mcpsDuFil();
+    return [entete('Outils MCP'), ...mcps.map(m => coche(mc.includes(m.id), null, m.name, '', () => regler('mcpIds', mc.includes(m.id) ? mc.filter(i => i !== m.id) : [...mc, m.id]))),
+      h('div', { class: 'pnote' }, 'Seuls les outils cochés sont chargés : moins d’outils, moins de jetons à chaque message.')];
+  }
+  if (vue === 'agent') {
+    const cur = currentAgent();
+    const choose = id => { closeMenu(); S.draftAgent = id; const a = agentById(id); if (a && a.providerId && providerById(a.providerId)) setPick(a.providerId, a.model || '', ''); renderMain(); };
+    return [entete('Agent'), h('button', { class: 'item', type: 'button', onclick: () => choose(null) }, dot('#444'), h('span', {}, 'Sans agent'), !cur && icon('check', 'check')),
+      ...S.agents.map(a => h('button', { class: 'item', type: 'button', onclick: () => choose(a.id) }, dot(COLORS[a.color]), h('span', {}, a.name), cur && cur.id === a.id && icon('check', 'check'))),
+      h('hr'), gerer('Gérer les agents…', 'agents')];
+  }
+  const ligne = (ic, libelle, valeur, vue2) => h('button', { class: 'item', type: 'button', onclick: e => { e.stopPropagation(); openAgentMenu($('[data-plus]'), true, vue2); } }, icon(ic), h('span', {}, libelle), h('em', { class: 'pval' }, valeur), icon('right', 'chev'));
+  const sk = skillsDuFil(), mc = mcpsDuFil(), cur = currentAgent(), e = EFFORTS.find(x => x[0] === effortDuFil()) || EFFORTS[0];
   return [
-    h('hr'), h('div', { class: 'wait' }, 'Skills'),
-    ...S.skills.map(x => coche(sk.includes(x.id), x.titre, () => regler('skillIds', sk.includes(x.id) ? sk.filter(i => i !== x.id) : [...sk, x.id]))),
-    h('button', { class: 'item', type: 'button', onclick: () => go('skills') }, S.skills.length ? 'Gérer les skills…' : 'Installer un skill…'),
-    mcps.length && [h('hr'), h('div', { class: 'wait' }, 'Connecteurs (outils MCP)'),
-      ...mcps.map(m => coche(mc.includes(m.id), m.name, () => regler('mcpIds', mc.includes(m.id) ? mc.filter(i => i !== m.id) : [...mc, m.id])))],
+    h('button', { class: 'item', type: 'button', onclick: () => { closeMenu(); choisirFichiers(); } }, icon('clip'), h('span', {}, 'Fichiers ou photos')),
+    h('hr'),
+    avecEffort() && ligne('gauge', 'Effort', e[1], 'effort'),
+    ligne('box', 'Skills', sk.length ? `${sk.length} actif${sk.length > 1 ? 's' : ''}` : 'Aucun', 'skills'),
+    mcps.length > 0 && ligne('tool', 'Outils MCP', `${mc.length} sur ${mcps.length}`, 'mcp'),
+    ligne('user', 'Agent', cur ? cur.name : 'Sans agent', 'agent'),
   ];
 }
-function openAgentMenu(anchor, garder) {
+function openAgentMenu(anchor, garder, vue = '') {
   const m = $('#menu'); if (!garder && m.classList.contains('show') && m.dataset.kind === 'agent') return closeMenu();
-  const cur = currentAgent();
-  const choose = id => { closeMenu(); S.draftAgent = id; const a = agentById(id); if (a && a.providerId && providerById(a.providerId)) setPick(a.providerId, a.model || '', ''); renderMain(); };
   m.dataset.kind = 'agent'; m.anchor = anchor;
-  put(m, h('button', { class: 'item', type: 'button', onclick: () => { closeMenu(); choisirFichiers(); } }, icon('clip'), h('span', {}, 'Joindre des fichiers ou des photos')),
-    ...menuSkills(),
-    h('hr'), h('div', { class: 'wait' }, 'Répondre avec un agent'),
-    ...S.agents.map(a => h('button', { class: 'item', type: 'button', onclick: () => choose(a.id) }, dot(COLORS[a.color]), h('span', {}, a.name), cur && cur.id === a.id && icon('check', 'check'))),
-    h('button', { class: 'item', type: 'button', onclick: () => choose(null) }, dot('#444'), h('span', {}, 'Sans agent'), !cur && icon('check', 'check')),
-    h('hr'), h('button', { class: 'item', type: 'button', onclick: () => go('agents') }, 'Gérer les agents…'));
-  m.classList.add('show'); placeMenu(anchor, true, 270);
+  put(m, ...plusPage(vue).filter(Boolean));
+  m.classList.add('show'); placeMenu(anchor, true, 290);
 }
 document.addEventListener('click', e => { if (!e.target.closest('#menu,[data-pick],#modelBtn,[data-plus]')) closeMenu(); });
 
@@ -1068,7 +1097,8 @@ function slashCommands() {
   const local = [
     { n: 'nouveau', d: 'Démarrer un nouveau chat', run: () => newChat() },
     { n: 'modele', d: 'Choisir le modèle', run: () => openModelMenu($('#modelBtn'), false) },
-    { n: 'agent', d: 'Répondre avec un agent', run: () => openAgentMenu($('[data-plus]')) },
+    { n: 'agent', d: 'Répondre avec un agent', run: () => openAgentMenu($('[data-plus]'), true, 'agent') },
+    avecEffort() && { n: 'effort', d: 'Effort de réflexion de l’IA', run: () => openAgentMenu($('[data-plus]'), true, 'effort') },
     conv && { n: 'renommer', d: 'Renommer cette conversation', run: () => { S.renaming = conv.id; if (S.folded !== mobile()) fold(); renderSide(); } },
     conv && { n: 'archiver', d: conv.archived ? 'Sortir cette conversation des archives' : 'Archiver cette conversation', run: () => patch({ archived: !conv.archived }) },
     conv && { n: 'exporter', d: 'Télécharger cette conversation en Markdown', run: () => exportConv() },
@@ -1409,9 +1439,9 @@ function chipNode(f) {
 }
 async function nouvelleConv() {
   let c = await api('POST', '/api/conversations', { projectId: S.project });
-  const reglages = { ...(S.draftSkills.length ? { skillIds: S.draftSkills } : {}), ...(Array.isArray(S.draftMcps) ? { mcpIds: S.draftMcps } : {}) };
+  const reglages = { ...(S.draftEffort !== undefined ? { effort: S.draftEffort } : {}), ...(S.draftSkills.length ? { skillIds: S.draftSkills } : {}), ...(Array.isArray(S.draftMcps) ? { mcpIds: S.draftMcps } : {}) };
   if (Object.keys(reglages).length) c = await api('PATCH', '/api/conversations/' + c.id, reglages);
-  S.draftSkills = []; S.draftMcps = null;
+  S.draftSkills = []; S.draftMcps = null; S.draftEffort = undefined;
   return c;
 }
 async function send(text, regenerate, pj) {
@@ -1947,7 +1977,8 @@ const pages = {
         { k: 'next', label: 'Nouveau mot de passe', type: 'password', ac: 'new-password', hint: '12 caractères minimum. Les autres sessions ouvertes seront déconnectées.' },
       ], {}, { submit: 'Changer le mot de passe', extra: ok, onSubmit: async v => { ok.textContent = ''; await api('POST', '/api/auth/password', v); ok.textContent = 'Mot de passe changé.'; } }),
       isAdmin() && [h('div', { class: 'ph', style: 'margin-top:34px' }, h('h3', { style: 'flex:1;margin:0' }, 'Comptes'), h('button', { class: 'btn', type: 'button', onclick: () => go('settings', {}) }, icon('plus'), 'Nouveau compte')), users,
-        h('div', { class: 'form', style: 'margin-top:16px' }, h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: S.openSignup, onchange: async e => { try { await api('PATCH', '/api/settings', { openSignup: e.target.checked }); S.openSignup = e.target.checked; } catch (ex) { toast(ex.message); } } }), 'Autoriser la création de compte depuis la page de connexion'))]];
+        h('div', { class: 'form', style: 'margin-top:16px' }, h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: S.openSignup, onchange: async e => { try { await api('PATCH', '/api/settings', { openSignup: e.target.checked }); S.openSignup = e.target.checked; } catch (ex) { toast(ex.message); } } }), 'Autoriser la création de compte depuis la page de connexion'),
+          h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: S.concis, onchange: async e => { try { await api('PATCH', '/api/settings', { concis: e.target.checked }); S.concis = e.target.checked; } catch (ex) { toast(ex.message); } } }), 'Réponses courtes : les IA vont droit au but (moins de jetons consommés)'))]];
   },
 };
 /* GitHub in the settings: one button to sign in, the account shown once connected, one button to disconnect. The token

@@ -1,12 +1,14 @@
 [
   {
-    "version": "0.24.2",
+    "version": "0.25.0",
     "date": "2026-12-08",
     "points": [
-      "A dropped connection (phone back from the background, network switching) no longer shows a bare « Load failed » over the validation buttons: reads are tried again quietly, a cut reply stream is picked up without a message, and what remains says plainly that the connection was interrupted. Messages now appear at the top of the screen and never block a tap. Approving during a cut checks whether the decision went through, and the buttons come back if it did not."
+      "Effort in the + menu (Claude Code and Codex): Auto, Faible, Moyen, Élevé, Extra, Max. Kept per conversation and per project, like the machine. Also /effort.",
+      "Cleaner + menu: one short page (files, effort, skills, MCP tools, agent) with the current value on each row; each row opens its own page with a back arrow. The stray « 0 » under the skills is gone.",
+      "Fewer tokens, same work: short replies by default (Settings → Réponses courtes; no preamble, no recap); muxai-push waits one minute at most, then the AI ends its turn instead of polling, and MuxAI pushes whenever you approve, even an hour later; shorter publishing instructions in every prompt.",
+      "A dropped connection (phone back from the background, network switching) no longer shows a bare « Load failed » over the validation buttons: reads are tried again quietly, a cut reply stream is picked up without a message, and messages now appear at the top of the screen and never block a tap."
     ]
-  },
-  {
+  },  {
     "version": "0.24.1",
     "date": "2026-12-08",
     "points": [

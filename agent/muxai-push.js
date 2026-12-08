@@ -5,7 +5,9 @@
    in the current repository, then ASKS: the commits go to MuxAI as a git bundle, the owner approves (or types the
    Telegram code when the push is sensitive), and the MuxAI server pushes to GitHub itself. The AI never holds a GitHub
    token and never pushes. Runs on a linked machine, inside a MuxAI run (MUXAI_PUSH_TICKET and the server address come
-   from the device agent). Exit code: 0 pushed or nothing to push, 1 refused or failed, 2 still waiting for the owner. */
+   from the device agent). Exit code: 0 pushed, nothing to push or handed to the owner, 1 refused or failed.
+   It waits one minute at most: an owner who answers later must not keep an AI polling (every check costs a turn).
+   Past that minute the request stays with MuxAI, which pushes on approval and tells the owner; the AI ends its turn. */
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 
@@ -15,7 +17,7 @@ const erreur = e => String((e.stderr || e.message || e)).trim().split('\n').filt
 
 const SERVER = String(process.env.MUXAI_PUSH_URL || process.env.MUXAI_SERVER || '').replace(/\/+$/, '');
 const TICKET = String(process.env.MUXAI_PUSH_TICKET || '');
-const ATTENTE = Math.max(1, Number(process.env.MUXAI_PUSH_WAIT) || 110) * 1000;
+const ATTENTE = Math.max(1, Number(process.env.MUXAI_PUSH_WAIT) || 60) * 1000;
 
 const args = process.argv.slice(2);
 let message = '', branche = '', attendre = '';
@@ -49,7 +51,7 @@ async function suivre(id, repo, nom, sensible) {
       fin(`pushed ${s.resultat.sha}${repo ? ` to ${repo}@${nom}` : ''} (approved by the owner)`, 0);
     }
     if (s.resultat) fin('approved, but the push failed: ' + s.resultat.erreur);
-    if (Date.now() > limite) fin(`waiting for the owner's approval${(sensible ?? s.sensible) ? ' (sensitive: code required)' : ''}; to keep waiting run: muxai-push --wait ${id}`, 2);
+    if (Date.now() > limite) fin(`request ${id} sent for the owner's approval${(sensible ?? s.sensible) ? ' (sensitive: code required)' : ''}; MuxAI pushes it once approved and tells the owner. Nothing left to do: end your turn now, do not wait or check again.`, 0);
     await pause(3000);
   }
 }

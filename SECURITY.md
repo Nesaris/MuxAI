@@ -135,7 +135,10 @@ The pending requests are also shown above the message field; the decision goes t
 
 No control changes status. The gitleaks check of 0.24.0 stopped on `test/publication.test.js`: the fake `MUXAI_KEY` of the test server (`cle-maitresse-des-essais-…`), not a real secret. History is never rewritten: that single finding (commit, file, rule, line) is listed in `.gitleaksignore`, and every other value is still scanned. Checked locally with gitleaks 8.30.1: no leaks found.
 
-## Follow-up 2026-12-08 (0.24.2): network errors in the interface
+## Follow-up 2026-12-08 (0.25.0): effort, short replies, network errors in the interface
+- Effort is a fixed list (low, medium, high, xhigh, max, or empty); anything else is stored as empty, so no user value reaches the CLI arguments. Claude Code gets `--effort <level>`, Codex `-c model_reasoning_effort="<level>"` (max becomes xhigh). Never added to internal server tasks. An older CLI that rejects the option gets the same turn again without it.
+- muxai-push waits 60 s at most, then exits 0 with "sent for the owner's approval". The approval itself is unchanged: the server still pushes only after the owner decides, and the request still expires after 30 minutes.
+- The short-replies note is a fixed text added to the system prompt (admin setting, on by default); it carries no user data.
 - Interface only, no server change. Read requests (GET) are retried twice after a network failure; requests that change something (POST, PATCH, DELETE) are never retried automatically, so a decision is never sent twice. After a cut while approving, the interface reads the list of pending requests to tell whether the decision arrived.
 - Messages (toasts) moved to the top of the screen with `pointer-events: none`: they can no longer cover or intercept the Approve / Refuse buttons.
 - Not verified: behaviour on every mobile browser; checked in headless Chromium at phone width with simulated network cuts.

@@ -96,14 +96,16 @@ test('la tâche d’une IA ne porte ni le jeton GitHub ni un secret du serveur, 
   assert.deepEqual(Object.keys(vm.job.env).sort(), ['MUXAI_PUSH_TICKET']);
   const prompt = vm.job.args[vm.job.args.indexOf('--append-system-prompt') + 1];
   assert.match(prompt, /muxai-push "commit message"/);
-  assert.match(prompt, /Never run git push yourself/);
+  assert.match(prompt, /Never run git push/);
+  assert.match(prompt, /never wait or poll/, 'une IA ne tourne pas en boucle en attendant le propriétaire');
 });
 
 test('push refusé sans validation : rien ne part tant que le propriétaire n’a pas répondu, ni après un refus', async () => {
   fs.writeFileSync(path.join(travail, 'a.txt'), 'un\n');
   const r = await pousser('feat: a');
-  assert.equal(r.code, 2, r.out);
-  const id = /muxai-push --wait ([a-f0-9]{16})$/.exec(r.out)?.[1];
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /end your turn now, do not wait or check again\.$/, 'après une minute, l’IA rend la main au lieu d’attendre (zéro jeton)');
+  const id = /^request ([a-f0-9]{16}) sent/.exec(r.out)?.[1];
   assert.ok(id, r.out);
   assert.equal(r.out.split('\n').length, 1, 'une seule ligne');
   assert.deepEqual(surGithub(), ['first'], 'rien sur GitHub sans accord');
@@ -123,8 +125,8 @@ test('push refusé sans validation : rien ne part tant que le propriétaire n’
 
 test('push validé : c’est le serveur qui pousse, en avance rapide, puis plus rien à pousser', async () => {
   const r = await pousser('feat: a');
-  assert.equal(r.code, 2, r.out);
-  const id = /--wait ([a-f0-9]{16})$/.exec(r.out)[1];
+  assert.equal(r.code, 0, r.out);
+  const id = /^request ([a-f0-9]{16}) sent/.exec(r.out)[1];
   assert.equal((await req('POST', '/api/validations/' + id, { decision: 'ok' })).corps.statut, 'validee');
   const w = await pousser('--wait', id);
   assert.equal(w.code, 0, w.out);
@@ -234,4 +236,20 @@ test('machine hors ligne : MuxAI le dit et attend, rien ne part sur une autre ma
     const v = (await req('GET', `/api/conversations/${c.id}`)).corps;
     assert.equal(v.conv.running, true); assert.equal(v.conv.horsLigne, ''); assert.equal(v.conv.attente.length, 0);
   } finally { m.stop = true; }
+});
+
+test('effort : gardé par conversation et par projet, passé à Claude Code, valeur inconnue ignorée', async () => {
+  const c = (await req('POST', '/api/conversations', { projectId: projet.id })).corps;
+  assert.equal(c.effort, '', 'Auto par défaut');
+  assert.equal((await req('PATCH', `/api/conversations/${c.id}`, { effort: 'medium' })).corps.effort, 'medium');
+  assert.equal((await req('GET', '/api/boot')).corps.projects.find(x => x.id === projet.id).effort, 'medium');
+  assert.equal((await req('POST', '/api/conversations', { projectId: projet.id })).corps.effort, 'medium', 'la suivante du projet aussi');
+  assert.equal((await req('PATCH', `/api/conversations/${c.id}`, { effort: 'ultra; rm -rf /' })).corps.effort, '', 'seules les cinq valeurs passent');
+  await req('PATCH', `/api/conversations/${c.id}`, { effort: 'max' });
+  fetch(base + `/api/conversations/${c.id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json', cookie }, body: JSON.stringify({ content: 'Réfléchis fort', providerId: vm.prov.id }) }).catch(() => {});
+  const job = await attendre(() => vm.appareil.jobs.find(j => j.cmd === 'claude' && /Réfléchis fort/.test(j.input || '')));
+  assert.ok(job);
+  assert.equal(job.args[job.args.indexOf('--effort') + 1], 'max');
+  await req('PATCH', `/api/conversations/${c.id}`, { effort: '' });
+  await req('PATCH', `/api/projects/${projet.id}`, { effort: '' });
 });

@@ -117,7 +117,13 @@ Dans **GitHub**, connecte le compte (bouton « Se connecter avec GitHub », ou u
 - Publication normale : Valider / Refuser.
 - Publication sensible (fichier supprimé, nouveau dépôt, workflow CI modifié, gros retrait de code) : le code à 6 chiffres reçu sur Telegram, à recopier dans MuxAI.
 
-Une fois la demande validée, c'est le serveur qui pousse, en avance rapide seulement, jamais en force. `muxai-push` répond en une ligne : poussé, refusé, expiré, ou « en attente » avec la commande `muxai-push --wait <id>` pour continuer d'attendre.
+Une fois la demande validée, c'est le serveur qui pousse, en avance rapide seulement, jamais en force. `muxai-push` répond en une ligne : poussé, refusé, expiré, ou, au bout d'une minute sans réponse, « envoyée pour validation ». L'IA rend alors la main : elle ne reste pas à attendre ni à vérifier (chaque vérification coûterait des jetons). MuxAI pousse dès que tu valides, même une heure plus tard, et te l'indique.
+
+## Économie de jetons
+- **Effort** (menu +, pour Claude Code et Codex) : Auto, Faible, Moyen, Élevé, Extra, Max. Gardé par conversation et par projet. Plus d'effort donne des réponses plus approfondies, mais plus lentes et plus coûteuses.
+- **Réponses courtes** (Réglages, activé par défaut) : les IA vont droit au but, sans préambule ni récapitulatif.
+- Les sessions Claude Code et Codex reprennent là où elles en étaient : l'historique n'est pas renvoyé à chaque message.
+- Seuls les outils MCP cochés sont chargés. Une IA qui attend une validation ne consomme rien.
 
 ## Telegram
 
