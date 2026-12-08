@@ -1667,8 +1667,10 @@ function verifierInitData(initData, maxAge = 86400) {
 }
 
 const tgLien = id => { const l = db.telegram.liens[String(id)]; const u = l && db.users.find(x => x.id === l.userId); return u ? { l, u } : null; };
-function tgNouvelleConv(user) {
+function tgNouvelleConv(user, providerId) {
   const conv = { id: newId(), userId: user.id, title: '', createdAt: Date.now(), updatedAt: Date.now(), projectId: null, agentId: null };
+  const p = providerId && db.providers.find(x => x.id === providerId && canUse(user, x));
+  if (p) Object.assign(conv, { providerId: p.id, model: '', modelLabel: modelLabel(p, '') });
   db.convs.push(conv); saveMsgs(conv.id, []); save(); return conv;
 }
 const POUR_RELIER = 'To drive MuxAI from here: open the MuxAI button at the bottom of this chat, sign in, then pick a conversation. This links this Telegram account to yours.';
@@ -1713,9 +1715,17 @@ function demarrerTelegram() {
     const kb = [[{ text: I18N.t(lang, '➕ New conversation'), callback_data: 'new' }], ...list.map(c => [{ text: (c.title || I18N.t(lang, 'Untitled')).slice(0, 48), callback_data: 'o:' + c.id }])];
     return tgDire(chat, I18N.t(lang, 'Pick a conversation:'), { reply_markup: { inline_keyboard: kb } });
   }
+  // « /ai » : which connector answers this conversation (and the next ones opened from Telegram).
+  function listerIA(chat, r, lang) {
+    const conv = db.convs.find(c => c.id === r.l.conv && c.userId === r.u.id);
+    const actuel = conv && conv.providerId || r.l.prov || provPour(r.u, conv || {})?.id;
+    const kb = db.providers.filter(p => canUse(r.u, p)).map(p => [{ text: (p.id === actuel ? '✅ ' : '') + p.name.slice(0, 48), callback_data: 'p:' + p.id }]);
+    if (!kb.length) return tgDire(chat, I18N.t(lang, 'No AI connector in MuxAI: add one (Claude Code, Codex, Ollama…) from MuxAI.'));
+    return tgDire(chat, I18N.t(lang, 'Which AI should answer?'), { reply_markup: { inline_keyboard: kb } });
+  }
   async function envoyer(chat, { l, u }, texte, lang) {
     let conv = db.convs.find(c => c.id === l.conv && c.userId === u.id);
-    if (!conv) { conv = tgNouvelleConv(u); l.conv = conv.id; save(); }
+    if (!conv) { conv = tgNouvelleConv(u, l.prov); l.conv = conv.id; save(); }
     if (runs.has(conv.id)) return tgDire(chat, I18N.t(lang, '⏳ A reply is already running in this conversation.'));
     const provider = provPour(u, conv);
     if (!provider) return tgDire(chat, I18N.t(lang, 'No AI connector in MuxAI: add one (Claude Code, Codex, Ollama…) from MuxAI.'));
@@ -1761,7 +1771,16 @@ function demarrerTelegram() {
       const q = u.callback_query, chat = q.message && q.message.chat.id, data = String(q.data || '');
       tgApi('answerCallbackQuery', { callback_query_id: q.id });
       const r = tgLien(q.from && q.from.id), lang = tgLang(q.from); if (!r || !chat) return;
-      if (data === 'new') { r.l.conv = tgNouvelleConv(r.u).id; save(); return tgDire(chat, I18N.t(lang, NOUVELLE)); }
+      if (data === 'new') { r.l.conv = tgNouvelleConv(r.u, r.l.prov).id; save(); return tgDire(chat, I18N.t(lang, NOUVELLE)); }
+      if (data.startsWith('p:')) {
+        const p = db.providers.find(x => x.id === data.slice(2) && canUse(r.u, x));
+        if (!p) return;
+        r.l.prov = p.id;
+        const conv = db.convs.find(c => c.id === r.l.conv && c.userId === r.u.id);
+        if (conv && conv.providerId !== p.id) Object.assign(conv, { providerId: p.id, model: '', modelLabel: modelLabel(p, '') });
+        save();
+        return tgDire(chat, I18N.t(lang, '✅ {name} answers from now on.', { name: p.name }));
+      }
       const conv = data.startsWith('o:') && db.convs.find(c => c.id === data.slice(2) && c.userId === r.u.id);
       if (conv) { r.l.conv = conv.id; save(); return tgDire(chat, OUVERTE(lang, conv)); }
       return;
@@ -1772,9 +1791,10 @@ function demarrerTelegram() {
     const r = tgLien(m.from && m.from.id), texte = String(m.text || '').trim(), lang = tgLang(m.from);
     if (!r) return tgDire(m.chat.id, I18N.t(lang, POUR_RELIER));
     if (!texte) return;
-    if (/^\/start\b/.test(texte)) return tgDire(m.chat.id, I18N.t(lang, 'MuxAI linked (account {name}). /chat to pick a conversation, /new to open one, or just type.', { name: r.u.name }));
+    if (/^\/start\b/.test(texte)) return tgDire(m.chat.id, I18N.t(lang, 'MuxAI linked (account {name}). /chat to pick a conversation, /new to open one, /ai to choose which AI answers, or just type.', { name: r.u.name }));
     if (/^\/chat\b/.test(texte)) return listerChats(m.chat.id, r.u, lang);
-    if (/^\/new\b/.test(texte)) { r.l.conv = tgNouvelleConv(r.u).id; save(); return tgDire(m.chat.id, I18N.t(lang, NOUVELLE)); }
+    if (/^\/new\b/.test(texte)) { r.l.conv = tgNouvelleConv(r.u, r.l.prov).id; save(); return tgDire(m.chat.id, I18N.t(lang, NOUVELLE)); }
+    if (/^\/(ai|ia|model)\b/.test(texte)) return listerIA(m.chat.id, r, lang);
     return envoyer(m.chat.id, r, texte, lang);
   }
   let offset = 0;
@@ -1791,7 +1811,7 @@ function demarrerTelegram() {
   })();
   tgApi('getMe').then(me => { if (me) tg.bot = '@' + me.username; });
   // The bot's command list, in each language (Telegram shows the one matching the app's language, else English).
-  for (const lang of I18N.LANGS) tgApi('setMyCommands', { commands: [{ command: 'chat', description: I18N.t(lang, 'Pick a conversation') }, { command: 'new', description: I18N.t(lang, 'Open a new conversation') }], ...(lang === 'en' ? {} : { language_code: lang }) });
+  for (const lang of I18N.LANGS) tgApi('setMyCommands', { commands: [{ command: 'chat', description: I18N.t(lang, 'Pick a conversation') }, { command: 'new', description: I18N.t(lang, 'Open a new conversation') }, { command: 'ai', description: I18N.t(lang, 'Choose which AI answers') }], ...(lang === 'en' ? {} : { language_code: lang }) });
   if (/^https:\/\//.test(PUBLIC_URL)) tgApi('setChatMenuButton', { menu_button: { type: 'web_app', text: 'MuxAI', web_app: { url: PUBLIC_URL + '/miniapp' } } });
   console.log('Telegram : bot actif' + (/^https:\/\//.test(PUBLIC_URL) ? `, mini-application sur ${PUBLIC_URL}/miniapp` : ''));
 }

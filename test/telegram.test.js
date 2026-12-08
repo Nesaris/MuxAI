@@ -137,6 +137,18 @@ test('une vraie réponse s’écrit en direct dans Telegram et se retrouve dans 
   assert.equal(tgConv.model, 'modele-essai', 'même modèle que sur le web');
 });
 
+test('/ai : le choix de l’IA qui répond, depuis Telegram', async () => {
+  const avant = appels.length;
+  ecrire(MOI, '/ai');
+  const liste = await attendre(a => appels.indexOf(a) >= avant && a.methode === 'sendMessage' && a.corps.chat_id === MOI.id && a.corps.reply_markup && /AI should answer/.test(a.corps.text));
+  assert.ok(liste, 'la liste des connecteurs arrive en boutons');
+  const btn = liste.corps.reply_markup.inline_keyboard.flat().find(b => /Essai/.test(b.text));
+  assert.match(btn.callback_data, /^p:[a-f0-9]{16}$/);
+  const n = appels.length;
+  file.push({ update_id: ++idUpd, callback_query: { id: 'cq1', from: MOI, data: btn.callback_data, message: { message_id: 1, chat: { id: MOI.id } } } });
+  assert.ok(await attendre(a => appels.indexOf(a) >= n && a.methode === 'sendMessage' && /Essai answers from now on/.test(a.corps.text)));
+});
+
 test('appareil relié derrière un tunnel : le script d’installation vise l’adresse publique en HTTPS', async () => {
   const d = await req('POST', '/api/devices', { name: 'Poste essai' });
   assert.equal(d.code, 200);
