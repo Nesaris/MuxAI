@@ -130,3 +130,7 @@ The pending requests are also shown above the message field; the decision goes t
 - **Machine choice.** The connector chosen is kept per conversation and per project. A message for an offline machine is queued and starts when that machine polls again; nothing falls back to another machine (web, queue and Telegram). Tested.
 - **Validation code typed in the wrong box.** While a sensitive request of the account waits, a message made of six digits alone is refused by the server (web and Telegram) and never reaches the AI, the conversation or the queue; the web interface offers to put it in the validation box, or to send it anyway on explicit request. Tested.
 - Not verified here: the real GitHub round trip (OAuth app and a real push), and a full answer from the real Claude Code CLI (not signed in here). Its version 2.1.337 accepts `--tools "" --strict-mcp-config` and reports `"tools":[]` and `"mcp_servers":[]` at start. The token stays readable by anything that can read the server process's memory or environment as the same user. No AI process can, since the server's AIs only run tool-less tasks.
+
+## Follow-up 2026-12-08 (0.24.1): secret scan
+
+No control changes status. The gitleaks check of 0.24.0 stopped on `test/publication.test.js`: the fake `MUXAI_KEY` of the test server (`cle-maitresse-des-essais-…`), not a real secret. History is never rewritten: that single finding (commit, file, rule, line) is listed in `.gitleaksignore`, and every other value is still scanned. Checked locally with gitleaks 8.30.1: no leaks found.

@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.24.1",
+    "date": "2026-12-08",
+    "points": [
+      "Maintenance: the secret scan of the checks no longer stops on a test value (the fake key of a test server). Nothing changes in MuxAI itself."
+    ]
+  },  {
     "version": "0.24.0",
     "date": "2026-12-08",
     "points": [

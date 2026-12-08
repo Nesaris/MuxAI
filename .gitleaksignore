@@ -1,0 +1,3 @@
+# Test values that look like keys to gitleaks (never real secrets).
+# test/publication.test.js: the fake master key of the test server.
+61dc8ba498bf5bb4e8e801c85aebb519a0623c2b:test/publication.test.js:generic-api-key:67
