@@ -127,3 +127,11 @@ test('code à 6 chiffres pendant une demande sensible : jamais transmis à l’I
   // The code still works where it belongs.
   assert.equal((await req('POST', '/api/validations/' + (await v.json()).id, { decision: 'ok', code })).corps.statut, 'validee');
 });
+
+test('interface : au retour sur la page, la conversation se recharge et reprend la réponse en cours', () => {
+  const index = fs.readFileSync(path.join(racine, 'public', 'index.html'), 'utf8');
+  assert.match(index, /addEventListener\('visibilitychange', \(\) => \{ if \(!document\.hidden\) resync\(\); \}\)/);
+  assert.match(index, /addEventListener\('online', resync\)/);
+  assert.match(index, /conv && !S\.live && \(conv\.horsLigne \|\| \(conv\.attente \|\| \[\]\)\.length\)/, 'messages en attente sans réponse affichée : vérifiés toutes les quelques secondes');
+  assert.doesNotMatch(index, /!ev\.message\.stopped && \(S\.cur\.conv\.attente/, 'après un arrêt aussi, la suite est reprise');
+});

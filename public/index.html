@@ -1237,6 +1237,16 @@ function quand(t) {
   if (s < 604800) return `il y a ${Math.floor(s / 86400)} jours`;
   return new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', ...(new Date(t).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
 }
+/* Back to the page (phone unlocked, tab shown again, network back): the reply stream may have died silently in the
+   background. The open conversation is reloaded and its reply in progress, if any, picked up again. */
+function resync() {
+  if (!S.me || S.view !== 'chat' || !S.cur || document.hidden) return;
+  if (S.editQ || (document.activeElement && document.activeElement.classList.contains('qedit'))) return;
+  const id = S.cur.conv.id; stopListening(); S.live = null; openConv(id);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) resync(); });
+addEventListener('online', resync);
+addEventListener('pageshow', e => { if (e.persisted) resync(); });
 function stopListening() { if (S.ac) { S.ac.abort(); S.ac = null; } }
 async function openConv(id) {
   stopListening();
@@ -1264,7 +1274,7 @@ function onEvent(ev, id) {
   else if (ev.t === 'commands') { const p = providerById(ev.providerId); if (p) p.slash = ev.list; }
   else if (ev.t === 'delta') { S.live.text += ev.text; paintLive(); }
   else if (ev.t === 'tool') { S.live.tools.push(ev.tool); paintLive(); }
-  else if (ev.t === 'done') { S.cur.messages.push(ev.message); S.live = null; S.ac = null; if (S.view === 'chat') renderMain(); refreshConvs().catch(() => {}); if (!ev.message.stopped && (S.cur.conv.attente || []).length) setTimeout(() => { if (S.cur && S.cur.conv.id === id && !S.live) openConv(id); }, 400); }
+  else if (ev.t === 'done') { S.cur.messages.push(ev.message); S.live = null; S.ac = null; if (S.view === 'chat') renderMain(); refreshConvs().catch(() => {}); setTimeout(() => { if (S.cur && S.cur.conv.id === id && !S.live) openConv(id); }, 400); }
 }
 async function listen(respPromise, id) {
   try {
@@ -1294,10 +1304,12 @@ async function listen(respPromise, id) {
    the conversation is checked every few seconds and picks the reply up as soon as the machine is back. */
 function horsLigneNode(conv, prov) {
   const nom = conv && conv.horsLigne ? conv.horsLigne : prov && prov.machineOn === false ? prov.machine : '';
+  // Messages waiting with no reply shown (machine offline, or a stream the phone cut while in the background):
+  // the conversation is checked every few seconds and the reply in progress is picked up again.
   clearTimeout(horsLigneNode.t);
-  if (conv && conv.horsLigne) horsLigneNode.t = setTimeout(async () => {
+  if (conv && !S.live && (conv.horsLigne || (conv.attente || []).length)) horsLigneNode.t = setTimeout(async () => {
     if (!S.cur || S.cur.conv.id !== conv.id || S.live) return;
-    try { const j = await api('GET', '/api/conversations/' + conv.id); if (j.conv.running || j.conv.horsLigne !== conv.horsLigne) openConv(conv.id); else renderMain(); } catch {}
+    try { const j = await api('GET', '/api/conversations/' + conv.id); if (j.conv.running || j.conv.horsLigne !== conv.horsLigne || j.conv.attente.length !== (conv.attente || []).length || j.messages.length !== S.cur.messages.length) openConv(conv.id); else renderMain(); } catch {}
   }, 4000);
   if (!nom) return null;
   return h('div', { class: 'horsligne', role: 'status' }, h('b', {}, `${nom} est hors ligne.`), ' ',

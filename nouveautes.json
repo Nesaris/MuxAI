@@ -8,7 +8,8 @@
       "Choosing the AI at the top: first Claude Code, Codex or Ollama, then the machine it runs on. The choice is kept per conversation and per project: the next conversation of a project starts on the same machine.",
       "When the chosen machine is offline, MuxAI says so above the message field and keeps your message waiting. It goes as soon as the machine is back, and is never sent to another machine.",
       "Claude Code on the MuxAI server now only does small internal tasks (conversation titles, connector test), with no tools at all. It cannot work on a repository or publish, and is no longer offered in conversations; remote control on the server is gone. Projects are worked on by the linked machines (device agent version 7 adds muxai-push).",
-      "Waiting messages: stopping a reply now sends the first waiting message right away, and each waiting message has \"Envoyer maintenant\" (stops the reply in progress and sends that one). Six digits alone typed while a sensitive request waits for its code are not sent to the AI: MuxAI offers to put them in the validation box (or to send them anyway). The Telegram bot does the same."
+      "Waiting messages: stopping a reply now sends the first waiting message right away, and each waiting message has \"Envoyer maintenant\" (stops the reply in progress and sends that one). Six digits alone typed while a sensitive request waits for its code are not sent to the AI: MuxAI offers to put them in the validation box (or to send them anyway). The Telegram bot does the same.",
+      "Back on the page (phone unlocked, tab shown again, network back), the open conversation reloads and picks up the reply in progress: a reply stream cut in the background no longer leaves a finished answer hidden and the next message stuck as « En attente »."
     ]
   },  {
     "version": "0.23.0",
