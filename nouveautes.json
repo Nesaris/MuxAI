@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.21.0",
+    "date": "2026-12-08",
+    "points": [
+      "Approvals: a new page lists what an agent or another machine asks before acting. An ordinary request is approved with one button, in MuxAI or straight from the Telegram message; a sensitive one (deleting files, a new public repository…) needs the 6-digit code sent on Telegram, typed into MuxAI.",
+      "GitHub: sign in with a button (GitHub's own page) once the Hub has the OAuth app settings; pasting a token still works."
+    ]
+  },
+  {
     "version": "0.20.0",
     "date": "2026-12-08",
     "points": [

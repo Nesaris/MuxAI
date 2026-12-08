@@ -2,7 +2,7 @@
   "manifestVersion": 1,
   "id": "muxai",
   "name": "MuxAI",
-  "version": "0.20.0",
+  "version": "0.21.0",
   "description": "Interface web façon ChatGPT pour piloter Claude Code, Codex, Ollama et les API compatibles OpenAI : projets, agents, appareils reliés, outils MCP.",
   "icon": "chat",
   "repository": "https://github.com/Nesaris/MuxAI",
@@ -21,11 +21,13 @@
     "volumes": [{ "name": "data", "path": "/data" }, { "name": "home", "path": "/home/node" }]
   },
   "config": [
-    { "key": "IMAGE_TAG", "label": "Version de l'image", "type": "string", "default": "0.20.0", "advanced": true, "help": "Étiquette de l'image publiée sur ghcr.io." },
+    { "key": "IMAGE_TAG", "label": "Version de l'image", "type": "string", "default": "0.21.0", "advanced": true, "help": "Étiquette de l'image publiée sur ghcr.io." },
     { "key": "MASTER_KEY", "label": "Clé maîtresse", "type": "secret", "generate": "random:32", "help": "Scelle la base et les conversations (AES-256-GCM). Créée par le Hub, gardée dans son coffre, jamais sur le volume de MuxAI. La perdre, c'est perdre les données." },
     { "key": "TRUST_PROXY", "label": "Relais de confiance", "type": "string", "default": "172.16.0.0/12", "advanced": true, "help": "Plages (CIDR, séparées par des virgules) des relais autorisés à transmettre l'adresse du client et le HTTPS : au moins celle du réseau du Hub, où vit Relay." },
     { "key": "SOCLE_JETON_INSTALLATION", "label": "Jeton d'installation", "type": "secret", "generate": "random:24", "help": "Créé par le Hub. Le premier compte se crée depuis le Hub (Comptes services → MuxAI) ; ce jeton ne sert qu'à le créer depuis MuxAI lui-même, sans le Hub." },
     { "key": "MUXAI_JETON_HUB", "label": "Jeton des comptes", "type": "secret", "generate": "random:32", "help": "Créé par le Hub et gardé dans son coffre : il lui permet de créer les comptes de MuxAI, de changer leur rôle ou leur mot de passe, et de les supprimer." },
+    { "key": "GITHUB_CLIENT_ID", "label": "GitHub : Client ID de l'application OAuth", "type": "string", "default": "", "advanced": true, "help": "Pour le bouton « Se connecter avec GitHub » : GitHub → Settings → Developer settings → OAuth Apps → New, adresse de rappel <adresse de MuxAI>/github/callback. Vide : on colle un jeton à la place." },
+    { "key": "GITHUB_CLIENT_SECRET", "label": "GitHub : secret de l'application OAuth", "type": "secret", "advanced": true, "help": "Le « Client secret » de la même application OAuth." },
     { "key": "TELEGRAM_BOT_TOKEN", "label": "Token du bot Telegram", "type": "secret", "help": "Celui de @BotFather (/mybots → ton bot → API Token). Vide : pas de bot. Un compte Telegram ne pilote MuxAI qu'une fois relié depuis la mini-application du bot, session MuxAI ouverte ; un inconnu qui lui écrit n'obtient rien." },
     { "key": "SOCLE_URL_PUBLIQUE", "label": "Adresse publique", "type": "string", "default": "", "advanced": true, "help": "Posée par le Hub quand MuxAI est publié en HTTPS. Le bouton du bot Telegram ouvre alors <adresse>/miniapp." }
   ],
