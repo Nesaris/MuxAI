@@ -784,7 +784,7 @@ function valBarreCarte(v) {
   const lignes = String(v.details || '').split('\n').filter(Boolean);
   return h('div', { class: 'vb' + (v.sensible ? ' sens' : ''), 'data-id': v.id },
     h('div', { class: 'vbt' }, h('b', {}, v.sensible ? '⚠️ ' + v.titre : '🔐 ' + v.titre), h('span', { class: 'etat' }, `${v.sensible ? 'Sensible' : 'Demande'} · ${reste} min`)),
-    lignes.length > 0 && h('div', { class: 'vbd' }, lignes.slice(0, 4).join(' · '), lignes.length > 4 && h('a', { href: '#', onclick: e => { e.preventDefault(); go('validations'); } }, ' … tout voir')),
+    lignes.length > 0 && h('div', { class: 'vbd' }, lignes.join(' · ')),
     v.raisons.length > 0 && h('div', { class: 'vbr' }, v.raisons.join(' · ')),
     v.sensible && h('div', { class: 'etat' }, 'Recopie le code reçu sur Telegram (3 erreurs : refusée).'),
     valAct(v));
@@ -795,7 +795,6 @@ function paintValidBar() {
   if (ids === nouv && !S.vlist.some(v => v.sensible === undefined)) return;
   put(bar, S.vlist.map(valBarreCarte));
 }
-let validations_t = 0;
 function suivreValidations() {
   if (suivreValidations.t) return;
   majValidations();
@@ -856,7 +855,6 @@ function renderSide() {
       isAdmin() && navItem('tool', 'Outils MCP', 'mcp', S.view === 'mcp'),
       navItem('box', 'Skills', 'skills', S.view === 'skills'),
       isAdmin() && navItem('git', 'GitHub', 'github', S.view === 'github'),
-      navItem('check', ['Validations', S.validations > 0 && h('span', { class: 'badge', 'aria-label': S.validations + ' en attente' }, String(S.validations))], 'validations', S.view === 'validations'),
       navItem('dots', 'Réglages', 'settings', S.view === 'settings')),
       h('div', { class: 'sect' }, 'Projets', ib('plus', 'Nouveau projet', () => go('project', {}), 'sm')),
       S.projects.length ? S.projects.map(p => h('div', { class: 'r' + (S.project === p.id ? ' on' : '') },
@@ -1357,7 +1355,7 @@ const row = (lead, title, meta, ...right) => h('div', { class: 'row' }, lead, h(
 const back = view => () => go(view);
 async function saved(view) { await reload(); go(view); }
 const del = (label, url, view, after) => armed(label, async () => { try { await api('DELETE', url); if (after) after(); await saved(view); } catch (e) { toast(e.message); } }, '');
-const TITLES = { validations: 'Validations', agents: 'Agents', connectors: 'Connecteurs', devices: 'Appareils', mcp: 'Outils MCP', skills: 'Skills', github: 'GitHub', settings: 'Réglages', project: 'Projet' };
+const TITLES = { agents: 'Agents', connectors: 'Connecteurs', devices: 'Appareils', mcp: 'Outils MCP', skills: 'Skills', github: 'GitHub', settings: 'Réglages', project: 'Projet' };
 
 const BRANDS = [
   { k: 'claude-code', n: 'Claude Code', d: 'Ton abonnement Claude, via le CLI', type: 'claude-code', name: 'Claude', install: 'npm install -g @anthropic-ai/claude-code' },
@@ -1652,29 +1650,6 @@ function mcpCatalog(w) {
 }
 
 const pages = {
-  validations() {
-    const zone = h('div', {}, h('div', { class: 'none' }, 'Chargement…'));
-    const ETATS = { attente: 'En attente', validee: 'Validée', refusee: 'Refusée', expiree: 'Expirée' };
-    const quandV = t => new Date(t).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-    const charger = async () => {
-      let l; try { l = await api('GET', '/api/validations'); } catch (e) { return put(zone, h('div', { class: 'none' }, e.message)); }
-      S.vlist = l.filter(v => v.statut === 'attente'); S.validations = S.vlist.length; renderSide();
-      if (!l.length) return put(zone, h('div', { class: 'none' }, 'Aucune demande pour l’instant.'));
-      put(zone, l.map(v => {
-        const act = valAct(v, charger);
-        const reste = Math.max(0, Math.ceil((v.expire - Date.now()) / 60000));
-        return h('div', { class: 'vcard' + (v.sensible ? ' sens' : '') + (v.statut !== 'attente' ? ' fini' : '') },
-          h('div', { class: 'vhead' }, h('h3', {}, v.titre), h('span', { class: 'pastille' + (v.sensible ? ' sens' : '') }, v.sensible ? 'Sensible' : 'Normale')),
-          h('div', { class: 'etat', style: 'margin-bottom:8px' }, quandV(v.cree), v.statut === 'attente' ? ` · expire dans ${reste} min` : ''),
-          v.details && h('pre', {}, v.details),
-          v.raisons.length > 0 && h('div', { class: 'raisons' }, h('b', {}, 'Pourquoi elle est sensible'), h('ul', {}, v.raisons.map(r => h('li', {}, r)))),
-          v.statut === 'attente' && v.sensible && h('p', { class: 'etat' }, 'Un code à 6 chiffres vient d’être envoyé sur Telegram. Recopie-le ci-dessous : 3 erreurs et la demande est refusée.'),
-          act);
-      }));
-    };
-    charger(); clearInterval(validations_t); validations_t = setInterval(() => { if (S.view !== 'validations' || document.hidden || zone.querySelector('input:focus')) return; charger(); }, 15000);
-    return [h('p', {}, 'Ce que l’agent ou une autre machine te demande avant d’agir. Une demande normale se valide d’un bouton, ici ou sur Telegram. Une demande sensible (fichiers supprimés, nouveau dépôt, workflows CI modifiés, gros retrait de code) exige le code reçu sur Telegram, recopié ici. Chaque demande expire au bout de 30 minutes.'), zone];
-  },
   skills() {
     const install = async (corps, bouton) => {
       bouton.disabled = true; const avant = bouton.textContent; bouton.textContent = 'Installation…';
