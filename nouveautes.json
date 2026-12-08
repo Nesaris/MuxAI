@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.18.0",
+    "date": "2026-12-08",
+    "points": [
+      "Telegram: send a file or a photo to the bot (10 MB at most). It is kept with the conversation and, when the connector runs on a linked device, written to the recus/ folder of its working folder; the bot confirms where. Your next message (or the file's caption) carries it: the AI gets the file's path, or its text for a connector without a device. The file also shows in the conversation in MuxAI.",
+      "Device agent 4: receives those files (plain names only, never over an existing file, never outside its working folder). Reinstall the agent from Devices to get it."
+    ]
+  },
+  {
     "version": "0.17.4",
     "date": "2026-12-08",
     "points": [
