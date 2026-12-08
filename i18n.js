@@ -105,6 +105,8 @@ const ENTRIES = [
   ['Choose the model', 'Choisir le modèle', 'Elegir el modelo', 'Modell wählen', 'Escolher o modelo', 'Scegliere il modello'],
   ['💭 Thinking…', '💭 Réflexion…', '💭 Pensando…', '💭 Denkt nach…', '💭 A pensar…', '💭 Sto pensando…'],
   ['{n} actions', '{n} actions', '{n} acciones', '{n} Aktionen', '{n} ações', '{n} azioni'],
+  ['Invalid file', 'Fichier invalide', 'Archivo no válido', 'Ungültige Datei', 'Ficheiro inválido', 'File non valido'],
+  ['Request too large', 'Requête trop volumineuse', 'Solicitud demasiado grande', 'Anfrage zu groß', 'Pedido demasiado grande', 'Richiesta troppo grande'],
   ['📎 File ready: {name}', '📎 Fichier prêt : {name}', '📎 Archivo listo: {name}', '📎 Datei bereit: {name}', '📎 Ficheiro pronto: {name}', '📎 File pronto: {name}'],
   ['Open the conversation', 'Ouvrir la conversation', 'Abrir la conversación', 'Unterhaltung öffnen', 'Abrir a conversa', 'Apri la conversazione'],
   ['Pick a conversation', 'Choisir une conversation', 'Elegir una conversación', 'Unterhaltung wählen', 'Escolher uma conversa', 'Scegliere una conversazione'],

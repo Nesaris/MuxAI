@@ -274,6 +274,30 @@ async function deposerSurAppareil(provider, nom, data, cwd) {
   if (!r || !r.chemin) throw new HttpError(502, 'The device did not save the file');
   return { chemin: r.chemin, appareil: device.name };
 }
+/** A file the owner joins to a conversation (Telegram or the web): stored with it, written on the connector's device
+    (recus/) when there is one, and placed in the conversation as a message waiting for the text that says what to do. */
+async function joindreFichier(conv, provider, nomBrut, data) {
+  if (runs.has(conv.id)) bad('A reply is already running in this conversation', 409);
+  if (!data.length || data.length > RECU_OCTETS) bad('File too large (10 MB at most).', 413);
+  const nom = nomRecu(nomBrut), fichier = stockerFichier(conv.id, nom, data);
+  let note, ou = null;
+  if (provider && provider.deviceId) {
+    const project = db.projects.find(p => p.id === conv.projectId);
+    ou = await deposerSurAppareil(provider, nom, data, (project && project.cwd) || null);
+    note = `[Attached file: ${nom}, saved on this machine at ${ou.chemin}]`;
+  } else {
+    const lisible = data.length <= 200 * 1024 && /^(text\/|application\/json)/.test(fichier.type) && !data.includes(0);
+    note = lisible ? `[Attached file: ${nom}]\n\`\`\`\n${data.toString('utf8')}\n\`\`\`` : `[Attached file: ${nom} (${fichier.type}, ${data.length} bytes), not readable by this connector]`;
+  }
+  const msgs = loadMsgs(conv.id), dernier = msgs.at(-1);
+  let msg;
+  if (dernier && dernier.role === 'user' && dernier.attente) { dernier.content += `\n\n${note}`; dernier.files = [...(dernier.files || []), fichier]; msg = dernier; }
+  else msgs.push(msg = { id: newId(), role: 'user', content: note, files: [fichier], attente: true, ts: Date.now() });
+  if (!conv.title) conv.title = nom.slice(0, 60);
+  conv.updatedAt = Date.now();
+  saveMsgs(conv.id, msgs); save();
+  return { nom, fichier, ou, msg };
+}
 /** The owner's new message: it completes a message that only carried files (sent from Telegram), else it is a new one. */
 function messageUtilisateur(msgs, texte) {
   const dernier = msgs.at(-1);
@@ -1648,6 +1672,15 @@ R('POST', '/api/conversations/:id/messages', c => {
   attach(startRun(conv, msgs, agent, provider, model, regenerate), c.res);
   return RAW;
 });
+// A file joined from the web (button + or paste): same path as a file sent to the Telegram bot.
+R('POST', '/api/conversations/:id/fichiers', async c => {
+  const conv = own(db.convs, c), b = c.body;
+  const provider = b.providerId ? db.providers.find(p => p.id === b.providerId && canUse(c.user, p)) : db.providers.find(p => p.id === conv.providerId && canUse(c.user, p));
+  if (b.providerId && !provider) bad('Not found', 404);
+  const data = typeof b.data === 'string' && /^[A-Za-z0-9+/]*={0,2}$/.test(b.data) ? Buffer.from(b.data, 'base64') : bad('Invalid file');
+  const r = await joindreFichier(conv, provider, str(b.name, 200), data);
+  return { message: r.msg, fichier: r.fichier, chemin: r.ou ? r.ou.chemin : null, appareil: r.ou ? r.ou.appareil : null };
+}, { max: 15 * 1024 * 1024 });
 R('GET', '/api/conversations/:id/stream', c => {
   const run = runs.get(own(db.convs, c).id) || bad('No reply in progress', 404);
   attach(run, c.res); return RAW;
@@ -1830,29 +1863,10 @@ function demarrerTelegram() {
     if (!data.length || data.length > RECU_OCTETS) return trop();
     let conv = db.convs.find(c => c.id === l.conv && c.userId === u.id);
     if (!conv) { conv = tgNouvelleConv(u, l.prov); l.conv = conv.id; save(); }
-    const provider = provPour(u, conv);
-    const nom = nomRecu(doc.file_name), fichier = stockerFichier(conv.id, nom, data);
-    let note, accuse;
-    if (provider && provider.deviceId) {
-      const project = db.projects.find(p => p.id === conv.projectId);
-      let r;
-      try { r = await deposerSurAppareil(provider, nom, data, (project && project.cwd) || null); }
-      catch (e) { return tgDire(chat, '⚠️ ' + I18N.t(lang, e.message, e.vars)); }
-      note = `[Attached file: ${nom}, saved on this machine at ${r.chemin}]`;
-      accuse = I18N.t(lang, '📎 Received: {name}, saved on {device} in {path}.', { name: nom, device: r.appareil, path: r.chemin });
-    } else {
-      const lisible = data.length <= 200 * 1024 && /^(text\/|application\/json)/.test(fichier.type) && !data.includes(0);
-      note = lisible ? `[Attached file: ${nom}]\n\`\`\`\n${data.toString('utf8')}\n\`\`\`` : `[Attached file: ${nom} (${fichier.type}, ${data.length} bytes), not readable by this connector]`;
-      accuse = I18N.t(lang, '📎 Received: {name}.', { name: nom });
-    }
-    // In the conversation right away (MuxAI shows it), waiting for the message that says what to do with it.
-    if (runs.has(conv.id)) return tgDire(chat, I18N.t(lang, '⏳ A reply is already running in this conversation.'));
-    const msgs = loadMsgs(conv.id), dernier = msgs.at(-1);
-    if (dernier && dernier.role === 'user' && dernier.attente) { dernier.content += `\n\n${note}`; dernier.files = [...(dernier.files || []), fichier]; }
-    else msgs.push({ id: newId(), role: 'user', content: note, files: [fichier], attente: true, ts: Date.now() });
-    if (!conv.title) conv.title = nom.slice(0, 60);
-    conv.updatedAt = Date.now();
-    saveMsgs(conv.id, msgs); save();
+    let r;
+    try { r = await joindreFichier(conv, provPour(u, conv), doc.file_name, data); }
+    catch (e) { return tgDire(chat, (e.code === 409 ? '' : '⚠️ ') + I18N.t(lang, e.code === 409 ? '⏳ A reply is already running in this conversation.' : e.message, e.vars)); }
+    const accuse = r.ou ? I18N.t(lang, '📎 Received: {name}, saved on {device} in {path}.', { name: r.nom, device: r.ou.appareil, path: r.ou.chemin }) : I18N.t(lang, '📎 Received: {name}.', { name: r.nom });
     if (texte) return envoyer(chat, rl, texte, lang);
     return tgDire(chat, `${accuse} ${I18N.t(lang, 'Tell me what to do with it.')}`);
   }
@@ -1947,10 +1961,10 @@ function hostOf(req) {
   if (LOOPBACK ? !['localhost', '127.0.0.1', '[::1]', ...HOSTS].includes(name) : HOSTS.length && !HOSTS.includes(name)) bad('Unrecognised host', 421);
   return h;
 }
-function readBody(req) {
+function readBody(req, max = 4 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
     const chunks = []; let size = 0;
-    req.on('data', d => { size += d.length; if (size > 4 * 1024 * 1024) { reject(new HttpError(413, 'Requête trop volumineuse')); req.destroy(); } else chunks.push(d); });
+    req.on('data', d => { size += d.length; if (size > max) { reject(new HttpError(413, 'Request too large')); req.destroy(); } else chunks.push(d); });
     req.on('end', () => {
       if (!size) return resolve({});
       try { const j = JSON.parse(Buffer.concat(chunks).toString('utf8')); resolve(j && typeof j === 'object' && !Array.isArray(j) ? j : {}); }
@@ -2018,7 +2032,7 @@ const server = http.createServer(async (req, res) => {
     const p = {}; route.keys.forEach((k, i) => { p[k] = m[i + 1]; });
     const hasBody = req.method !== 'GET' && (Number(req.headers['content-length']) > 0 || req.headers['transfer-encoding'] !== undefined);
     if (hasBody && !/^application\/json\b/i.test(req.headers['content-type'] || '')) bad('Expected content type: application/json', 415);
-    const body = hasBody ? await readBody(req) : {};
+    const body = hasBody ? await readBody(req, route.max) : {};
     const out = await route.fn({ req, res, user, device, p, body, query: url.searchParams });
     if (out !== RAW) sendJson(res, 200, out);
   } catch (e) {

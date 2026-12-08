@@ -82,3 +82,7 @@ No control changes status. Only a linked Telegram account (same check as text me
 ## Follow-up 2026-12-08 (0.18.1): AI and model choice from Telegram
 
 No control changes status. The model buttons carry only an index (`m:<n>`) into a list kept with the Telegram link, built from the connectors this account may use (`canUse`); an index out of range or a connector no longer allowed does nothing. A file waiting in a conversation is a user message of that conversation only (`own()` still guards the web routes and the file download). Device tasks are now failed after 120 s without any authenticated request from the device (was: as soon as a long poll closed); the agent retries output for at most 120 s with backoff. No new endpoint, no change to device authentication.
+
+## Follow-up 2026-12-08 (0.18.2): attachments from the web
+
+No control changes status. `POST /api/conversations/:id/fichiers` requires a session and owns the conversation (`own()`), like every conversation route; the body is read only after authentication, with a route-specific cap of 15 MB (4 MB everywhere else). The file goes through the same path as Telegram files: base64 checked, 10 MB at most, plain name, sealed storage, sandboxed download, `recus/` on the device with the agent's own checks. A connector given explicitly must be one the account may use.

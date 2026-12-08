@@ -255,6 +255,27 @@ test('fichier envoyé au bot avec un connecteur sur un appareil : écrit dans re
   } finally { agent.kill('SIGKILL'); }
 });
 
+test('pièce jointe depuis le site : visible tout de suite, portée par le message suivant, réservée au propriétaire', async () => {
+  const prov = (await req('GET', '/api/boot')).corps.providers.find(p => p.name === 'Essai');
+  const conv = (await req('POST', '/api/conversations', {})).corps;
+  const data = Buffer.from('a,b\n1,2').toString('base64');
+  const r = await req('POST', `/api/conversations/${conv.id}/fichiers`, { name: '../tableau.csv', data, providerId: prov.id });
+  assert.equal(r.code, 200, JSON.stringify(r.corps));
+  assert.equal(r.corps.fichier.name, 'tableau.csv');
+  assert.equal((await req('POST', `/api/conversations/${conv.id}/fichiers`, { name: 'x.txt', data: '%%%' })).code, 400, 'base64 invalide');
+  assert.equal((await req('POST', `/api/conversations/${conv.id}/fichiers`, { name: 'x.txt', data }, false)).code, 401, 'sans session');
+  const msgs0 = (await req('GET', `/api/conversations/${conv.id}`)).corps.messages;
+  assert.equal(msgs0.length, 1); assert.equal(msgs0[0].files[0].name, 'tableau.csv');
+  const env = await req('POST', `/api/conversations/${conv.id}/messages`, { content: 'additionne', providerId: prov.id, model: 'modele-par-defaut' });
+  assert.equal(env.code, 200);
+  const fin = Date.now() + 6000;
+  let msgs;
+  while (Date.now() < fin) { msgs = (await req('GET', `/api/conversations/${conv.id}`)).corps.messages; if (msgs.length === 2) break; await new Promise(x => setTimeout(x, 100)); }
+  assert.deepEqual(msgs.map(m => m.role), ['user', 'assistant'], 'un seul message de l’utilisateur, pas deux à la suite');
+  assert.match(msgs[0].content, /^additionne\n\n\[Attached file: tableau\.csv\]/);
+  assert.match(faux.dernierCorps.messages.at(-1).content, /a,b\n1,2/);
+});
+
 test('appareil relié derrière un tunnel : le script d’installation vise l’adresse publique en HTTPS', async () => {
   const d = await req('POST', '/api/devices', { name: 'Poste essai' });
   assert.equal(d.code, 200);

@@ -299,7 +299,7 @@ const P = {
   plug: 'M9 7V3M15 7V3M7 7h10v5a5 5 0 0 1-10 0zM12 17v4', screen: 'M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM8 21h8M12 17v4',
   tool: 'M14 6a4 4 0 0 0 5 5l-8.5 8.5a2.1 2.1 0 0 1-3-3L16 8M14 6l2-2 4 4-2 2', dots: 'M5 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM19 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z',
   folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', out: 'M10 5H5v14h5M14 8l4 4-4 4M18 12H9',
-  plus: 'M12 5v14M5 12h14', up: 'M12 19V5M6 11l6-6 6 6', stop: 'M7 7h10v10H7z', down: 'M6 9l6 6 6-6', right: 'M9 6l6 6-6 6', check: 'M5 12l5 5 9-10',
+  plus: 'M12 5v14M5 12h14', clip: 'M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8', up: 'M12 19V5M6 11l6-6 6 6', stop: 'M7 7h10v10H7z', down: 'M6 9l6 6 6-6', right: 'M9 6l6 6-6 6', check: 'M5 12l5 5 9-10',
   x: 'M6 6l12 12M18 6L6 18', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', pen: 'M4 20h4L19 9l-4-4L4 16z', copy: 'M9 9h11v11H9zM5 15V5a1 1 0 0 1 1-1h9',
   redo: 'M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6', box: 'M4 6h16v4H4zM6 10v9h12v-9M10 14h4', save: 'M12 4v11M7 11l5 5 5-5M5 20h14',
 };
@@ -823,7 +823,8 @@ function openAgentMenu(anchor) {
   const cur = currentAgent();
   const choose = id => { closeMenu(); S.draftAgent = id; const a = agentById(id); if (a && a.providerId && providerById(a.providerId)) setPick(a.providerId, a.model || '', ''); renderMain(); };
   m.dataset.kind = 'agent'; m.anchor = anchor;
-  put(m, h('div', { class: 'wait' }, 'Répondre avec un agent'),
+  put(m, h('button', { class: 'item', type: 'button', onclick: () => { closeMenu(); choisirFichiers(); } }, icon('clip'), h('span', {}, 'Joindre des fichiers ou des photos')),
+    h('hr'), h('div', { class: 'wait' }, 'Répondre avec un agent'),
     ...S.agents.map(a => h('button', { class: 'item', type: 'button', onclick: () => choose(a.id) }, dot(COLORS[a.color]), h('span', {}, a.name), cur && cur.id === a.id && icon('check', 'check'))),
     h('button', { class: 'item', type: 'button', onclick: () => choose(null) }, dot('#444'), h('span', {}, 'Sans agent'), !cur && icon('check', 'check')),
     h('hr'), h('button', { class: 'item', type: 'button', onclick: () => go('agents') }, 'Gérer les agents…'));
@@ -982,11 +983,12 @@ function renderMain() {
   const input = h('textarea', { id: 'input', rows: 1, placeholder: prov ? 'Demander à ' + prov.name : 'Ajoute d’abord un connecteur', 'aria-label': 'Message', disabled: !prov, value: draft,
     oninput: e => { e.target.style.height = 'auto'; e.target.style.height = e.target.scrollHeight + 'px'; slashIdx = 0; slashUpdate(e.target); },
     onblur: () => setTimeout(() => { if (document.activeElement === $('#input')) return; const b = $('#slash'); if (b) b.classList.remove('show'); slashList = []; }, 120),
+    onpaste: e => { const f = [...(e.clipboardData && e.clipboardData.files || [])]; if (f.length) { e.preventDefault(); joindre(f); } },
     onkeydown: e => { if (slashKey(e, e.target)) return; if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } } });
   const submit = () => { const t = input.value.trim(); if (!t || S.live) return; input.value = ''; send(t); };
   const pill = h('div', { class: 'pill' + (conv ? ' up' : '') },
     h('div', { class: 'slash', id: 'slash', role: 'listbox', 'aria-label': 'Commandes' }),
-    h('button', { class: 'rb', type: 'button', 'data-plus': true, title: 'Choisir un agent', 'aria-label': 'Choisir un agent', onclick: e => openAgentMenu(e.currentTarget) }, icon('plus')),
+    h('button', { class: 'rb', type: 'button', 'data-plus': true, title: 'Joindre un fichier, choisir un agent', 'aria-label': 'Joindre un fichier ou choisir un agent', onclick: e => openAgentMenu(e.currentTarget) }, icon('plus')),
     input,
     prov && h('button', { class: 'agent', type: 'button', 'data-pick': true, onclick: e => openModelMenu(e.currentTarget, true) }, dot(TYPEC[prov.type]), h('span', { 'data-label': true }, pickLabel())),
     busy ? h('button', { class: 'rb send', type: 'button', title: 'Arrêter la réponse', 'aria-label': 'Arrêter la réponse', onclick: () => api('POST', `/api/conversations/${S.live.convId}/stop`).catch(e => toast(e.message)) }, icon('stop'))
@@ -1068,6 +1070,33 @@ async function listen(respPromise, id) {
     if (S.live && S.live.convId === id) { S.live = null; if (S.cur && S.cur.conv.id === id) openConv(id); }
   }
 }
+/* Files joined to the conversation (button + or paste): sent at once, shown in the conversation, and carried by the
+   next message. On a connector that runs on a linked device, they are written to its recus/ folder. */
+function choisirFichiers() {
+  const i = h('input', { type: 'file', multiple: true, style: 'display:none', onchange: () => { joindre([...i.files]); i.remove(); } });
+  document.body.append(i); i.click();
+}
+const enBase64 = f => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).replace(/^data:[^,]*,/, '')); r.onerror = () => ko(new Error('Lecture du fichier impossible')); r.readAsDataURL(f); });
+async function joindre(fichiers) {
+  if (S.live) return toast('Attends la fin de la réponse pour joindre un fichier');
+  const k = pick(); if (!k) return toast('Ajoute d’abord un connecteur');
+  for (const f of fichiers.slice(0, 10)) {
+    if (f.size > 10 * 1024 * 1024) { toast(`${f.name} : 10 Mo au plus`); continue; }
+    try {
+      if (!S.cur) S.cur = { conv: await api('POST', '/api/conversations', { projectId: S.project }), messages: [] };
+      const id = S.cur.conv.id;
+      toast(`Envoi de ${f.name}…`);
+      const r = await api('POST', `/api/conversations/${id}/fichiers`, { name: f.name || 'fichier', data: await enBase64(f), providerId: k.providerId });
+      if (!S.cur || S.cur.conv.id !== id) continue;
+      const der = S.cur.messages.at(-1);
+      if (der && der.id === r.message.id) Object.assign(der, r.message); else S.cur.messages.push(r.message);
+      if (!S.cur.conv.title) S.cur.conv.title = r.fichier.name;
+      if (!S.convs.some(c => c.id === id)) S.convs.unshift({ ...S.cur.conv, updatedAt: Date.now() });
+      toast(r.chemin ? `${r.fichier.name} joint, enregistré sur ${r.appareil}` : `${r.fichier.name} joint`);
+      renderSide(); renderMain();
+    } catch (e) { toast(e.message); }
+  }
+}
 async function send(text, regenerate) {
   if (S.live) return;
   const k = pick(); if (!k) return toast('Ajoute d’abord un connecteur');
@@ -1076,7 +1105,11 @@ async function send(text, regenerate) {
     if (!S.cur) S.cur = { conv: await api('POST', '/api/conversations', { projectId: S.project }), messages: [] };
     const id = S.cur.conv.id;
     if (regenerate) while (S.cur.messages.length && S.cur.messages.at(-1).role === 'assistant') S.cur.messages.pop();
-    else S.cur.messages.push({ role: 'user', content: text, ts: Date.now() });
+    else {
+      const der = S.cur.messages.at(-1);
+      if (der && der.role === 'user' && der.attente) { delete der.attente; der.content = text + '\n\n' + der.content; }
+      else S.cur.messages.push({ role: 'user', content: text, ts: Date.now() });
+    }
     if (!S.cur.conv.title && S.cur.messages[0]) S.cur.conv.title = S.cur.messages[0].content.replace(/\s+/g, ' ').slice(0, 60);
     Object.assign(S.cur.conv, { agentId: agent ? agent.id : null, providerId: k.providerId, model: k.model });
     S.draftAgent = undefined;
