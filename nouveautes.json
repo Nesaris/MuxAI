@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.18.1",
+    "date": "2026-12-08",
+    "points": [
+      "Telegram: while the AI works, the bot shows only that it is thinking and how many actions it took, never the commands or the half-written text; the full answer replaces it at the end. The details stay in MuxAI.",
+      "Telegram: /new asks which AI answers (each connector, for example Claude Code on a linked machine or the Hub AI), then which of its models; /model changes the model of the current conversation. Embedding models are never offered.",
+      "Telegram: a file sent to the bot shows in the conversation in MuxAI right away; the next message, from Telegram or from the web, says what to do with it.",
+      "Linked devices: a reply no longer stops with \"the device disconnected\" when MuxAI is redeployed or its proxy reloads for a few seconds. The task keeps running on the device and its output is sent again once MuxAI answers (device agent 5; a task is given up after two minutes without news)."
+    ]
+  },
+  {
     "version": "0.18.0",
     "date": "2026-12-08",
     "points": [
