@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.18.3",
+    "date": "2026-12-08",
+    "points": [
+      "Queue: a message written while a reply runs is no longer refused. It waits its turn (shown greyed with Remove on the web, \"Queued\" on Telegram) and goes out as soon as the reply ends, one message after the other.",
+      "Telegram: the thinking status stays in its own message; when the reply is done it disappears and the answer arrives as a new message at the bottom of the chat, so a message written meanwhile no longer hides it. Long answers come in several messages.",
+      "File preview: clicking a file in a conversation opens a preview instead of downloading it. Images are shown, HTML pages run in an isolated frame (like an artifact), text and code are displayed; the preview has a Download button."
+    ]
+  },
+  {
     "version": "0.18.2",
     "date": "2026-12-08",
     "points": [
