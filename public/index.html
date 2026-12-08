@@ -41,7 +41,7 @@ nav{padding:0 6px;display:grid;gap:2px}
 .find{margin:0 6px 6px;display:flex}
 .find input{flex:1;min-width:0;height:36px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:#141414;outline:0}
 .find input:focus{border-color:#555}
-.scroll{flex:1;overflow:auto;padding:0 6px 8px}
+.scroll{flex:1;min-height:0;overflow:auto;padding:0 6px 8px}.scroll nav{padding:0}.scroll .find{margin:0 0 6px}
 .sect{display:flex;align-items:center;justify-content:space-between;padding:22px 4px 8px 10px;color:var(--muted);font-size:14px;min-height:58px}
 .r{display:flex;align-items:center;gap:2px;border-radius:10px;padding-right:4px}
 .r:hover{background:var(--hover)}.r.on{background:var(--on)}
@@ -787,6 +787,7 @@ function renderSide() {
     h('div', { class: 'top' }, brand(),
       ib('search', 'Rechercher', () => { S.searching = !S.searching; if (!S.searching) S.results = null; renderSide(); const i = $('.find input'); if (i) i.focus(); }),
       ib('panel', 'Replier le panneau', fold)),
+    h('div', { class: 'scroll' },
     S.searching && h('div', { class: 'find' }, h('input', { type: 'search', placeholder: 'Rechercher dans les conversations', 'aria-label': 'Rechercher', oninput: e => {
       clearTimeout(searchTimer); const v = e.target.value.trim();
       searchTimer = setTimeout(async () => { try { S.results = v ? await api('GET', '/api/conversations?q=' + encodeURIComponent(v)) : null; drawRecents(); } catch (ex) { toast(ex.message); } }, 220);
@@ -801,7 +802,6 @@ function renderSide() {
       isAdmin() && navItem('git', 'GitHub', 'github', S.view === 'github'),
       navItem('check', ['Validations', S.validations > 0 && h('span', { class: 'badge', 'aria-label': S.validations + ' en attente' }, String(S.validations))], 'validations', S.view === 'validations'),
       navItem('dots', 'Réglages', 'settings', S.view === 'settings')),
-    h('div', { class: 'scroll' },
       h('div', { class: 'sect' }, 'Projets', ib('plus', 'Nouveau projet', () => go('project', {}), 'sm')),
       S.projects.length ? S.projects.map(p => h('div', { class: 'r' + (S.project === p.id ? ' on' : '') },
         h('button', { class: 't', type: 'button', 'aria-pressed': String(S.project === p.id), onclick: () => { S.project = S.project === p.id ? null : p.id; newChat(); } }, icon('folder'), h('span', {}, p.name)),
