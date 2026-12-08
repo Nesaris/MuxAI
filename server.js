@@ -218,8 +218,11 @@ function bootData(user) {
    L'agent installé sur un autre poste interroge le serveur en continu (connexion sortante, passe les NAT).
    Le serveur lui confie des commandes CLI à lancer et reçoit leur sortie au fil de l'eau. */
 const live = new Map();
-function dev(d) { let s = live.get(d.id); if (!s) live.set(d.id, s = { seen: 0, waiter: null, queue: [], cancels: [], jobs: new Map() }); return s; }
+function dev(d) { let s = live.get(d.id); if (!s) live.set(d.id, s = { seen: 0, vu: 0, waiter: null, queue: [], cancels: [], jobs: new Map() }); return s; }
 const online = d => Date.now() - dev(d).seen < 45000;
+// A running task is given up only when the device has sent nothing for two minutes: a proxy that reloads
+// (a redeploy in the Hub, a tunnel that reconnects) cuts the long poll for a few seconds, the agent comes back.
+const perdu = d => Date.now() - (dev(d).vu || 0) > 120000;
 const wake = s => { if (s.waiter) s.waiter(); };
 function runRemote(device, spec, signal, onChunk) {
   return new Promise((resolve, reject) => {
@@ -271,6 +274,16 @@ async function deposerSurAppareil(provider, nom, data, cwd) {
   if (!r || !r.chemin) throw new HttpError(502, 'The device did not save the file');
   return { chemin: r.chemin, appareil: device.name };
 }
+/** The owner's new message: it completes a message that only carried files (sent from Telegram), else it is a new one. */
+function messageUtilisateur(msgs, texte) {
+  const dernier = msgs.at(-1);
+  if (dernier && dernier.role === 'user' && dernier.attente) {
+    delete dernier.attente;
+    dernier.content = `${texte}\n\n${dernier.content}`; dernier.ts = Date.now();
+    return dernier;
+  }
+  const m = { id: newId(), role: 'user', content: texte, ts: Date.now() }; msgs.push(m); return m;
+}
 async function recupererFichiers(provider, conv, chemins, cwd) {
   const out = [];
   for (const p of chemins.filter(cheminRendable).slice(0, FICHIERS_MAX)) {
@@ -298,7 +311,7 @@ async function recupererFichiers(provider, conv, chemins, cwd) {
 }
 
 setInterval(() => {
-  for (const d of db.devices) { const s = dev(d); if (s.jobs.size && !online(d)) for (const j of [...s.jobs.values()]) j.fail(`L’appareil « ${d.name} » s’est déconnecté`); }
+  for (const d of db.devices) { const s = dev(d); if (s.jobs.size && perdu(d)) for (const j of [...s.jobs.values()]) j.fail(`L’appareil « ${d.name} » s’est déconnecté`); }
 }, 15000).unref();
 
 /* ───────────── Exécution des CLI (sur ce serveur ou sur un appareil) ───────────── */
@@ -1627,9 +1640,9 @@ R('POST', '/api/conversations/:id/messages', c => {
     if (!msgs.length) bad('Nothing to regenerate');
   } else {
     const content = str(b.content, 400000) || bad('Empty message');
-    msgs.push({ id: newId(), role: 'user', content, ts: Date.now() });
+    messageUtilisateur(msgs, content);
   }
-  if (!conv.title) conv.title = msgs[0].content.replace(/\s+/g, ' ').slice(0, 60);
+  if (!conv.title) conv.title = msgs[0].content.replace(/\n\n\[Attached file: [\s\S]*$/, '').replace(/\s+/g, ' ').slice(0, 60);
   Object.assign(conv, { agentId: agent ? agent.id : null, providerId: provider.id, model, modelLabel: modelLabel(provider, model), updatedAt: Date.now() });
   saveMsgs(conv.id, msgs); save();
   attach(startRun(conv, msgs, agent, provider, model, regenerate), c.res);
@@ -1739,6 +1752,20 @@ function demarrerTelegram() {
     if (!kb.length) return tgDire(chat, I18N.t(lang, 'No AI connector in MuxAI: add one (Claude Code, Codex, Ollama…) from MuxAI.'));
     return tgDire(chat, I18N.t(lang, 'Which AI should answer?'), { reply_markup: { inline_keyboard: kb } });
   }
+  // The models of a connector, as buttons (index into a list kept with the link: model ids can exceed Telegram's 64 bytes).
+  async function listerModeles(chat, r, lang, provider) {
+    let ids = [];
+    try { ids = ((await probe(provider)).models || []).map(m => m.id).filter(id => id && !/embed|bge|minilm|rerank/i.test(id)); }
+    catch { if (CLI.has(provider.type)) ids = manualModels(provider).map(m => m.id).filter(Boolean); }
+    if (CLI.has(provider.type)) ids = ['', ...ids.filter(Boolean)];
+    ids = [...new Set(ids)].slice(0, 16);
+    if (ids.length < 2) return null;
+    const conv = db.convs.find(c => c.id === r.l.conv && c.userId === r.u.id);
+    const actuel = conv && conv.providerId === provider.id ? conv.model || '' : null;
+    r.l.modeles = { prov: provider.id, ids }; save();
+    const kb = ids.map((id, i) => [{ text: (id === actuel ? '✅ ' : '') + (id ? modelLabel(provider, id) : I18N.t(lang, 'Default model')).slice(0, 48), callback_data: 'm:' + i }]);
+    return tgDire(chat, I18N.t(lang, 'Which model of {name}?', { name: provider.name }), { reply_markup: { inline_keyboard: kb } });
+  }
   async function envoyer(chat, { l, u }, texte, lang) {
     let conv = db.convs.find(c => c.id === l.conv && c.userId === u.id);
     if (!conv) { conv = tgNouvelleConv(u, l.prov); l.conv = conv.id; save(); }
@@ -1746,21 +1773,23 @@ function demarrerTelegram() {
     const provider = provPour(u, conv);
     if (!provider) return tgDire(chat, I18N.t(lang, 'No AI connector in MuxAI: add one (Claude Code, Codex, Ollama…) from MuxAI.'));
     const msgs = loadMsgs(conv.id);
-    // Files received just before this message, in this conversation, go with it.
-    const joints = (l.joints || []).filter(j => j.conv === conv.id);
-    if (l.joints && l.joints.length) { delete l.joints; save(); }
-    msgs.push({ id: newId(), role: 'user', content: joints.length ? `${texte}\n\n${joints.map(j => j.note).join('\n\n')}` : texte, ts: Date.now(), ...(joints.length ? { files: joints.map(j => j.fichier) } : {}) });
+    // Files received just before go with this message (they are already in the conversation, waiting for it).
+    messageUtilisateur(msgs, texte);
     if (!conv.title) conv.title = texte.replace(/\s+/g, ' ').slice(0, 60);
     // No model picked anywhere yet: the first chat model the connector offers (Telegram has no model picker).
     const model = (conv.providerId === provider.id && conv.model) || derniere(u, c => c.providerId === provider.id && c.model)?.model || await modeleParDefaut(provider);
     Object.assign(conv, { providerId: provider.id, model, modelLabel: modelLabel(provider, model), updatedAt: Date.now() });
     saveMsgs(conv.id, msgs); save();
-    const m = await tgDire(chat, '✍️ …'), mid = m && m.message_id;
-    const run = startRun(conv, msgs, null, provider, model, false);
-    let dernier = '', avant = 0, minuteur = null, fini = false;
+    const enCours = () => I18N.t(lang, '💭 Thinking…') + (run && run.tools.length ? ` · ${I18N.t(lang, '{n} actions', { n: run.tools.length })}` : '');
+    let run = null;
+    const m = await tgDire(chat, enCours()), mid = m && m.message_id;
+    run = startRun(conv, msgs, null, provider, model, false);
+    let dernier = enCours(), avant = 0, minuteur = null, fini = false;
+    // While it works: that it works (and how many actions), never the commands or the half-written text.
+    // Once done: the answer alone. The details stay in MuxAI.
     const rendu = erreur => {
-      const outils = run.tools.map(t => `⚙︎ ${t.name}${t.detail ? ' ' + t.detail : ''}`).join('\n');
-      return ((outils ? outils + '\n\n' : '') + (run.text || (fini ? '' : '…')) + (erreur ? `\n\n⚠️ ${I18N.t(lang, erreur)}` : '')).slice(0, 3900) || '…';
+      if (!fini) return enCours();
+      return ((run.text || '') + (erreur ? `\n\n⚠️ ${I18N.t(lang, erreur)}` : '')).slice(0, 3900) || '…';
     };
     const pousser = () => {
       if (fini || !mid) return;
@@ -1816,7 +1845,14 @@ function demarrerTelegram() {
       note = lisible ? `[Attached file: ${nom}]\n\`\`\`\n${data.toString('utf8')}\n\`\`\`` : `[Attached file: ${nom} (${fichier.type}, ${data.length} bytes), not readable by this connector]`;
       accuse = I18N.t(lang, '📎 Received: {name}.', { name: nom });
     }
-    l.joints = [...(l.joints || []).filter(j => j.conv === conv.id), { conv: conv.id, note, fichier }].slice(-5); save();
+    // In the conversation right away (MuxAI shows it), waiting for the message that says what to do with it.
+    if (runs.has(conv.id)) return tgDire(chat, I18N.t(lang, '⏳ A reply is already running in this conversation.'));
+    const msgs = loadMsgs(conv.id), dernier = msgs.at(-1);
+    if (dernier && dernier.role === 'user' && dernier.attente) { dernier.content += `\n\n${note}`; dernier.files = [...(dernier.files || []), fichier]; }
+    else msgs.push({ id: newId(), role: 'user', content: note, files: [fichier], attente: true, ts: Date.now() });
+    if (!conv.title) conv.title = nom.slice(0, 60);
+    conv.updatedAt = Date.now();
+    saveMsgs(conv.id, msgs); save();
     if (texte) return envoyer(chat, rl, texte, lang);
     return tgDire(chat, `${accuse} ${I18N.t(lang, 'Tell me what to do with it.')}`);
   }
@@ -1825,7 +1861,7 @@ function demarrerTelegram() {
       const q = u.callback_query, chat = q.message && q.message.chat.id, data = String(q.data || '');
       tgApi('answerCallbackQuery', { callback_query_id: q.id });
       const r = tgLien(q.from && q.from.id), lang = tgLang(q.from); if (!r || !chat) return;
-      if (data === 'new') { r.l.conv = tgNouvelleConv(r.u, r.l.prov).id; save(); return tgDire(chat, I18N.t(lang, NOUVELLE)); }
+      if (data === 'new') { r.l.conv = tgNouvelleConv(r.u, r.l.prov).id; save(); await tgDire(chat, I18N.t(lang, NOUVELLE)); return listerIA(chat, r, lang); }
       if (data.startsWith('p:')) {
         const p = db.providers.find(x => x.id === data.slice(2) && canUse(r.u, x));
         if (!p) return;
@@ -1833,7 +1869,19 @@ function demarrerTelegram() {
         const conv = db.convs.find(c => c.id === r.l.conv && c.userId === r.u.id);
         if (conv && conv.providerId !== p.id) Object.assign(conv, { providerId: p.id, model: '', modelLabel: modelLabel(p, '') });
         save();
-        return tgDire(chat, I18N.t(lang, '✅ {name} answers from now on.', { name: p.name }));
+        await tgDire(chat, I18N.t(lang, '✅ {name} answers from now on.', { name: p.name }));
+        return listerModeles(chat, r, lang, p);
+      }
+      if (data.startsWith('m:')) {
+        const choix = r.l.modeles, i = Number(data.slice(2));
+        const p = choix && db.providers.find(x => x.id === choix.prov && canUse(r.u, x));
+        if (!p || !Number.isInteger(i) || i < 0 || i >= choix.ids.length) return tgDire(chat, I18N.t(lang, 'This choice has expired: /model to pick again.'));
+        let conv = db.convs.find(c => c.id === r.l.conv && c.userId === r.u.id);
+        if (!conv) { conv = tgNouvelleConv(r.u, p.id); r.l.conv = conv.id; }
+        const model = choix.ids[i];
+        Object.assign(conv, { providerId: p.id, model, modelLabel: modelLabel(p, model) });
+        r.l.prov = p.id; save();
+        return tgDire(chat, I18N.t(lang, '✅ {name} answers from now on.', { name: `${p.name} · ${model ? modelLabel(p, model) : I18N.t(lang, 'Default model')}` }));
       }
       const conv = data.startsWith('o:') && db.convs.find(c => c.id === data.slice(2) && c.userId === r.u.id);
       if (conv) { r.l.conv = conv.id; save(); return tgDire(chat, OUVERTE(lang, conv)); }
@@ -1850,8 +1898,13 @@ function demarrerTelegram() {
     if (!texte) return;
     if (/^\/start\b/.test(texte)) return tgDire(m.chat.id, I18N.t(lang, 'MuxAI linked (account {name}). /chat to pick a conversation, /new to open one, /ai to choose which AI answers, or just type.', { name: r.u.name }));
     if (/^\/chat\b/.test(texte)) return listerChats(m.chat.id, r.u, lang);
-    if (/^\/new\b/.test(texte)) { r.l.conv = tgNouvelleConv(r.u, r.l.prov).id; save(); return tgDire(m.chat.id, I18N.t(lang, NOUVELLE)); }
-    if (/^\/(ai|ia|model)\b/.test(texte)) return listerIA(m.chat.id, r, lang);
+    if (/^\/new\b/.test(texte)) { r.l.conv = tgNouvelleConv(r.u, r.l.prov).id; save(); await tgDire(m.chat.id, I18N.t(lang, NOUVELLE)); return listerIA(m.chat.id, r, lang); }
+    if (/^\/model\b/.test(texte)) {
+      const conv = db.convs.find(c => c.id === r.l.conv && c.userId === r.u.id), p = provPour(r.u, conv || {});
+      if (!p) return tgDire(m.chat.id, I18N.t(lang, 'No AI connector in MuxAI: add one (Claude Code, Codex, Ollama…) from MuxAI.'));
+      return (await listerModeles(m.chat.id, r, lang, p)) || tgDire(m.chat.id, I18N.t(lang, '{name} has a single model.', { name: p.name }));
+    }
+    if (/^\/(ai|ia)\b/.test(texte)) return listerIA(m.chat.id, r, lang);
     return envoyer(m.chat.id, r, texte, lang);
   }
   let offset = 0;
@@ -1868,7 +1921,7 @@ function demarrerTelegram() {
   })();
   tgApi('getMe').then(me => { if (me) tg.bot = '@' + me.username; });
   // The bot's command list, in each language (Telegram shows the one matching the app's language, else English).
-  for (const lang of I18N.LANGS) tgApi('setMyCommands', { commands: [{ command: 'chat', description: I18N.t(lang, 'Pick a conversation') }, { command: 'new', description: I18N.t(lang, 'Open a new conversation') }, { command: 'ai', description: I18N.t(lang, 'Choose which AI answers') }], ...(lang === 'en' ? {} : { language_code: lang }) });
+  for (const lang of I18N.LANGS) tgApi('setMyCommands', { commands: [{ command: 'chat', description: I18N.t(lang, 'Pick a conversation') }, { command: 'new', description: I18N.t(lang, 'Open a new conversation') }, { command: 'ai', description: I18N.t(lang, 'Choose which AI answers') }, { command: 'model', description: I18N.t(lang, 'Choose the model') }], ...(lang === 'en' ? {} : { language_code: lang }) });
   if (/^https:\/\//.test(PUBLIC_URL)) tgApi('setChatMenuButton', { menu_button: { type: 'web_app', text: 'MuxAI', web_app: { url: PUBLIC_URL + '/miniapp' } } });
   console.log('Telegram : bot actif' + (/^https:\/\//.test(PUBLIC_URL) ? `, mini-application sur ${PUBLIC_URL}/miniapp` : ''));
 }
@@ -1951,7 +2004,7 @@ const server = http.createServer(async (req, res) => {
       const t = /^Bearer\s+([\w-]+)$/.exec(req.headers.authorization || '');
       device = t && db.devices.find(d => d.tokenHash === sha(t[1]));
       if (!device) bad('Invalid device token', 401);
-      dev(device).seen = Date.now();
+      dev(device).seen = dev(device).vu = Date.now();
     } else {
       // Anti-CSRF : cookie SameSite=Strict, origine identique exigée, et refus de toute requête qu'un autre site a déclenchée.
       const origin = req.headers.origin, site = req.headers['sec-fetch-site'];

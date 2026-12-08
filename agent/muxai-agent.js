@@ -47,14 +47,14 @@ function version(cmd) {
     } catch { resolve(null); }
   });
 }
-const info = { hostname: os.hostname(), platform: `${os.platform()} ${os.arch()}`, version: '4', clis: [] };
+const info = { hostname: os.hostname(), platform: `${os.platform()} ${os.arch()}`, version: '5', clis: [] };
 async function detect() { const found = []; for (const c of ALLOW) { const v = await version(c); if (v) found.push(`${c} ${v}`); } info.clis = found; }
 
 /* A file the CLI just wrote, sent back to MuxAI. Only inside the home or working folder, never a hidden folder
    (.ssh, .claude, .muxai, .git…), a key or an env file, at most 2.5 MB. */
 const OCTETS = 2.5 * 1024 * 1024;
 async function lire(job) {
-  const fin = body => post('/api/device/done', { id: job.id, ...body }, 60000).catch(e => log('envoi impossible :', e.message));
+  const fin = body => post('/api/device/done', { id: job.id, ...body }, 60000).catch(() => sleep(3000).then(() => post('/api/device/done', { id: job.id, ...body }, 60000))).catch(e => log('envoi impossible :', e.message));
   try {
     const p = String(job.lire || '');
     const base = job.cwd && fs.existsSync(job.cwd) ? job.cwd : DIR;
@@ -74,7 +74,7 @@ async function lire(job) {
    never over an existing file, at most 10 MB, and only inside the home or working folder. */
 const RECU = 10 * 1024 * 1024;
 async function ecrire(job) {
-  const fin = body => post('/api/device/done', { id: job.id, ...body }, 60000).catch(e => log('envoi impossible :', e.message));
+  const fin = body => post('/api/device/done', { id: job.id, ...body }, 60000).catch(() => sleep(3000).then(() => post('/api/device/done', { id: job.id, ...body }, 60000))).catch(e => log('envoi impossible :', e.message));
   try {
     const nom = String(job.ecrire || '');
     if (!nom || nom !== path.basename(nom) || /[\\/\0]/.test(nom) || nom.startsWith('.') || nom.length > 120 || /\.(key|pem|p12|pfx|env|kdbx)$/i.test(nom)) return fin({ error: 'Nom de fichier refusé' });
@@ -100,7 +100,15 @@ function run(job) {
   if (job.lire) return lire(job);
   if (job.ecrire) return ecrire(job);
   let chain = Promise.resolve(), buf = '', timer = null, err = '';
-  const send = (route, body) => { chain = chain.then(() => post(route, body, 20000)).catch(e => log('envoi impossible :', e.message)); return chain; };
+  // Output is sent in order and never dropped: when the server is briefly unreachable (redeploy, proxy reload), each
+  // piece is retried for up to two minutes before giving up.
+  const envoi = async (route, body) => {
+    for (let essai = 0, attente = 1000, fin = Date.now() + 120000; ; essai++) {
+      try { return await post(route, body, 20000); }
+      catch (e) { if (Date.now() + attente > fin) { log('envoi impossible :', e.message); return; } if (!essai) log('serveur injoignable, nouvel essai…', e.message); await sleep(attente); attente = Math.min(attente * 2, 10000); }
+    }
+  };
+  const send = (route, body) => { chain = chain.then(() => envoi(route, body)); return chain; };
   const flushOut = () => { clearTimeout(timer); timer = null; if (buf) { const data = buf; buf = ''; send('/api/device/out', { id: job.id, data }); } };
   const finish = body => { running.delete(job.id); flushOut(); send('/api/device/done', { id: job.id, ...body }); };
   send('/api/device/out', { id: job.id, data: '' }); // accusé de réception

@@ -15,7 +15,7 @@ const appels = [], file = [], fichiersTg = {};
 let idMsg = 0;
 const faux = http.createServer((req, res) => {
   let b = ''; req.on('data', d => { b += d; }); req.on('end', () => {
-    if (req.url === '/v1/models') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ data: [{ id: 'aa-embed-text' }, { id: 'modele-par-defaut' }] })); }
+    if (req.url === '/v1/models') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ data: [{ id: 'aa-embed-text' }, { id: 'modele-par-defaut' }, { id: 'zz-modele' }] })); }
     if (req.url === '/v1/chat/completions') { faux.dernierModele = JSON.parse(b || '{}').model; faux.dernierCorps = JSON.parse(b || '{}');
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
       const morceaux = ['Bon', 'jour', ' depuis', ' Telegram', ' !'];
@@ -127,10 +127,11 @@ test('une vraie réponse s’écrit en direct dans Telegram et se retrouve dans 
   const lien = (await req('GET', '/api/telegram')).corps.relies; assert.equal(lien.length, 1);
   const avant = appels.length;
   ecrire(MOI, 'salut, réponds-moi');
-  const enCours = await attendre(a => appels.indexOf(a) >= avant && a.methode === 'sendMessage' && a.corps.chat_id === MOI.id && a.corps.text === '✍️ …');
-  assert.ok(enCours, 'un message « en train d’écrire » part tout de suite');
+  const enCours = await attendre(a => appels.indexOf(a) >= avant && a.methode === 'sendMessage' && a.corps.chat_id === MOI.id && a.corps.text === '💭 Thinking…');
+  assert.ok(enCours, 'un message « en réflexion » part tout de suite');
   const fin = await attendre(a => appels.indexOf(a) >= avant && a.methode === 'editMessageText' && a.corps.text === 'Bonjour depuis Telegram !', 6000);
-  assert.ok(fin, 'puis il est réécrit jusqu’à la réponse complète');
+  assert.ok(fin, 'puis il est remplacé par la réponse complète');
+  assert.deepEqual([...new Set(appels.slice(avant).filter(a => a.methode === 'editMessageText' && a.corps.chat_id === MOI.id).map(a => a.corps.text))], ['Bonjour depuis Telegram !'], 'ni texte à moitié écrit ni commandes : seulement la réponse finale');
   const convs = (await req('GET', '/api/conversations')).corps;
   const tgConv = convs.find(c => c.title === 'salut, réponds-moi');
   assert.ok(tgConv, 'la conversation de Telegram apparaît dans MuxAI');
@@ -151,19 +152,62 @@ test('/ai : le choix de l’IA qui répond, depuis Telegram', async () => {
   assert.ok(await attendre(a => appels.indexOf(a) >= n && a.methode === 'sendMessage' && /Essai answers from now on/.test(a.corps.text)));
 });
 
+test('/new : choisir l’IA puis le modèle depuis Telegram', async () => {
+  const avant = appels.length;
+  ecrire(MOI, '/new');
+  const ia = await attendre(a => appels.indexOf(a) >= avant && a.methode === 'sendMessage' && a.corps.reply_markup && /AI should answer/.test(a.corps.text));
+  assert.ok(ia, 'une nouvelle conversation propose tout de suite le choix de l’IA');
+  const btn = ia.corps.reply_markup.inline_keyboard.flat().find(b => /Essai/.test(b.text));
+  const n = appels.length;
+  file.push({ update_id: ++idUpd, callback_query: { id: 'cq-n', from: MOI, data: btn.callback_data, message: { message_id: 1, chat: { id: MOI.id } } } });
+  const modeles = await attendre(a => appels.indexOf(a) >= n && a.methode === 'sendMessage' && a.corps.reply_markup && /Which model of Essai/.test(a.corps.text));
+  assert.ok(modeles, 'puis le choix du modèle');
+  const noms = modeles.corps.reply_markup.inline_keyboard.flat().map(b => b.text.replace(/^✅ /, ''));
+  assert.deepEqual(noms, ['modele-par-defaut', 'zz-modele'], 'pas de modèle d’embeddings');
+  const z = modeles.corps.reply_markup.inline_keyboard.flat().find(b => /zz-modele/.test(b.text));
+  assert.match(z.callback_data, /^m:\d+$/);
+  const k = appels.length;
+  file.push({ update_id: ++idUpd, callback_query: { id: 'cq-m', from: MOI, data: z.callback_data, message: { message_id: 1, chat: { id: MOI.id } } } });
+  assert.ok(await attendre(a => appels.indexOf(a) >= k && a.methode === 'sendMessage' && /Essai · zz-modele answers from now on/.test(a.corps.text)));
+  const j = appels.length;
+  ecrire(MOI, 'avec le modèle choisi');
+  assert.ok(await attendre(a => appels.indexOf(a) >= j && a.methode === 'editMessageText' && a.corps.text === 'Bonjour depuis Telegram !', 6000));
+  assert.equal(faux.dernierModele, 'zz-modele');
+  // /model : le même choix pour la conversation en cours ; un index inconnu ne fait rien.
+  const q = appels.length;
+  ecrire(MOI, '/model');
+  assert.ok(await attendre(a => appels.indexOf(a) >= q && a.corps.reply_markup && /Which model of Essai/.test(a.corps.text || '')));
+  const w = appels.length;
+  file.push({ update_id: ++idUpd, callback_query: { id: 'cq-x', from: MOI, data: 'm:99', message: { message_id: 1, chat: { id: MOI.id } } } });
+  assert.ok(await attendre(a => appels.indexOf(a) >= w && /choice has expired/.test(a.corps.text || '')));
+  // De retour au modèle par défaut pour la suite des essais.
+  const back = (await attendre(a => appels.indexOf(a) >= q && a.corps.reply_markup && /Which model of Essai/.test(a.corps.text || ''))).corps.reply_markup.inline_keyboard.flat().find(b => /modele-par-defaut/.test(b.text));
+  const v = appels.length;
+  file.push({ update_id: ++idUpd, callback_query: { id: 'cq-b', from: MOI, data: back.callback_data, message: { message_id: 1, chat: { id: MOI.id } } } });
+  assert.ok(await attendre(a => appels.indexOf(a) >= v && /answers from now on/.test(a.corps.text || '')));
+});
+
 test('fichier envoyé au bot : gardé, puis joint au message suivant (connecteur d’API : texte inclus)', async () => {
+  const n0 = appels.length;
+  ecrire(MOI, '/new');
+  assert.ok(await attendre(a => appels.indexOf(a) >= n0 && a.corps.reply_markup && /AI should answer/.test(a.corps.text || '')));
   const avant = appels.length;
   envoyerFichier(MOI, 'notes.txt', 'Ligne une\nLigne deux');
   const recu = await attendre(a => appels.indexOf(a) >= avant && a.methode === 'sendMessage' && a.corps.chat_id === MOI.id && /Received: notes\.txt/.test(a.corps.text));
   assert.ok(recu, 'le bot accuse réception et demande quoi en faire');
   assert.match(recu.corps.text, /Tell me what to do with it/);
+  // Visible dans MuxAI tout de suite, avant même le message qui dit quoi en faire.
+  const tout = (await req('GET', '/api/conversations')).corps.find(c => c.title === 'notes.txt');
+  const deja = (await req('GET', `/api/conversations/${tout.id}`)).corps.messages;
+  assert.deepEqual(deja.map(m => [m.role, (m.files || []).map(f => f.name)]), [['user', ['notes.txt']]]);
   const n = appels.length;
   ecrire(MOI, 'résume ce fichier');
   assert.ok(await attendre(a => appels.indexOf(a) >= n && a.methode === 'editMessageText' && a.corps.text === 'Bonjour depuis Telegram !', 6000));
   const dernier = faux.dernierCorps.messages.at(-1).content;
   assert.match(dernier, /^résume ce fichier\n\n\[Attached file: notes\.txt\]/);
   assert.match(dernier, /Ligne une\nLigne deux/);
-  const conv = (await req('GET', '/api/conversations')).corps.find(c => c.title === 'résume ce fichier') || (await req('GET', '/api/conversations')).corps[0];
+  const conv = (await req('GET', '/api/conversations')).corps.find(c => c.title === 'notes.txt');
+  assert.ok(conv, 'la conversation prend le nom du fichier');
   const msgs = (await req('GET', `/api/conversations/${conv.id}`)).corps.messages;
   const u = msgs.filter(m => m.role === 'user').at(-1);
   assert.equal(u.files.length, 1); assert.equal(u.files[0].name, 'notes.txt');
@@ -191,16 +235,17 @@ test('fichier envoyé au bot avec un connecteur sur un appareil : écrit dans re
   const agent = spawn(process.execPath, [path.join(racine, 'agent', 'muxai-agent.js'), '--server', base, '--token', d.token, '--dir', dossier], { stdio: 'ignore' });
   try {
     const fin = Date.now() + 8000;
-    while (Date.now() < fin && !(await req('GET', '/api/devices')).corps.some(x => x.id === d.id && x.info && x.info.version === '4')) await new Promise(r => setTimeout(r, 100));
+    while (Date.now() < fin && !(await req('GET', '/api/devices')).corps.some(x => x.id === d.id && x.info && Number(x.info.version) >= 4)) await new Promise(r => setTimeout(r, 100));
     const p = await req('POST', '/api/providers', { type: 'claude-code', name: 'Poste', deviceId: d.id });
     assert.equal(p.code, 200, JSON.stringify(p.corps));
     const n = appels.length;
     file.push({ update_id: ++idUpd, callback_query: { id: 'cq2', from: MOI, data: 'p:' + p.corps.id, message: { message_id: 1, chat: { id: MOI.id } } } });
     assert.ok(await attendre(a => appels.indexOf(a) >= n && /Poste answers from now on/.test(a.corps.text || '')));
+    assert.ok(await attendre(a => appels.indexOf(a) >= n && /Which model of Poste/.test(a.corps.text || ''), 15000), 'les modèles de Claude Code, défaut compris');
     for (const [nom, attendu] of [['design.html', 'design.html'], ['design.html', 'design-1.html'], ['../../.ssh/authorized_keys', 'authorized_keys'], ['.env', 'env']]) {
       const avant = appels.length;
       envoyerFichier(MOI, nom, '<p>' + attendu + '</p>');
-      const recu = await attendre(a => appels.indexOf(a) >= avant && a.methode === 'sendMessage' && /Received:|⚠️/.test(a.corps.text), 8000);
+      const recu = await attendre(a => appels.indexOf(a) >= avant && a.methode === 'sendMessage' && /Received:|⚠️/.test(a.corps.text), 15000);
       assert.ok(recu, nom);
       assert.match(recu.corps.text, new RegExp(`saved on Poste fichiers in .*recus/${attendu.replace('.', '\\.')}\\.`), recu.corps.text);
       assert.equal(fs.readFileSync(path.join(dossier, 'recus', attendu), 'utf8'), '<p>' + attendu + '</p>');
