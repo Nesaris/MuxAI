@@ -597,7 +597,7 @@ const rendre = b => b.map(x => x.h).join('');
 function md(src, depth = 0) { return rendre(blocs(String(src).replace(/\r|\u0000/g, '').split('\n'), depth)); }
 
 /* ───────── État ───────── */
-const S = { me: null, setup: false, openSignup: false, providers: [], agents: [], projects: [], convs: [], devices: [], mcps: [],
+const S = { me: null, setup: false, openSignup: false, providers: [], agents: [], projects: [], convs: [], devices: [], mcps: [], skills: [], draftSkills: [], draftMcps: null,
   view: 'chat', edit: null, project: null, cur: null, live: null, results: null, searching: false, renaming: null, folded: false,
   pick: null, draftAgent: undefined, models: {}, ac: null, newDevice: null, mcpSetup: null };
 const TYPES = { 'claude-code': 'Claude Code', codex: 'Codex', ollama: 'Ollama', openai: 'API compatible OpenAI' };
@@ -766,6 +766,7 @@ function renderSide() {
       isAdmin() && navItem('plug', 'Connecteurs', 'connectors', S.view === 'connectors'),
       isAdmin() && navItem('screen', 'Appareils', 'devices', S.view === 'devices'),
       isAdmin() && navItem('tool', 'Outils MCP', 'mcp', S.view === 'mcp'),
+      navItem('box', 'Skills', 'skills', S.view === 'skills'),
       isAdmin() && navItem('git', 'GitHub', 'github', S.view === 'github'),
       navItem('dots', 'Réglages', 'settings', S.view === 'settings')),
     h('div', { class: 'scroll' },
@@ -831,12 +832,32 @@ function openModelMenu(anchor, above) {
   m.dataset.kind = 'model'; m.anchor = anchor; openKeys.clear(); drawModelMenu(); m.classList.add('show'); placeMenu(anchor, above, 270 + 230 + 230);
   S.providers.forEach(p => loadModels(p.id));
 }
-function openAgentMenu(anchor) {
-  const m = $('#menu'); if (m.classList.contains('show') && m.dataset.kind === 'agent') return closeMenu();
+/* Skills and MCP tools of the conversation, ticked from the + menu (before the first message: kept as a draft). */
+const skillsDuFil = () => (S.cur ? S.cur.conv.skillIds || [] : S.draftSkills);
+const mcpsDuFil = () => { const k = pick(), p = k && providerById(k.providerId), tous = (p && p.mcpIds) || []; const choix = S.cur ? S.cur.conv.mcpIds : S.draftMcps; return Array.isArray(choix) ? tous.filter(id => choix.includes(id)) : tous; };
+async function regler(champ, valeur) {
+  if (!S.cur) { if (champ === 'skillIds') S.draftSkills = valeur; else S.draftMcps = valeur; return; }
+  try { Object.assign(S.cur.conv, await api('PATCH', '/api/conversations/' + S.cur.conv.id, { [champ]: valeur })); } catch (e) { toast(e.message); }
+}
+function menuSkills() {
+  const k = pick(), p = k && providerById(k.providerId), mcps = ((p && p.mcpIds) || []).map(id => S.mcps.find(m => m.id === id)).filter(Boolean);
+  const coche = (actif, libelle, bascule) => h('button', { class: 'item', type: 'button', onclick: async e => { e.stopPropagation(); await bascule(); openAgentMenu($('[data-plus]'), true); } }, h('span', {}, libelle), actif && icon('check', 'check'));
+  const sk = skillsDuFil(), mc = mcpsDuFil();
+  return [
+    h('hr'), h('div', { class: 'wait' }, 'Skills'),
+    ...S.skills.map(x => coche(sk.includes(x.id), x.titre, () => regler('skillIds', sk.includes(x.id) ? sk.filter(i => i !== x.id) : [...sk, x.id]))),
+    h('button', { class: 'item', type: 'button', onclick: () => go('skills') }, S.skills.length ? 'Gérer les skills…' : 'Installer un skill…'),
+    mcps.length && [h('hr'), h('div', { class: 'wait' }, 'Connecteurs (outils MCP)'),
+      ...mcps.map(m => coche(mc.includes(m.id), m.name, () => regler('mcpIds', mc.includes(m.id) ? mc.filter(i => i !== m.id) : [...mc, m.id])))],
+  ];
+}
+function openAgentMenu(anchor, garder) {
+  const m = $('#menu'); if (!garder && m.classList.contains('show') && m.dataset.kind === 'agent') return closeMenu();
   const cur = currentAgent();
   const choose = id => { closeMenu(); S.draftAgent = id; const a = agentById(id); if (a && a.providerId && providerById(a.providerId)) setPick(a.providerId, a.model || '', ''); renderMain(); };
   m.dataset.kind = 'agent'; m.anchor = anchor;
   put(m, h('button', { class: 'item', type: 'button', onclick: () => { closeMenu(); choisirFichiers(); } }, icon('clip'), h('span', {}, 'Joindre des fichiers ou des photos')),
+    ...menuSkills(),
     h('hr'), h('div', { class: 'wait' }, 'Répondre avec un agent'),
     ...S.agents.map(a => h('button', { class: 'item', type: 'button', onclick: () => choose(a.id) }, dot(COLORS[a.color]), h('span', {}, a.name), cur && cur.id === a.id && icon('check', 'check'))),
     h('button', { class: 'item', type: 'button', onclick: () => choose(null) }, dot('#444'), h('span', {}, 'Sans agent'), !cur && icon('check', 'check')),
@@ -1133,7 +1154,7 @@ async function joindre(fichiers) {
   for (const f of fichiers.slice(0, 10)) {
     if (f.size > 10 * 1024 * 1024) { toast(`${f.name} : 10 Mo au plus`); continue; }
     try {
-      if (!S.cur) S.cur = { conv: await api('POST', '/api/conversations', { projectId: S.project }), messages: [] };
+      if (!S.cur) S.cur = { conv: await nouvelleConv(), messages: [] };
       const id = S.cur.conv.id;
       toast(`Envoi de ${f.name}…`);
       const r = await api('POST', `/api/conversations/${id}/fichiers`, { name: f.name || 'fichier', data: await enBase64(f), providerId: k.providerId });
@@ -1147,12 +1168,19 @@ async function joindre(fichiers) {
     } catch (e) { toast(e.message); }
   }
 }
+async function nouvelleConv() {
+  let c = await api('POST', '/api/conversations', { projectId: S.project });
+  const reglages = { ...(S.draftSkills.length ? { skillIds: S.draftSkills } : {}), ...(Array.isArray(S.draftMcps) ? { mcpIds: S.draftMcps } : {}) };
+  if (Object.keys(reglages).length) c = await api('PATCH', '/api/conversations/' + c.id, reglages);
+  S.draftSkills = []; S.draftMcps = null;
+  return c;
+}
 async function send(text, regenerate) {
   if (S.live) return;
   const k = pick(); if (!k) return toast('Ajoute d’abord un connecteur');
   const prov = providerById(k.providerId), agent = currentAgent();
   try {
-    if (!S.cur) S.cur = { conv: await api('POST', '/api/conversations', { projectId: S.project }), messages: [] };
+    if (!S.cur) S.cur = { conv: await nouvelleConv(), messages: [] };
     const id = S.cur.conv.id;
     if (regenerate) while (S.cur.messages.length && S.cur.messages.at(-1).role === 'assistant') S.cur.messages.pop();
     else {
@@ -1186,7 +1214,7 @@ const row = (lead, title, meta, ...right) => h('div', { class: 'row' }, lead, h(
 const back = view => () => go(view);
 async function saved(view) { await reload(); go(view); }
 const del = (label, url, view, after) => armed(label, async () => { try { await api('DELETE', url); if (after) after(); await saved(view); } catch (e) { toast(e.message); } }, '');
-const TITLES = { agents: 'Agents', connectors: 'Connecteurs', devices: 'Appareils', mcp: 'Outils MCP', github: 'GitHub', settings: 'Réglages', project: 'Projet' };
+const TITLES = { agents: 'Agents', connectors: 'Connecteurs', devices: 'Appareils', mcp: 'Outils MCP', skills: 'Skills', github: 'GitHub', settings: 'Réglages', project: 'Projet' };
 
 const BRANDS = [
   { k: 'claude-code', n: 'Claude Code', d: 'Ton abonnement Claude, via le CLI', type: 'claude-code', name: 'Claude', install: 'npm install -g @anthropic-ai/claude-code' },
@@ -1481,6 +1509,26 @@ function mcpCatalog(w) {
 }
 
 const pages = {
+  skills() {
+    const install = async (corps, bouton) => {
+      bouton.disabled = true; const avant = bouton.textContent; bouton.textContent = 'Installation…';
+      try { const r = await api('POST', '/api/skills', corps); await reload(); toast(r.skills.map(k => k.titre).join(', ') + ' installé'); renderMain(); }
+      catch (e) { toast(e.message); bouton.disabled = false; bouton.textContent = avant; }
+    };
+    const lien = h('input', { type: 'url', placeholder: 'https://github.com/compte/depot', 'aria-label': 'Lien GitHub du skill', style: 'flex:1;min-width:0' });
+    const ok = h('button', { class: 'btn', type: 'button', onclick: () => { const u = lien.value.trim(); if (u) install({ url: u }, ok); } }, 'Installer');
+    const fic = h('button', { class: 'btn', type: 'button', onclick: () => {
+      const i = h('input', { type: 'file', accept: '.md,.zip,.skill', style: 'display:none', onchange: async () => { const f = i.files[0]; i.remove(); if (f) install({ name: f.name, data: await enBase64(f) }, fic); } });
+      document.body.append(i); i.click(); } }, 'Depuis un fichier');
+    return [
+      h('p', {}, 'Un skill apprend à l’IA une façon de faire (audit, rédaction, procédure…). Installe-le depuis un lien GitHub ou un fichier (SKILL.md, .zip, .skill), puis choisis-le dans une conversation avec le bouton +.'),
+      isAdmin() && h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 22px' }, lien, ok, fic),
+      S.skills.length ? S.skills.map(k => row(h('span', { class: 'ficon' }, 'SKILL'), k.titre, k.description || k.source,
+        isAdmin() && ib('trash', 'Retirer ' + k.titre, async () => { try { await api('DELETE', '/api/skills/' + k.id); await reload(); renderMain(); } catch (e) { toast(e.message); } }, 'sm')))
+        : h('p', { class: 'muted' }, 'Aucun skill installé.'),
+    ];
+  },
+
   agents(edit) {
     if (edit) return [head(edit.id ? 'Modifier l’agent' : 'Nouvel agent'), h('p', {}, 'Un agent est un profil : un nom et des consignes, avec éventuellement un modèle attitré.'), form([
       { k: 'name', label: 'Nom', ph: 'ex. Relecteur de code' },

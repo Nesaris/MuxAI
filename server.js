@@ -8,6 +8,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const I18N = require('./i18n');
 const { spawn } = require('node:child_process');
+const zlib = require('node:zlib');
 
 const PORT = Number(process.env.PORT) || 8787;
 const HOST = process.env.HOST || '127.0.0.1';
@@ -45,7 +46,7 @@ function unseal(text) {
   try { return Buffer.concat([d.update(raw.subarray(28)), d.final()]).toString('utf8'); }
   catch { throw new Error('Déchiffrement impossible : MUXAI_KEY ne correspond pas aux données, ou le fichier a été modifié.'); }
 }
-let db = { users: [], sessions: {}, providers: [], agents: [], projects: [], convs: [], devices: [], mcps: [], settings: { openSignup: false }, telegram: { liens: {} } };
+let db = { users: [], sessions: {}, providers: [], agents: [], projects: [], convs: [], devices: [], mcps: [], skills: [], settings: { openSignup: false }, telegram: { liens: {} } };
 if (fs.existsSync(DB_FILE)) {
   try { db = Object.assign(db, JSON.parse(unseal(fs.readFileSync(DB_FILE, 'utf8')))); }
   catch (e) { console.error('MuxAI ne peut pas lire sa base : ' + e.message); process.exit(1); }
@@ -195,7 +196,7 @@ function providerView(p, user) {
   if (p.hub) rest.baseUrl = 'passerelle du Hub';
   return { ...rest, hasKey: !!apiKey, env: envText(env) };
 }
-const convView = c => ({ id: c.id, title: c.title, projectId: c.projectId, agentId: c.agentId || null, providerId: c.providerId || null, model: c.model || '', modelLabel: c.modelLabel || '', archived: !!c.archived, updatedAt: c.updatedAt, running: runs.has(c.id), attente: (c.file || []).map(f => ({ id: f.id, texte: f.texte, ts: f.ts })) });
+const convView = c => ({ id: c.id, title: c.title, projectId: c.projectId, agentId: c.agentId || null, providerId: c.providerId || null, model: c.model || '', modelLabel: c.modelLabel || '', archived: !!c.archived, updatedAt: c.updatedAt, running: runs.has(c.id), skillIds: c.skillIds || [], mcpIds: Array.isArray(c.mcpIds) ? c.mcpIds : null, attente: (c.file || []).map(f => ({ id: f.id, texte: f.texte, ts: f.ts })) });
 const visibleAgents = user => db.agents.filter(a => a.userId === user.id || a.shared).map(a => ({ ...a, mine: a.userId === user.id }));
 const deviceView = d => ({ id: d.id, name: d.name, info: d.info || {}, online: online(d), createdAt: d.createdAt });
 const mcpView = m => ({ ...m, env: envText(m.env), headers: headersText(m.headers) });
@@ -206,6 +207,7 @@ function bootData(user) {
     ...base,
     providers: db.providers.filter(p => canUse(user, p)).map(p => providerView(p, user)),
     agents: visibleAgents(user),
+    skills: db.skills.map(skillView),
     projects: db.projects.filter(p => p.userId === user.id),
     convs: db.convs.filter(c => c.userId === user.id).sort((a, b) => b.updatedAt - a.updatedAt).map(convView),
     devices: isAdmin(user) ? db.devices.map(deviceView) : [],
@@ -393,16 +395,16 @@ const surCeServeur = cmd => {
   return cmd.includes('/') ? ok(cmd) : (process.env.PATH || '').split(path.delimiter).some(d => d && ok(path.join(d, cmd)));
 };
 const mcpPossible = (p, m) => !!p.deviceId || m.transport !== 'stdio' || surCeServeur(m.command);
-const mcpsActifs = p => mcpsOf(p).filter(m => mcpPossible(p, m));
-function claudeMcpArgs(p) {
-  const list = mcpsActifs(p); if (!list.length) return [];
+const mcpsActifs = (p, conv) => mcpsOf(p).filter(m => mcpPossible(p, m) && !(conv && Array.isArray(conv.mcpIds) && !conv.mcpIds.includes(m.id)));
+function claudeMcpArgs(p, conv) {
+  const list = mcpsActifs(p, conv); if (!list.length) return [];
   const mcpServers = {};
   for (const m of list) mcpServers[m.name] = m.transport === 'stdio' ? { command: m.command, args: m.args || [], env: m.env || {} } : { type: m.transport, url: m.url, ...(m.headers && Object.keys(m.headers).length ? { headers: m.headers } : {}) };
   return ['--mcp-config', JSON.stringify({ mcpServers }), '--allowedTools', list.map(m => 'mcp__' + m.name).join(',')];
 }
-function codexMcpArgs(p) {
+function codexMcpArgs(p, conv) {
   const out = [];
-  for (const m of mcpsActifs(p)) {
+  for (const m of mcpsActifs(p, conv)) {
     const k = `mcp_servers.${m.name}`;
     if (m.transport !== 'stdio') { out.push('-c', `${k}.url=${JSON.stringify(m.url)}`); continue; }
     out.push('-c', `${k}.command=${JSON.stringify(m.command)}`, '-c', `${k}.args=${JSON.stringify(m.args || [])}`);
@@ -486,7 +488,7 @@ const drivers = {
       if (job.system) args.push('--append-system-prompt', job.system);
       if (p.permissionMode && p.permissionMode !== 'default') args.push('--permission-mode', p.permissionMode);
       if (resume) args.push('--resume', resume);
-      args.push(...claudeMcpArgs(p), ...(p.extraArgs || []));
+      args.push(...claudeMcpArgs(p, job.conv), ...(p.extraArgs || []));
       let session = null, result = null, sawDelta = false, any = false;
       const { code, err } = await runCli(job, args, cliPrompt(job, !!resume), j => {
         if (j.session_id) session = j.session_id;
@@ -518,7 +520,7 @@ const drivers = {
       args.push('--json', '--skip-git-repo-check');
       if (job.model) args.push('-m', job.model);
       if (p.sandbox && !resume) args.push('--sandbox', p.sandbox);
-      args.push(...codexMcpArgs(p), ...(p.extraArgs || []), '-');
+      args.push(...codexMcpArgs(p, job.conv), ...(p.extraArgs || []), '-');
       let prompt = cliPrompt(job, !!resume);
       if (job.system && !resume) prompt = `${job.system}\n\n---\n\n${prompt}`;
       let session = null, fail = null, any = false;
@@ -658,6 +660,103 @@ function attach(run, res) {
   run.subs.add(sub);
   res.on('close', () => { clearInterval(hb); run.subs.delete(sub); });
 }
+/* ───────────── Skills ─────────────
+   A skill is a folder with a SKILL.md (Anthropic's format): installed from a GitHub link or a file (SKILL.md, .zip,
+   .skill), kept sealed with MuxAI's data, and chosen per conversation. The chosen skills' text goes with the
+   instructions of every reply (all connectors); only text files are kept. */
+const SKILL_FICHIERS = 80, SKILL_OCTETS = 600 * 1024, SKILLS_MAX = 40, SKILLS_PROMPT = 100 * 1024;
+const TEXTE_SKILL = /\.(md|markdown|txt|json|ya?ml|toml|js|mjs|cjs|ts|py|sh|bash|rb|go|rs|java|kt|c|h|cpp|css|html?|xml|sql|csv|ini|cfg|conf)$/i;
+function cheminSkill(p) {
+  p = String(p || '').replace(/\\/g, '/').replace(/^\/+/, '');
+  if (!p || p.length > 300 || p.includes('\0') || p.split('/').some(x => x === '..' || x === '.' || x === '')) return null;
+  return p;
+}
+function entete(md) {
+  const m = /^---\s*\n([\s\S]*?)\n---/.exec(md); const out = {};
+  if (m) for (const l of m[1].split('\n')) { const x = /^(\w[\w-]*)\s*:\s*(.*)$/.exec(l); if (x) out[x[1].toLowerCase()] = x[2].replace(/^["']|["']$/g, '').trim(); }
+  return out;
+}
+/** Folders holding a SKILL.md, from a list of { path, data } (paths relative to an archive or a repository). */
+function skillsDepuis(fichiers, source) {
+  const racines = fichiers.filter(f => /(^|\/)SKILL\.md$/i.test(f.path)).map(f => f.path.replace(/SKILL\.md$/i, ''));
+  if (!racines.length) bad('No SKILL.md found');
+  return racines.slice(0, 10).map(r => {
+    const files = [];
+    let total = 0;
+    for (const f of fichiers) {
+      if (!f.path.startsWith(r) || !TEXTE_SKILL.test(f.path) || f.data.includes(0)) continue;
+      const rel = cheminSkill(f.path.slice(r.length)); if (!rel || rel.split('/').some(x => x.startsWith('.'))) continue;
+      if (files.length >= SKILL_FICHIERS || total + f.data.length > SKILL_OCTETS) continue;
+      total += f.data.length; files.push({ path: rel, contenu: f.data.toString('utf8') });
+    }
+    const md = (files.find(f => /^SKILL\.md$/i.test(f.path)) || {}).contenu || '';
+    const e = entete(md), dossier = r.replace(/\/$/, '').split('/').pop();
+    const nom = slug(e.name || dossier || 'skill') || 'skill';
+    const rang = f => (/^SKILL\.md$/i.test(f.path) ? 0 : /\.md$/i.test(f.path) ? 1 : 2);
+    files.sort((a, b) => rang(a) - rang(b) || a.path.localeCompare(b.path));
+    return { nom, titre: str(e.name || dossier || nom, 80), description: str(e.description || '', 600), source, files };
+  });
+}
+function enregistrerSkills(liste, user) {
+  const faits = [];
+  for (const k of liste) {
+    const deja = db.skills.find(x => x.nom === k.nom);
+    if (!deja && db.skills.length >= SKILLS_MAX) bad('Too many skills installed');
+    const sk = Object.assign(deja || { id: newId(), createdAt: Date.now() }, k, { updatedAt: Date.now(), par: user.id });
+    if (!deja) db.skills.push(sk);
+    faits.push(sk);
+  }
+  save(); audit('skill.installé', { noms: faits.map(k => k.nom) });
+  return faits.map(skillView);
+}
+const skillView = k => ({ id: k.id, nom: k.nom, titre: k.titre, description: k.description, source: k.source, fichiers: k.files.map(f => f.path), taille: k.files.reduce((n, f) => n + f.contenu.length, 0), updatedAt: k.updatedAt });
+/** A GitHub repository (or a folder of it): read through api.github.com only (tree, then blobs). */
+async function skillsGithub(lien) {
+  const m = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\/tree\/([^/]+)(?:\/(.+))?)?\/?$/.exec(str(lien, 400));
+  if (!m) bad('Expected a GitHub link: https://github.com/owner/repo');
+  const [, owner, repo, ref0, sous] = m, h = { accept: 'application/vnd.github+json', 'user-agent': 'muxai' };
+  const get = async u => { const r = await fetch('https://api.github.com' + u, { headers: h, signal: AbortSignal.timeout(20000) }); if (!r.ok) bad(r.status === 404 ? 'Repository not found (public repositories only)' : 'GitHub refused ({code})', 502, { code: r.status }); return r.json(); };
+  const ref = ref0 || (await get(`/repos/${owner}/${repo}`)).default_branch;
+  const arbre = await get(`/repos/${owner}/${repo}/git/trees/${encodeURIComponent(ref)}?recursive=1`);
+  const pref = sous ? sous.replace(/\/$/, '') + '/' : '';
+  const blobs = (arbre.tree || []).filter(t => t.type === 'blob' && t.path.startsWith(pref) && t.size <= 200 * 1024 && (TEXTE_SKILL.test(t.path)));
+  if (!blobs.some(b => /(^|\/)SKILL\.md$/i.test(b.path))) bad('No SKILL.md found');
+  const racines = blobs.filter(b => /(^|\/)SKILL\.md$/i.test(b.path)).map(b => b.path.replace(/SKILL\.md$/i, ''));
+  const utiles = blobs.filter(b => racines.some(r => b.path.startsWith(r))).slice(0, SKILL_FICHIERS * 2);
+  const fichiers = [];
+  for (const b of utiles) { const j = await get(`/repos/${owner}/${repo}/git/blobs/${b.sha}`); fichiers.push({ path: b.path.slice(pref.length), data: Buffer.from(j.content || '', 'base64') }); }
+  return skillsDepuis(fichiers, `https://github.com/${owner}/${repo}${sous ? `/tree/${ref}/${sous}` : ''}`);
+}
+/** The entries of a .zip / .skill archive (stored or deflated), without any dependency. */
+function lireZip(buf) {
+  let e = buf.length - 22;
+  while (e >= 0 && buf.readUInt32LE(e) !== 0x06054b50) e--;
+  if (e < 0) bad('Not a zip archive');
+  const n = buf.readUInt16LE(e + 10); let o = buf.readUInt32LE(e + 16); const out = [];
+  for (let i = 0; i < n && i < 2000; i++) {
+    if (buf.readUInt32LE(o) !== 0x02014b50) bad('Damaged zip archive');
+    const meth = buf.readUInt16LE(o + 10), csize = buf.readUInt32LE(o + 20), usize = buf.readUInt32LE(o + 24);
+    const ln = buf.readUInt16LE(o + 28), lx = buf.readUInt16LE(o + 30), lc = buf.readUInt16LE(o + 32), loc = buf.readUInt32LE(o + 42);
+    const nom = buf.slice(o + 46, o + 46 + ln).toString('utf8'); o += 46 + ln + lx + lc;
+    if (nom.endsWith('/') || usize > 1024 * 1024) continue;
+    const d = loc + 30 + buf.readUInt16LE(loc + 26) + buf.readUInt16LE(loc + 28), brut = buf.slice(d, d + csize);
+    let data; try { data = meth === 0 ? brut : meth === 8 ? zlib.inflateRawSync(brut, { maxOutputLength: 1024 * 1024 }) : null; } catch { data = null; }
+    const p = cheminSkill(nom); if (data && p) out.push({ path: p, data });
+  }
+  return out;
+}
+function texteSkills(conv) {
+  const choisis = (conv.skillIds || []).map(id => db.skills.find(k => k.id === id)).filter(Boolean);
+  if (!choisis.length) return '';
+  let reste = SKILLS_PROMPT; const blocs = [];
+  for (const k of choisis) {
+    const parts = k.files.map(f => (/^SKILL\.md$/i.test(f.path) ? f.contenu : `## File ${f.path}\n${f.contenu}`)).join('\n\n');
+    const bloc = `## Skill "${k.titre}"\n${parts}`.slice(0, reste); reste -= bloc.length; blocs.push(bloc);
+    if (reste <= 0) break;
+  }
+  return `# Skills enabled for this conversation\nFollow these skills whenever the request falls within them.\n\n${blocs.join('\n\n')}`;
+}
+
 /* Messages sent while a reply runs wait their turn, in order (like Claude): one queue per conversation, kept with it.
    Stopping a reply keeps the queue; it goes on with the next reply or the next message. */
 const FILE_MAX = 10;
@@ -696,8 +795,9 @@ function startRun(conv, msgs, agent, provider, model, regenerate) {
     project && project.instructions && `# Instructions du projet « ${project.name} »\n${project.instructions}`,
     project && project.context && `# Contexte du projet « ${project.name} »\n${project.context}`,
   ].filter(Boolean).join('\n\n');
+  const avecSkills = [system, texteSkills(conv)].filter(Boolean).join('\n\n');
   const job = {
-    provider, conv, msgs, regenerate, system, model, cwd: (project && project.cwd) || null, signal: ac.signal,
+    provider, conv, msgs, regenerate, system: avecSkills, model, cwd: (project && project.cwd) || null, signal: ac.signal,
     onModel: real => {
       const label = claudeLabel(real.replace(/\[.*$/, ''));
       if (!label || label === head.modelLabel) return;
@@ -716,6 +816,11 @@ function startRun(conv, msgs, agent, provider, model, regenerate) {
   };
   (async () => {
     let error = null, meta = null;
+    // A CLI on a linked device reads the chosen skills from its disk (written there by the agent) instead of the prompt.
+    if (provider.deviceId && CLI.has(provider.type) && (conv.skillIds || []).length) {
+      try { const chemins = await skillsSurAppareil(provider, conv); if (chemins) job.system = [system, texteSkillsChemins(conv, chemins)].filter(Boolean).join('\n\n'); }
+      catch (e) { console.log('[skills]', e.message); }
+    }
     try { meta = await drivers[provider.type](job); }
     catch (e) { if (!ac.signal.aborted) error = e.name === 'TimeoutError' ? 'Délai dépassé' : (e.cause && e.cause.code ? `Connecteur injoignable (${e.cause.code})` : e.message || String(e)); }
     // Le CLI écrit parfois son erreur comme une réponse : on ne l'affiche qu'une fois, en erreur.
@@ -1652,6 +1757,8 @@ R('PATCH', '/api/conversations/:id', c => {
   if ('title' in c.body) conv.title = str(c.body.title, 120);
   if ('projectId' in c.body) conv.projectId = ownProject(c, c.body.projectId);
   if ('archived' in c.body) conv.archived = !!c.body.archived;
+  if ('skillIds' in c.body) conv.skillIds = (Array.isArray(c.body.skillIds) ? c.body.skillIds : []).map(String).filter(id => db.skills.some(k => k.id === id)).slice(0, 20);
+  if ('mcpIds' in c.body) conv.mcpIds = c.body.mcpIds === null ? undefined : (Array.isArray(c.body.mcpIds) ? c.body.mcpIds : []).map(String).filter(id => db.mcps.some(m => m.id === id));
   save(); return convView(conv);
 });
 /* A file of the conversation, for its owner only. Never rendered as a page on this origin: images are shown, everything else is downloaded, in a sandbox. */
@@ -1719,6 +1826,42 @@ R('POST', '/api/conversations/:id/fichiers', async c => {
   const r = await joindreFichier(conv, provider, str(b.name, 200), data);
   return { message: r.msg, fichier: r.fichier, chemin: r.ou ? r.ou.chemin : null, appareil: r.ou ? r.ou.appareil : null };
 }, { max: 15 * 1024 * 1024 });
+async function skillsSurAppareil(provider, conv) {
+  const device = db.devices.find(d => d.id === provider.deviceId);
+  if (!device || Number((device.info || {}).version) < 6) return null;   // older agents: the skills go in the prompt
+  const choisis = (conv.skillIds || []).map(id => db.skills.find(k => k.id === id)).filter(Boolean), chemins = {};
+  device.skillsVus = device.skillsVus || {};
+  for (const k of choisis) {
+    const vu = device.skillsVus[k.nom];
+    if (!vu || vu.at !== k.updatedAt) {
+      const r = await runRemote(device, { skill: k.nom, fichiers: k.files }, AbortSignal.timeout(60000), () => {});
+      if (!r || !r.chemin) return null;
+      device.skillsVus[k.nom] = { at: k.updatedAt, chemin: r.chemin }; save();
+    }
+    chemins[k.id] = device.skillsVus[k.nom].chemin;
+  }
+  return chemins;
+}
+function texteSkillsChemins(conv, chemins) {
+  const choisis = (conv.skillIds || []).map(id => db.skills.find(k => k.id === id)).filter(k => k && chemins[k.id]);
+  if (!choisis.length) return '';
+  return `# Skills enabled for this conversation\nEach skill is a folder on this machine. Before working on a request it covers, read its SKILL.md and follow it; open its other files when SKILL.md points to them.\n${choisis.map(k => `- ${k.titre}: ${chemins[k.id]}/SKILL.md${k.description ? ` (${k.description})` : ''}`).join('\n')}`;
+}
+R('GET', '/api/skills', () => db.skills.map(skillView));
+R('POST', '/api/skills', async c => {
+  const b = c.body;
+  if (b.url) return { skills: enregistrerSkills(await skillsGithub(b.url), c.user) };
+  const data = typeof b.data === 'string' && /^[A-Za-z0-9+/]*={0,2}$/.test(b.data) ? Buffer.from(b.data, 'base64') : bad('Invalid file');
+  const nom = str(b.name, 200);
+  const fichiers = /\.md$/i.test(nom) ? [{ path: 'SKILL.md', data }] : lireZip(data);
+  return { skills: enregistrerSkills(skillsDepuis(fichiers, nom), c.user) };
+}, { admin: true, max: 15 * 1024 * 1024 });
+R('DELETE', '/api/skills/:id', c => {
+  const k = any(db.skills, c);
+  db.skills = db.skills.filter(x => x !== k);
+  for (const cv of db.convs) if (cv.skillIds) cv.skillIds = cv.skillIds.filter(id => id !== k.id);
+  save(); audit('skill.retiré', { nom: k.nom }); return { ok: true };
+}, { admin: true });
 R('GET', '/api/conversations/:id/stream', c => {
   const run = runs.get(own(db.convs, c).id) || bad('No reply in progress', 404);
   attach(run, c.res); return RAW;

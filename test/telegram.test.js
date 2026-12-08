@@ -327,6 +327,60 @@ test('messages écrits pendant une réponse : mis en file, puis envoyés un par 
   assert.equal(appels.slice(avant).filter(a => a.methode === 'sendMessage' && a.corps.text === 'Bonjour depuis Telegram !').length, 2, 'les deux questions ont leur réponse, l’une après l’autre');
 });
 
+test('skills : installés depuis un fichier (SKILL.md ou .zip), choisis par conversation, donnés à l’IA', async () => {
+  const md = '---\nname: audit-essai\ndescription: Audit de sécurité pour les essais\n---\n# Audit\nToujours vérifier les en-têtes.';
+  const r = await req('POST', '/api/skills', { name: 'SKILL.md', data: Buffer.from(md).toString('base64') });
+  assert.equal(r.code, 200, JSON.stringify(r.corps));
+  assert.equal(r.corps.skills[0].titre, 'audit-essai');
+  assert.equal((await req('POST', '/api/skills', { url: 'https://exemple.org/pas-github' })).code, 400);
+  // Un .zip à la main (méthode « stockée ») : un dossier avec SKILL.md, une référence, et un chemin piégé ignoré.
+  const zip = (() => {
+    const entrees = [['outil/SKILL.md', '---\nname: outil-essai\n---\nUtilise reference.md'], ['outil/reference.md', 'Détail utile'], ['outil/.cache/x.md', 'caché'], ['../evasion.md', 'non']];
+    const locaux = [], centraux = []; let o = 0;
+    for (const [nom, texte] of entrees) {
+      const n = Buffer.from(nom), d = Buffer.from(texte), crc = 0;
+      const l = Buffer.alloc(30); l.writeUInt32LE(0x04034b50, 0); l.writeUInt16LE(20, 4); l.writeUInt32LE(crc, 14); l.writeUInt32LE(d.length, 18); l.writeUInt32LE(d.length, 22); l.writeUInt16LE(n.length, 26);
+      const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt32LE(d.length, 20); c.writeUInt32LE(d.length, 24); c.writeUInt16LE(n.length, 28); c.writeUInt32LE(o, 42);
+      locaux.push(l, n, d); centraux.push(c, n); o += 30 + n.length + d.length;
+    }
+    const cd = Buffer.concat(centraux), fin = Buffer.alloc(22); fin.writeUInt32LE(0x06054b50, 0); fin.writeUInt16LE(entrees.length, 8); fin.writeUInt16LE(entrees.length, 10); fin.writeUInt32LE(cd.length, 12); fin.writeUInt32LE(o, 16);
+    return Buffer.concat([...locaux, cd, fin]);
+  })();
+  const z = await req('POST', '/api/skills', { name: 'outil.skill', data: zip.toString('base64') });
+  assert.equal(z.code, 200, JSON.stringify(z.corps));
+  assert.deepEqual(z.corps.skills[0].fichiers, ['SKILL.md', 'reference.md'], 'ni dossier caché ni chemin hors de l’archive');
+  const boot = (await req('GET', '/api/boot')).corps;
+  const prov = boot.providers.find(p => p.name === 'Essai'), sk = boot.skills.find(k => k.titre === 'audit-essai');
+  const conv = (await req('POST', '/api/conversations', {})).corps;
+  const p = await req('PATCH', `/api/conversations/${conv.id}`, { skillIds: [sk.id, 'inconnu00000000'] });
+  assert.deepEqual(p.corps.skillIds, [sk.id]);
+  await req('POST', `/api/conversations/${conv.id}/messages`, { content: 'audite ce site', providerId: prov.id, model: 'modele-par-defaut' });
+  const systeme = faux.dernierCorps.messages[0];
+  assert.equal(systeme.role, 'system');
+  assert.match(systeme.content, /Skills enabled for this conversation[\s\S]*Toujours vérifier les en-têtes/);
+  assert.doesNotMatch(systeme.content, /Utilise reference/, 'seulement les skills choisis');
+});
+
+test('skills sur un appareil : écrits par l’agent dans ~/.muxai/skills, le CLI reçoit leur chemin', async () => {
+  const maison = fs.mkdtempSync(path.join(os.tmpdir(), 'muxai-home-'));
+  const d = (await req('POST', '/api/devices', { name: 'Poste skills' })).corps;
+  const agent = spawn(process.execPath, [path.join(racine, 'agent', 'muxai-agent.js'), '--server', base, '--token', d.token, '--dir', maison], { stdio: 'ignore', env: { ...process.env, HOME: maison } });
+  try {
+    const fin = Date.now() + 8000;
+    while (Date.now() < fin && !(await req('GET', '/api/devices')).corps.some(x => x.id === d.id && x.info && Number(x.info.version) >= 6)) await new Promise(r => setTimeout(r, 100));
+    const p = (await req('POST', '/api/providers', { type: 'claude-code', name: 'Poste S', deviceId: d.id })).corps;
+    const sk = (await req('GET', '/api/boot')).corps.skills.find(k => k.titre === 'outil-essai');
+    const conv = (await req('POST', '/api/conversations', {})).corps;
+    await req('PATCH', `/api/conversations/${conv.id}`, { skillIds: [sk.id] });
+    await req('POST', `/api/conversations/${conv.id}/messages`, { content: 'vas-y', providerId: p.id });
+    const f = path.join(maison, '.muxai', 'skills', 'outil-essai');
+    const fin2 = Date.now() + 8000;
+    while (Date.now() < fin2 && !fs.existsSync(path.join(f, 'reference.md'))) await new Promise(r => setTimeout(r, 100));
+    assert.equal(fs.readFileSync(path.join(f, 'reference.md'), 'utf8'), 'Détail utile');
+    assert.match(fs.readFileSync(path.join(f, 'SKILL.md'), 'utf8'), /Utilise reference\.md/);
+  } finally { agent.kill('SIGKILL'); }
+});
+
 test('appareil relié derrière un tunnel : le script d’installation vise l’adresse publique en HTTPS', async () => {
   const d = await req('POST', '/api/devices', { name: 'Poste essai' });
   assert.equal(d.code, 200);

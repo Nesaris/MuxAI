@@ -47,7 +47,7 @@ function version(cmd) {
     } catch { resolve(null); }
   });
 }
-const info = { hostname: os.hostname(), platform: `${os.platform()} ${os.arch()}`, version: '5', clis: [] };
+const info = { hostname: os.hostname(), platform: `${os.platform()} ${os.arch()}`, version: '6', clis: [] };
 async function detect() { const found = []; for (const c of ALLOW) { const v = await version(c); if (v) found.push(`${c} ${v}`); } info.clis = found; }
 
 /* A file the CLI just wrote, sent back to MuxAI. Only inside the home or working folder, never a hidden folder
@@ -95,10 +95,38 @@ async function ecrire(job) {
   } catch (e) { return fin({ error: 'Fichier non enregistré' }); }
 }
 
+/* A MuxAI skill (folder with a SKILL.md), written to ~/.muxai/skills/<name>/ so the CLI can read it. Plain relative
+   paths only (no .., no hidden part, no absolute path), text files, replaced as a whole on each update. */
+async function skill(job) {
+  const fin = body => post('/api/device/done', { id: job.id, ...body }, 60000).catch(() => sleep(3000).then(() => post('/api/device/done', { id: job.id, ...body }, 60000))).catch(e => log('envoi impossible :', e.message));
+  try {
+    const nom = String(job.skill || '');
+    if (!/^[a-z0-9][a-z0-9_-]{0,39}$/.test(nom)) return fin({ error: 'Nom de skill refusé' });
+    const fichiers = Array.isArray(job.fichiers) ? job.fichiers.slice(0, 80) : [];
+    const racine = path.join(os.homedir(), '.muxai', 'skills'), dossier = path.join(racine, nom), neuf = dossier + '.neuf';
+    fs.mkdirSync(racine, { recursive: true, mode: 0o700 });
+    fs.rmSync(neuf, { recursive: true, force: true });
+    let total = 0;
+    for (const f of fichiers) {
+      const rel = String(f.path || '');
+      if (!rel || path.isAbsolute(rel) || rel.split(/[\\/]/).some(x => !x || x === '..' || x.startsWith('.'))) continue;
+      const cible = path.join(neuf, rel), contenu = String(f.contenu || '');
+      if (!cible.startsWith(neuf + path.sep) || (total += contenu.length) > 1024 * 1024) continue;
+      fs.mkdirSync(path.dirname(cible), { recursive: true, mode: 0o700 });
+      fs.writeFileSync(cible, contenu, { mode: 0o600 });
+    }
+    fs.rmSync(dossier, { recursive: true, force: true });
+    fs.renameSync(neuf, dossier);
+    log('🧩 skill', nom);
+    return fin({ chemin: dossier });
+  } catch (e) { return fin({ error: 'Skill non installé' }); }
+}
+
 const running = new Map();
 function run(job) {
   if (job.lire) return lire(job);
   if (job.ecrire) return ecrire(job);
+  if (job.skill) return skill(job);
   let chain = Promise.resolve(), buf = '', timer = null, err = '';
   // Output is sent in order and never dropped: when the server is briefly unreachable (redeploy, proxy reload), each
   // piece is retried for up to two minutes before giving up.
