@@ -72,6 +72,14 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 .home h2{margin:0 0 28px;text-align:center;font-size:28px;font-weight:400;letter-spacing:-.01em}
 .home p{text-align:center;color:var(--muted);margin:-16px 0 24px}
 .home .cta{display:flex;justify-content:center}
+.home.proj{place-items:start center;padding-top:14vh}
+.pconvs{margin-top:30px}
+.pconvs .sect{margin:16px 2px 6px;font-size:12.5px;color:var(--muted)}
+.pc{display:flex;align-items:center;gap:12px;width:100%;padding:13px 10px;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;border-radius:0}
+.pc:hover{background:var(--hover)}
+.pc .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pc .d{flex:none;font-size:12.5px;color:var(--muted)}
+.pc .run{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
 .pill{display:flex;align-items:flex-end;gap:6px;background:var(--pill);border-radius:28px;padding:8px 8px 8px 10px}
 .pill textarea{flex:1;min-width:0;height:36px;max-height:200px;padding:6px 4px;border:0;background:none;outline:0;resize:none;font-size:16px}
 .pill textarea::placeholder{color:#8e8e8e}
@@ -888,6 +896,12 @@ function convMenu(c, x, y) {
   const del = item('trash', 'Supprimer', e => { e.stopPropagation(); if (del.dataset.armed) return run(() => delConv(c.id))(); del.dataset.armed = '1'; del.lastChild.textContent = 'Confirmer la suppression'; }, 'danger');
   const m = h('div', { class: 'menu show', id: 'ctx', role: 'menu' },
     item('pen', 'Renommer', run(() => { S.renaming = c.id; renderSide(); })),
+    item('redo', 'Renommer avec l’IA', run(async () => {
+      toast('Recherche d’un titre…');
+      const r = await api('POST', `/api/conversations/${c.id}/titre`);
+      if (S.cur && S.cur.conv.id === c.id) Object.assign(S.cur.conv, r);
+      await refreshConvs(); toast('Renommée : ' + r.title);
+    })),
     S.projects.length > 0 && sub(icon('folder'), h('span', {}, 'Déplacer vers…'), h('div', { class: 'fly leaf' },
       S.projects.map(p => h('button', { class: 'item', type: 'button', onclick: patch({ projectId: p.id }) }, h('span', {}, p.name), c.projectId === p.id && icon('check', 'check'))),
       h('button', { class: 'item', type: 'button', onclick: patch({ projectId: null }) }, h('span', {}, 'Sans projet'), !c.projectId && icon('check', 'check'))), false, 'ctx-move'),
@@ -1049,6 +1063,7 @@ function renderMain() {
     busy ? h('button', { class: 'rb send', type: 'button', title: 'Arrêter la réponse', 'aria-label': 'Arrêter la réponse', onclick: () => api('POST', `/api/conversations/${S.live.convId}/stop`).catch(e => toast(e.message)) }, icon('stop'))
       : h('button', { class: 'rb send', type: 'button', title: 'Envoyer', 'aria-label': 'Envoyer', disabled: !prov, onclick: submit }, icon('up')));
   const proj = S.projects.find(p => p.id === S.project);
+  const projConvs = proj ? S.convs.filter(c => c.projectId === proj.id && !c.archived).sort((a, b) => b.updatedAt - a.updatedAt) : [];
   put(main, 
     h('div', { class: 'bar' },
       (S.folded !== mobile()) && ib('panel', 'Ouvrir le panneau', fold),
@@ -1061,10 +1076,13 @@ function renderMain() {
     conv
       ? h('div', { class: 'chat', id: 'chat', onclick: e => { const b = e.target.closest('.copy'); if (!b) return; copyText(b.parentNode.querySelector('code').textContent); b.textContent = 'Copié'; setTimeout(() => { b.textContent = 'Copier'; }, 1500); } },
           h('div', { class: 'col' }, S.cur.messages.map((m, i) => messageNode(m, !busy && i === S.cur.messages.length - 1 && m.role === 'assistant')), busy && liveNode(), fileNode()))
-      : h('div', { class: 'home' }, h('div', {},
+      : h('div', { class: 'home' + (proj && projConvs.length ? ' proj' : '') }, h('div', {},
           h('h2', {}, !S.providers.length ? 'Il manque un connecteur' : proj ? proj.name : agent ? agent.name : 'On commence par quoi ?'),
           !S.providers.length && h('p', {}, isAdmin() ? 'Un connecteur relie MuxAI à une IA : Claude Code, Codex, Ollama ou une API.' : 'Aucun connecteur n’est disponible pour ton compte. Demande à l’administrateur.'),
-          !S.providers.length && isAdmin() ? h('div', { class: 'cta' }, h('button', { class: 'btn go', type: 'button', onclick: () => go('connectors', { wiz: true }) }, 'Ajouter un connecteur')) : pill)),
+          !S.providers.length && isAdmin() ? h('div', { class: 'cta' }, h('button', { class: 'btn go', type: 'button', onclick: () => go('connectors', { wiz: true }) }, 'Ajouter un connecteur')) : pill,
+          proj && projConvs.length > 0 && h('div', { class: 'pconvs' }, h('div', { class: 'sect' }, `${projConvs.length} conversation${projConvs.length > 1 ? 's' : ''}`),
+            projConvs.map(c => h('button', { class: 'pc', type: 'button', onclick: () => openConv(c.id) }, h('span', { class: 't' }, c.title || 'Nouveau chat'),
+              c.running ? h('span', { class: 'run', title: 'Réponse en cours' }) : h('span', { class: 'd' }, quand(c.updatedAt))))))),
     conv && h('div', { class: 'dock' }, h('div', {}, pill, h('div', { class: 'hint' }, 'La réponse continue côté serveur même si l’onglet est fermé.'))),
     h('div', { class: 'menu', id: 'menu' }));
   if (conv) { const sc = $('#chat'); sc.scrollTop = sc.scrollHeight; }
@@ -1074,7 +1092,24 @@ function renderMain() {
 }
 
 /* ───────── Conversations et flux ───────── */
-async function refreshConvs() { S.convs = await api('GET', '/api/conversations'); renderSide(); }
+async function refreshConvs() {
+  S.convs = await api('GET', '/api/conversations'); renderSide();
+  if (S.view === 'chat' && !S.cur && S.project && document.activeElement !== $('#input')) renderMain();
+  if (S.cur) { const c = S.convs.find(x => x.id === S.cur.conv.id); if (c) S.cur.conv.title = c.title; }
+  // A title is being found from the first exchange: look again shortly.
+  clearTimeout(refreshConvs.t);
+  if (S.convs.some(c => c.titrage)) refreshConvs.t = setTimeout(() => refreshConvs().catch(() => {}), 3000);
+}
+/* « il y a 5 min », « hier », « 3 déc. » */
+function quand(t) {
+  const s = (Date.now() - t) / 1000;
+  if (s < 60) return 'à l’instant';
+  if (s < 3600) return `il y a ${Math.floor(s / 60)} min`;
+  if (s < 86400) return `il y a ${Math.floor(s / 3600)} h`;
+  if (s < 172800) return 'hier';
+  if (s < 604800) return `il y a ${Math.floor(s / 86400)} jours`;
+  return new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', ...(new Date(t).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
+}
 function stopListening() { if (S.ac) { S.ac.abort(); S.ac = null; } }
 async function openConv(id) {
   stopListening();

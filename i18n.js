@@ -11,6 +11,9 @@ const ENTRIES = [
   // ── Server errors ──
   ['Server busy, try again in a moment', 'Serveur occupé, réessaie dans un instant', 'Servidor ocupado, inténtalo de nuevo en un momento', 'Server ausgelastet, versuche es gleich noch einmal', 'Servidor ocupado, tenta novamente daqui a pouco', 'Server occupato, riprova tra un attimo'],
   ['Too many attempts, try again in a few minutes', 'Trop de tentatives, réessaie dans quelques minutes', 'Demasiados intentos, inténtalo de nuevo en unos minutos', 'Zu viele Versuche, versuche es in ein paar Minuten noch einmal', 'Demasiadas tentativas, tenta novamente dentro de alguns minutos', 'Troppi tentativi, riprova tra qualche minuto'],
+  ['Nothing to name yet', 'Rien à nommer pour l’instant', 'Todavía no hay nada que nombrar', 'Noch nichts zu benennen', 'Ainda não há nada para nomear', 'Ancora niente da nominare'],
+  ['Wait for the answer to finish', 'Attends la fin de la réponse', 'Espera a que termine la respuesta', 'Warte, bis die Antwort fertig ist', 'Espera que a resposta termine', 'Aspetta la fine della risposta'],
+  ['No connector could find a title', 'Aucun connecteur n’a pu trouver de titre', 'Ningún conector pudo encontrar un título', 'Kein Connector konnte einen Titel finden', 'Nenhum conector conseguiu encontrar um título', 'Nessun connettore ha trovato un titolo'],
   ['Not found', 'Introuvable', 'No encontrado', 'Nicht gefunden', 'Não encontrado', 'Non trovato'],
   ['Password: 12 characters minimum', 'Mot de passe : 12 caractères minimum', 'Contraseña: 12 caracteres como mínimo', 'Passwort: mindestens 12 Zeichen', 'Palavra-passe: 12 caracteres no mínimo', 'Password: almeno 12 caratteri'],
   ['Name: 2 characters minimum', 'Nom : 2 caractères minimum', 'Nombre: 2 caracteres como mínimo', 'Name: mindestens 2 Zeichen', 'Nome: 2 caracteres no mínimo', 'Nome: almeno 2 caratteri'],

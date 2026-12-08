@@ -16,6 +16,11 @@ let idMsg = 0;
 const faux = http.createServer((req, res) => {
   let b = ''; req.on('data', d => { b += d; }); req.on('end', () => {
     if (req.url === '/v1/models') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ data: [{ id: 'aa-embed-text' }, { id: 'modele-par-defaut' }, { id: 'zz-modele' }] })); }
+    if (req.url === '/v1/chat/completions' && /^Give this conversation a short title/.test(JSON.parse(b || '{}').messages?.at(-1)?.content || '')) {
+      faux.titres = (faux.titres || 0) + 1;
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      return res.end(`data: ${JSON.stringify({ choices: [{ delta: { content: '« Plan de migration NAS ».\nautre ligne' } }] })}\n\ndata: [DONE]\n\n`);
+    }
     if (req.url === '/v1/chat/completions') { faux.dernierModele = JSON.parse(b || '{}').model; faux.dernierCorps = JSON.parse(b || '{}');
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
       const morceaux = ['Bon', 'jour', ' depuis', ' Telegram', ' !'];
@@ -35,6 +40,8 @@ const faux = http.createServer((req, res) => {
   });
 });
 let base, cookie, proc, idUpd = 0;
+// Conversations are renamed by the AI after their first answer: found here by their first message.
+const convOu = async pred => { for (const c of (await req('GET', '/api/conversations')).corps) { const m = (await req('GET', `/api/conversations/${c.id}`)).corps.messages; if (m[0] && pred(m[0])) return c; } return null; };
 const attendre = async (pred, ms = 4000) => { const fin = Date.now() + ms; while (Date.now() < fin) { const x = appels.find(pred); if (x) return x; await new Promise(r => setTimeout(r, 50)); } return null; };
 const envoyerFichier = (de, nom, contenu, extra = {}) => { const id = 'f' + (++idUpd); fichiersTg[`documents/${id}`] = Buffer.from(contenu); file.push({ update_id: idUpd, message: { message_id: idUpd, date: Math.floor(Date.now() / 1000), chat: { id: de.id, type: 'private' }, from: de, document: { file_id: id, file_name: nom, file_size: Buffer.byteLength(contenu), ...extra }, ...(extra.caption ? { caption: extra.caption } : {}) } }); };
 const ecrire = (de, text) => file.push({ update_id: ++idUpd, message: { message_id: idUpd, date: Math.floor(Date.now() / 1000), chat: { id: de.id, type: 'private' }, from: de, text } });
@@ -133,8 +140,7 @@ test('une vraie réponse s’écrit en direct dans Telegram et se retrouve dans 
   assert.ok(fin, 'puis il est remplacé par la réponse complète');
   assert.ok(appels.slice(avant).filter(a => a.methode === 'editMessageText' && a.corps.chat_id === MOI.id).every(a => /^💭 Thinking…/.test(a.corps.text)), 'pendant la réponse : seulement l’état, ni texte à moitié écrit ni commandes');
   assert.ok(appels.slice(avant).some(a => a.methode === 'deleteMessage' && a.corps.chat_id === MOI.id), 'le message d’état disparaît');
-  const convs = (await req('GET', '/api/conversations')).corps;
-  const tgConv = convs.find(c => c.title === 'salut, réponds-moi');
+  const tgConv = await convOu(m => m.content === 'salut, réponds-moi');
   assert.ok(tgConv, 'la conversation de Telegram apparaît dans MuxAI');
   const msgs = (await req('GET', `/api/conversations/${tgConv.id}`)).corps.messages;
   assert.deepEqual(msgs.map(m => [m.role, m.content]), [['user', 'salut, réponds-moi'], ['assistant', 'Bonjour depuis Telegram !']]);
@@ -207,7 +213,7 @@ test('fichier envoyé au bot : gardé, puis joint au message suivant (connecteur
   const dernier = faux.dernierCorps.messages.at(-1).content;
   assert.match(dernier, /^résume ce fichier\n\n\[Attached file: notes\.txt\]/);
   assert.match(dernier, /Ligne une\nLigne deux/);
-  const conv = (await req('GET', '/api/conversations')).corps.find(c => c.title === 'notes.txt');
+  const conv = await convOu(m => (m.files || []).some(f => f.name === 'notes.txt'));
   assert.ok(conv, 'la conversation prend le nom du fichier');
   const msgs = (await req('GET', `/api/conversations/${conv.id}`)).corps.messages;
   const u = msgs.filter(m => m.role === 'user').at(-1);
@@ -390,6 +396,34 @@ test('conversation d’un projet : son titre est donné à l’IA (une conversat
   await req('PATCH', `/api/conversations/${conv.id}`, { title: 'VIGIE' });
   await req('POST', `/api/conversations/${conv.id}/messages`, { content: 'état ?', providerId: prov.id, model: 'modele-par-defaut' });
   assert.match(faux.dernierCorps.messages[0].content, /# Conversation « VIGIE » du projet « services »/);
+});
+
+test('titre trouvé par l’IA après la première réponse, jamais par-dessus un titre choisi', async () => {
+  const prov = (await req('GET', '/api/boot')).corps.providers.find(p => p.name === 'Essai');
+  const titreDe = async id => (await req('GET', '/api/conversations')).corps.find(c => c.id === id);
+  const attendreTitre = async (id, ms = 5000) => { const fin = Date.now() + ms; let c; while (Date.now() < fin) { c = await titreDe(id); if (c && !c.titrage && !c.running && c.title === 'Plan de migration NAS') return c; await new Promise(r => setTimeout(r, 100)); } return c; };
+  const auto = (await req('POST', '/api/conversations', {})).corps;
+  await req('POST', `/api/conversations/${auto.id}/messages`, { content: 'je veux déplacer mes sauvegardes vers le nouveau NAS, par où commencer', providerId: prov.id, model: 'modele-par-defaut' });
+  assert.equal((await attendreTitre(auto.id)).title, 'Plan de migration NAS');
+  // Second answer: the title is not looked for again.
+  const n = faux.titres;
+  await req('POST', `/api/conversations/${auto.id}/messages`, { content: 'et ensuite ?', providerId: prov.id, model: 'modele-par-defaut' });
+  await new Promise(r => setTimeout(r, 400));
+  assert.equal(faux.titres, n);
+  // A title chosen by hand (or by the Hub) stays.
+  const choisi = (await req('POST', '/api/conversations', {})).corps;
+  await req('PATCH', `/api/conversations/${choisi.id}`, { title: 'Relay' });
+  await req('POST', `/api/conversations/${choisi.id}/messages`, { content: 'état du service', providerId: prov.id, model: 'modele-par-defaut' });
+  await new Promise(r => setTimeout(r, 400));
+  assert.equal((await titreDe(choisi.id)).title, 'Relay');
+  assert.equal(faux.titres, n);
+  // Asked explicitly from the menu, it renames anyway.
+  const r = await req('POST', `/api/conversations/${choisi.id}/titre`);
+  assert.equal(r.code, 200); assert.equal(r.corps.title, 'Plan de migration NAS');
+  // Someone else's conversation: not found.
+  const vide = (await req('POST', '/api/conversations', {})).corps;
+  assert.equal((await req('POST', `/api/conversations/${vide.id}/titre`)).code, 400);
+  assert.equal((await req('POST', `/api/conversations/${vide.id}/titre`, null, false)).code, 401);
 });
 
 test('appareil relié derrière un tunnel : le script d’installation vise l’adresse publique en HTTPS', async () => {

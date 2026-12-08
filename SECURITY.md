@@ -99,3 +99,7 @@ No control changes status. Installing or removing a skill is admin only (audited
 ## Follow-up 2026-12-08 (0.19.1): conversations prepared by the Hub
 
 No control changes status. `POST /api/hub/conversations` exists only with `MUXAI_HUB_TOKEN` (Bearer, constant-time check, like the other Hub routes). It creates empty, titled conversations in an existing project of a named account, optionally tied to a connector that account may use; it reads nothing back from conversations and never sends a message. At most 40 titles per call, deduplicated; audited without content.
+
+## Follow-up 2026-12-08 (0.20.0): AI titles and project home
+
+No control changes status. After the first answer, a conversation whose title was taken from its first message gets a short title from an AI: a connector the account may use (`canUse`), light ones first (Ollama or an OpenAI-style API), else the conversation's own CLI. The request carries only the first question and answer, cut to 1,500 characters each, with no tools (`mcpIds: []`), no session to resume and a 60 s timeout; the answer is reduced to one line of at most 60 characters and shown as text. It runs once per conversation and never replaces a title set by hand or by the Hub. `POST /api/conversations/:id/titre` renames on request, owner only (`own()`), one at a time per conversation, refused while an answer runs.

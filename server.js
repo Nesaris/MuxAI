@@ -196,7 +196,7 @@ function providerView(p, user) {
   if (p.hub) rest.baseUrl = 'passerelle du Hub';
   return { ...rest, hasKey: !!apiKey, env: envText(env) };
 }
-const convView = c => ({ id: c.id, title: c.title, projectId: c.projectId, agentId: c.agentId || null, providerId: c.providerId || null, model: c.model || '', modelLabel: c.modelLabel || '', archived: !!c.archived, updatedAt: c.updatedAt, running: runs.has(c.id), skillIds: c.skillIds || [], mcpIds: Array.isArray(c.mcpIds) ? c.mcpIds : null, attente: (c.file || []).map(f => ({ id: f.id, texte: f.texte, ts: f.ts })) });
+const convView = c => ({ id: c.id, title: c.title, projectId: c.projectId, agentId: c.agentId || null, providerId: c.providerId || null, model: c.model || '', modelLabel: c.modelLabel || '', archived: !!c.archived, updatedAt: c.updatedAt, running: runs.has(c.id), titrage: !!c.titrage, skillIds: c.skillIds || [], mcpIds: Array.isArray(c.mcpIds) ? c.mcpIds : null, attente: (c.file || []).map(f => ({ id: f.id, texte: f.texte, ts: f.ts })) });
 const visibleAgents = user => db.agents.filter(a => a.userId === user.id || a.shared).map(a => ({ ...a, mine: a.userId === user.id }));
 const deviceView = d => ({ id: d.id, name: d.name, info: d.info || {}, online: online(d), createdAt: d.createdAt });
 const mcpView = m => ({ ...m, env: envText(m.env), headers: headersText(m.headers) });
@@ -295,7 +295,7 @@ async function joindreFichier(conv, provider, nomBrut, data) {
   let msg;
   if (dernier && dernier.role === 'user' && dernier.attente) { dernier.content += `\n\n${note}`; dernier.files = [...(dernier.files || []), fichier]; msg = dernier; }
   else msgs.push(msg = { id: newId(), role: 'user', content: note, files: [fichier], attente: true, ts: Date.now() });
-  if (!conv.title) conv.title = nom.slice(0, 60);
+  if (!conv.title) { conv.title = nom.slice(0, 60); conv.titreAuto = true; }
   conv.updatedAt = Date.now();
   saveMsgs(conv.id, msgs); save();
   return { nom, fichier, ou, msg };
@@ -783,6 +783,51 @@ function suivant(conv) {
     startRun(conv, msgs, agent, provider, model, false);
   } catch (e) { console.log('[file]', e.message); }
 }
+/* Titles found by an AI from the first exchange. A light connector the account may use answers first (the
+   conversation's own if it is Ollama or an API, then the others), else the conversation's CLI (Claude Code in Haiku).
+   A title typed by hand or prepared by the Hub is never replaced automatically. */
+const TITRE_CONSIGNE = 'Give this conversation a short title: 2 to 6 words, in the language the user writes in, naming its subject. Reply with the title only, without quotes, final punctuation or markdown.';
+function nettoyerTitre(t) {
+  const l = String(t || '').replace(/<think>[\s\S]*?<\/think>/gi, '').split('\n').map(x => x.trim()).filter(Boolean)[0] || '';
+  return l.replace(/^(titre|title)\s*:\s*/i, '').replace(/^[\s*_#"'«»“”`]+|[\s*_"'«»“”`.!:;]+$/g, '').replace(/\s+/g, ' ').slice(0, 60);
+}
+async function titreParIa(conv, user) {
+  const msgs = loadMsgs(conv.id).filter(m => m.content && !m.error && !m.attente);
+  const u = msgs.find(m => m.role === 'user'), a = msgs.find(m => m.role === 'assistant');
+  if (!u) bad('Nothing to name yet');
+  const extrait = `[User]\n${u.content.replace(/\n\n\[Attached file: [\s\S]*$/, '').slice(0, 1500)}` + (a ? `\n\n[Assistant]\n${a.content.slice(0, 1500)}` : '');
+  const propre = db.providers.find(p => p.id === conv.providerId && canUse(user, p));
+  const legers = db.providers.filter(p => (p.type === 'ollama' || p.type === 'openai') && canUse(user, p));
+  const essais = [];
+  if (propre && legers.includes(propre)) essais.push([propre, conv.model || '']);
+  for (const p of legers) if (p !== propre) essais.push([p, '']);
+  if (propre && propre.type === 'claude-code') essais.push([propre, 'haiku'], [propre, '']);
+  else if (propre && CLI.has(propre.type)) essais.push([propre, conv.model || '']);
+  let derniere = null;
+  for (const [provider, m] of essais) {
+    try {
+      const model = m || await modeleParDefaut(provider);
+      if (!CLI.has(provider.type) && !model) continue;
+      let out = '';
+      await drivers[provider.type]({ provider, conv: { id: conv.id, mcpIds: [] }, msgs: [{ role: 'user', content: `${TITRE_CONSIGNE}\n\n<conversation>\n${extrait}\n</conversation>` }], system: '', model, cwd: null,
+        signal: AbortSignal.timeout(60000), onText: t => { out += t; }, onTool: () => {} });
+      const titre = nettoyerTitre(out);
+      if (titre.length >= 2) return titre;
+    } catch (e) { derniere = e; }
+  }
+  if (derniere) console.log('[titre]', derniere.message);
+  bad('No connector could find a title', 502);
+}
+async function renommer(conv, user, auto) {
+  if (conv.titrage) return conv.title;
+  conv.titrage = true;
+  try {
+    const titre = await titreParIa(conv, user);
+    if (db.convs.includes(conv) && (!auto || conv.titreAuto)) { conv.title = titre; delete conv.titreAuto; }
+    return titre;
+  } finally { delete conv.titrage; save(); }
+}
+
 function startRun(conv, msgs, agent, provider, model, regenerate) {
   const ac = new AbortController();
   const head = { agentName: agent ? agent.name : '', providerType: provider.type, providerName: provider.name, model, modelLabel: modelLabel(provider, model) };
@@ -839,6 +884,9 @@ function startRun(conv, msgs, agent, provider, model, regenerate) {
       save();
     }
     runs.delete(conv.id);
+    // The first answer gives the conversation a real title; the client sees "titrage" and picks it up.
+    const auteur = conv.titreAuto && !conv.titreEssaye && !error && run.text.trim() && db.users.find(u => u.id === conv.userId);
+    if (auteur) { conv.titreEssaye = true; conv.titrage = true; setImmediate(() => { delete conv.titrage; renommer(conv, auteur, true).catch(e => console.log('[titre]', e.message)); }); }
     for (const s of run.subs) { s.send({ t: 'done', message }); s.end(); }
     if (!ac.signal.aborted) setImmediate(() => suivant(conv));
   })();
@@ -1773,10 +1821,11 @@ R('POST', '/api/conversations', c => {
   const conv = { id: newId(), userId: c.user.id, title: '', createdAt: Date.now(), updatedAt: Date.now(), projectId: ownProject(c, c.body.projectId), agentId: null };
   db.convs.push(conv); saveMsgs(conv.id, []); save(); return convView(conv);
 });
+R('POST', '/api/conversations/:id/titre', async c => { const conv = own(db.convs, c); if (runs.has(conv.id)) bad('Wait for the answer to finish'); await renommer(conv, c.user); return convView(conv); });
 R('GET', '/api/conversations/:id', c => { const conv = own(db.convs, c); return { conv: convView(conv), messages: loadMsgs(conv.id) }; });
 R('PATCH', '/api/conversations/:id', c => {
   const conv = own(db.convs, c);
-  if ('title' in c.body) conv.title = str(c.body.title, 120);
+  if ('title' in c.body) { conv.title = str(c.body.title, 120); delete conv.titreAuto; }
   if ('projectId' in c.body) conv.projectId = ownProject(c, c.body.projectId);
   if ('archived' in c.body) conv.archived = !!c.body.archived;
   if ('skillIds' in c.body) conv.skillIds = (Array.isArray(c.body.skillIds) ? c.body.skillIds : []).map(String).filter(id => db.skills.some(k => k.id === id)).slice(0, 20);
@@ -1833,7 +1882,7 @@ R('POST', '/api/conversations/:id/messages', c => {
     const content = str(b.content, 400000) || bad('Empty message');
     messageUtilisateur(msgs, content);
   }
-  if (!conv.title) conv.title = msgs[0].content.replace(/\n\n\[Attached file: [\s\S]*$/, '').replace(/\s+/g, ' ').slice(0, 60);
+  if (!conv.title) { conv.title = msgs[0].content.replace(/\n\n\[Attached file: [\s\S]*$/, '').replace(/\s+/g, ' ').slice(0, 60); conv.titreAuto = true; }
   Object.assign(conv, { agentId: agent ? agent.id : null, providerId: provider.id, model, modelLabel: modelLabel(provider, model), updatedAt: Date.now() });
   saveMsgs(conv.id, msgs); save();
   attach(startRun(conv, msgs, agent, provider, model, regenerate), c.res);
@@ -2020,7 +2069,7 @@ function demarrerTelegram() {
     const msgs = loadMsgs(conv.id);
     // Files received just before go with this message (they are already in the conversation, waiting for it).
     messageUtilisateur(msgs, texte);
-    if (!conv.title) conv.title = texte.replace(/\s+/g, ' ').slice(0, 60);
+    if (!conv.title) { conv.title = texte.replace(/\s+/g, ' ').slice(0, 60); conv.titreAuto = true; }
     // No model picked anywhere yet: the first chat model the connector offers (Telegram has no model picker).
     const model = (conv.providerId === provider.id && conv.model) || derniere(u, c => c.providerId === provider.id && c.model)?.model || await modeleParDefaut(provider);
     Object.assign(conv, { providerId: provider.id, model, modelLabel: modelLabel(provider, model), updatedAt: Date.now() });
