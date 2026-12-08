@@ -81,7 +81,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 .pc .d{flex:none;font-size:12.5px;color:var(--muted)}
 .pc .run{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
 .pill{display:flex;align-items:flex-end;gap:6px;background:var(--pill);border-radius:28px;padding:8px 8px 8px 10px}
-.pill textarea{flex:1;min-width:0;height:36px;max-height:200px;padding:6px 4px;border:0;background:none;outline:0;resize:none;font-size:16px}
+.pill{flex-wrap:wrap}.chips{flex:0 0 100%;display:flex;flex-wrap:wrap;gap:8px;padding:2px 2px 6px}.chip{position:relative;display:flex;align-items:center;gap:8px;max-width:100%;background:var(--bg,#212121);border:1px solid var(--line);border-radius:12px;padding:6px 30px 6px 8px;font-size:13px}.chip img{width:44px;height:44px;object-fit:cover;border-radius:8px}.chip .cn{display:flex;flex-direction:column;min-width:0}.chip .cx{position:absolute;top:4px;right:4px;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;color:var(--muted)}.chip .cx:hover{background:rgba(127,127,127,.25)}.chip .cx svg{width:12px;height:12px}.pill textarea{flex:1;min-width:0;height:36px;max-height:200px;padding:6px 4px;border:0;background:none;outline:0;resize:none;font-size:16px}
 .pill textarea::placeholder{color:#8e8e8e}
 .rb{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;flex:none}
 .rb:hover{background:#2f2f2f}
@@ -614,7 +614,7 @@ const rendre = b => b.map(x => x.h).join('');
 function md(src, depth = 0) { return rendre(blocs(String(src).replace(/\r|\u0000/g, '').split('\n'), depth)); }
 
 /* ───────── État ───────── */
-const S = { me: null, setup: false, openSignup: false, providers: [], agents: [], projects: [], convs: [], devices: [], mcps: [], skills: [], draftSkills: [], draftMcps: null,
+const S = { me: null, setup: false, openSignup: false, providers: [], agents: [], projects: [], convs: [], devices: [], mcps: [], skills: [], draftSkills: [], pj: [], draftMcps: null,
   view: 'chat', edit: null, project: null, cur: null, live: null, results: null, searching: false, renaming: null, folded: false,
   pick: null, draftAgent: undefined, models: {}, ac: null, newDevice: null, mcpSetup: null };
 const TYPES = { 'claude-code': 'Claude Code', codex: 'Codex', ollama: 'Ollama', openai: 'API compatible OpenAI' };
@@ -754,7 +754,7 @@ function go(view, edit) {
   renderSide(); renderMain();
 }
 function newChat(agentId) {
-  stopListening(); S.cur = null; S.live = null; S.draftAgent = agentId;
+  stopListening(); S.cur = null; S.live = null; S.pj = []; S.draftAgent = agentId;
   const a = agentById(agentId); if (a && a.providerId && providerById(a.providerId)) setPick(a.providerId, a.model || '', '');
   go('chat');
 }
@@ -1016,9 +1016,9 @@ function filesNode(m) {
   if (!m.files || !m.files.length || !S.cur) return null;
   const url = (f, voir) => `/api/conversations/${encodeURIComponent(S.cur.conv.id)}/fichiers/${encodeURIComponent(f.id)}${voir ? '?voir=1' : ''}`;
   const taille = n => n < 1024 ? n + ' o' : n < 1048576 ? Math.round(n / 1024) + ' Ko' : (n / 1048576).toFixed(1) + ' Mo';
-  return h('div', { class: 'files' }, m.files.map(f => h('a', { class: 'file', href: url(f), download: f.name, onclick: e => { e.preventDefault(); apercu(f, url); } },
-    /^image\/(png|jpeg|gif|webp)$/.test(f.type) ? h('img', { src: url(f, true), alt: '' }) : h('span', { class: 'ficon' }, (f.name.split('.').pop() || '').slice(0, 4).toUpperCase()),
-    h('span', { class: 'fname' }, f.name), h('span', { class: 'fsize' }, taille(f.size)))));
+  return h('div', { class: 'files' }, m.files.map(f => h('a', { class: 'file', href: f.id === 'local' ? '#' : url(f), download: f.name, onclick: e => { e.preventDefault(); if (f.id !== 'local') apercu(f, url); } },
+    /^image\/(png|jpeg|gif|webp)$/.test(f.type) ? h('img', { src: f.vue || url(f, true), alt: '' }) : h('span', { class: 'ficon' }, (f.name.split('.').pop() || '').slice(0, 4).toUpperCase()),
+    h('span', { class: 'fname' }, f.name), f.size ? h('span', { class: 'fsize' }, taille(f.size)) : null)));
 }
 /* Preview of a conversation file (like Claude): images shown, HTML pages run in a sandboxed frame, text and code
    displayed; download from the preview. */
@@ -1043,7 +1043,7 @@ async function apercu(f, url) {
 }
 function messageNode(m, last) {
   // Files sent from Telegram: shown as files; the note the AI reads stays out of the bubble.
-  if (m.role === 'user') return h('div', { class: 'u' }, m.files && m.files.length ? String(m.content).replace(/(^|\n\n)\[Attached file: [\s\S]*$/, '') : m.content, filesNode(m));
+  if (m.role === 'user') return h('div', { class: 'u' }, m.files && m.files.length ? String(m.content).replace(/(^|\n\n)\[Attached file: [\s\S]*$/, '').replace(SANS_TEXTE, '') : m.content, filesNode(m));
   return h('div', { class: 'a' }, who(m), toolsNode(m.tools),
     m.content && h('div', { class: 'md', html: md(m.content) }),
     filesNode(m),
@@ -1078,14 +1078,15 @@ function renderMain() {
     onblur: () => setTimeout(() => { if (document.activeElement === $('#input')) return; const b = $('#slash'); if (b) b.classList.remove('show'); slashList = []; }, 120),
     onpaste: e => { const f = [...(e.clipboardData && e.clipboardData.files || [])]; if (f.length) { e.preventDefault(); joindre(f); } },
     onkeydown: e => { if (slashKey(e, e.target)) return; if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } } });
-  const submit = () => { const t = input.value.trim(); if (!t) return; input.value = ''; if (S.live && S.cur && S.live.convId === S.cur.conv.id) enFile(t); else if (!S.live) send(t); };
+  const submit = () => { const t = input.value.trim(), pj = S.pj; if (!t && !pj.length) return; if (S.live && !(S.cur && S.live.convId === S.cur.conv.id)) return; input.value = ''; input.style.height = ''; S.pj = []; if (S.live) enFile(t, pj); else send(t, false, pj); };
   const pill = h('div', { class: 'pill' + (conv ? ' up' : '') },
     h('div', { class: 'slash', id: 'slash', role: 'listbox', 'aria-label': 'Commandes' }),
+    S.pj.length > 0 && h('div', { class: 'chips' }, S.pj.map(f => chipNode(f))),
     h('button', { class: 'rb', type: 'button', 'data-plus': true, title: 'Joindre un fichier, choisir un agent', 'aria-label': 'Joindre un fichier ou choisir un agent', onclick: e => openAgentMenu(e.currentTarget) }, icon('plus')),
     input,
     prov && h('button', { class: 'agent', type: 'button', 'data-pick': true, onclick: e => openModelMenu(e.currentTarget, true) }, dot(TYPEC[prov.type]), h('span', { 'data-label': true }, pickLabel())),
-    busy ? h('button', { class: 'rb send', type: 'button', title: 'Arrêter la réponse', 'aria-label': 'Arrêter la réponse', onclick: () => api('POST', `/api/conversations/${S.live.convId}/stop`).catch(e => toast(e.message)) }, icon('stop'))
-      : h('button', { class: 'rb send', type: 'button', title: 'Envoyer', 'aria-label': 'Envoyer', disabled: !prov, onclick: submit }, icon('up')));
+    busy && h('button', { class: 'rb send', type: 'button', title: 'Arrêter la réponse', 'aria-label': 'Arrêter la réponse', onclick: () => api('POST', `/api/conversations/${S.live.convId}/stop`).catch(e => toast(e.message)) }, icon('stop')),
+    h('button', { class: 'rb send', type: 'button', title: busy ? 'Envoyer (en attente)' : 'Envoyer', 'aria-label': 'Envoyer', disabled: !prov, onclick: submit }, icon('up')));
   const proj = S.projects.find(p => p.id === S.project);
   const projConvs = proj ? S.convs.filter(c => c.projectId === proj.id && !c.archived).sort((a, b) => b.updatedAt - a.updatedAt) : [];
   put(main, 
@@ -1139,7 +1140,7 @@ async function openConv(id) {
   stopListening();
   try {
     const j = await api('GET', '/api/conversations/' + id);
-    S.cur = { conv: j.conv, messages: j.messages }; S.draftAgent = undefined;
+    if (!S.cur || S.cur.conv.id !== id) S.pj = []; S.cur = { conv: j.conv, messages: j.messages }; S.draftAgent = undefined;
     if (providerById(j.conv.providerId)) S.pick = { providerId: j.conv.providerId, model: j.conv.model, label: j.conv.modelLabel };
     S.live = j.conv.running ? { convId: id, text: '', tools: [], head: {} } : null;
     go('chat');
@@ -1187,14 +1188,15 @@ async function listen(respPromise, id) {
 /* Messages written while a reply runs: they wait their turn on the server (like Claude) and go out one by one. */
 function fileNode() {
   const f = (S.cur && S.cur.conv.attente) || [];
-  return f.map(q => h('div', { class: 'u enfile' }, q.texte, h('div', { class: 'fq' }, 'En attente', h('button', { type: 'button', onclick: () => annulerFile(q.id) }, 'Retirer'))));
+  return f.map(q => h('div', { class: 'u enfile' }, q.fichiers && q.fichiers.length ? filesNode({ files: q.fichiers.map(x => ({ ...x, size: 0 })) }) : null, q.texte === SANS_TEXTE ? null : q.texte, h('div', { class: 'fq' }, 'En attente', h('button', { type: 'button', onclick: () => annulerFile(q.id) }, 'Retirer'))));
 }
-async function enFile(text) {
+async function enFile(text, pj) {
   const k = pick(), agent = currentAgent();
   try {
-    const conv = await api('POST', `/api/conversations/${S.cur.conv.id}/messages`, { content: text, providerId: k.providerId, model: k.model, agentId: agent ? agent.id : null });
+    const files = await Promise.all((pj || []).map(async f => ({ name: f.name || 'fichier', data: await enBase64(f) })));
+    const conv = await api('POST', `/api/conversations/${S.cur.conv.id}/messages`, { content: text, files, providerId: k.providerId, model: k.model, agentId: agent ? agent.id : null });
     S.cur.conv.attente = conv.attente || []; renderMain();
-  } catch (e) { toast(e.message); }
+  } catch (e) { S.pj = [...(pj || []), ...S.pj]; if (text && $('#input')) $('#input').value = text; renderMain(); toast(e.message); }
 }
 async function annulerFile(qid) {
   try { const conv = await api('DELETE', `/api/conversations/${S.cur.conv.id}/attente/${qid}`); S.cur.conv.attente = conv.attente || []; renderMain(); }
@@ -1207,25 +1209,25 @@ function choisirFichiers() {
   document.body.append(i); i.click();
 }
 const enBase64 = f => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).replace(/^data:[^,]*,/, '')); r.onerror = () => ko(new Error('Lecture du fichier impossible')); r.readAsDataURL(f); });
-async function joindre(fichiers) {
-  if (S.live) return toast('Attends la fin de la réponse pour joindre un fichier');
-  const k = pick(); if (!k) return toast('Ajoute d’abord un connecteur');
-  for (const f of fichiers.slice(0, 10)) {
+/* Files chosen or pasted wait in the composer (chips, like Claude) and leave with the next message, also while a reply runs. */
+const SANS_TEXTE = '(see the attached files)';
+function joindre(fichiers) {
+  for (const f of fichiers) {
+    if (S.pj.length >= 10) { toast('10 fichiers au plus par message'); break; }
     if (f.size > 10 * 1024 * 1024) { toast(`${f.name} : 10 Mo au plus`); continue; }
-    try {
-      if (!S.cur) S.cur = { conv: await nouvelleConv(), messages: [] };
-      const id = S.cur.conv.id;
-      toast(`Envoi de ${f.name}…`);
-      const r = await api('POST', `/api/conversations/${id}/fichiers`, { name: f.name || 'fichier', data: await enBase64(f), providerId: k.providerId });
-      if (!S.cur || S.cur.conv.id !== id) continue;
-      const der = S.cur.messages.at(-1);
-      if (der && der.id === r.message.id) Object.assign(der, r.message); else S.cur.messages.push(r.message);
-      if (!S.cur.conv.title) S.cur.conv.title = r.fichier.name;
-      if (!S.convs.some(c => c.id === id)) S.convs.unshift({ ...S.cur.conv, updatedAt: Date.now() });
-      toast(r.chemin ? `${r.fichier.name} joint, enregistré sur ${r.appareil}` : `${r.fichier.name} joint`);
-      renderSide(); renderMain();
-    } catch (e) { toast(e.message); }
+    if (!f.size) { toast(`${f.name} est vide`); continue; }
+    S.pj.push(f);
   }
+  renderMain(); const i = $('#input'); if (i) i.focus();
+}
+function chipNode(f) {
+  const img = /^image\/(png|jpeg|gif|webp)$/.test(f.type);
+  const taille = n => n < 1024 ? n + ' o' : n < 1048576 ? Math.round(n / 1024) + ' Ko' : (n / 1048576).toFixed(1) + ' Mo';
+  const im = img ? h('img', { alt: '', ...(f.vue ? { src: f.vue } : {}) }) : null;
+  if (img && !f.vue) enBase64(f).then(b => { f.vue = `data:${f.type};base64,${b}`; im.src = f.vue; }).catch(() => {});
+  return h('div', { class: 'chip' }, img ? im : h('span', { class: 'ficon' }, ((f.name || '').split('.').pop() || '').slice(0, 4).toUpperCase()),
+    h('span', { class: 'cn' }, h('span', { class: 'fname' }, f.name), h('span', { class: 'fsize' }, taille(f.size))),
+    h('button', { type: 'button', class: 'cx', title: 'Retirer le fichier', 'aria-label': 'Retirer ' + f.name, onclick: () => { S.pj = S.pj.filter(x => x !== f); renderMain(); } }, icon('x')));
 }
 async function nouvelleConv() {
   let c = await api('POST', '/api/conversations', { projectId: S.project });
@@ -1234,7 +1236,7 @@ async function nouvelleConv() {
   S.draftSkills = []; S.draftMcps = null;
   return c;
 }
-async function send(text, regenerate) {
+async function send(text, regenerate, pj) {
   if (S.live) return;
   const k = pick(); if (!k) return toast('Ajoute d’abord un connecteur');
   const prov = providerById(k.providerId), agent = currentAgent();
@@ -1245,7 +1247,7 @@ async function send(text, regenerate) {
     else {
       const der = S.cur.messages.at(-1);
       if (der && der.role === 'user' && der.attente) { delete der.attente; der.content = text + '\n\n' + der.content; }
-      else S.cur.messages.push({ role: 'user', content: text, ts: Date.now() });
+      else S.cur.messages.push({ role: 'user', content: text || SANS_TEXTE, ts: Date.now(), ...(pj && pj.length ? { files: pj.map(f => ({ id: 'local', name: f.name, type: f.type, size: f.size, vue: f.vue || '' })) } : {}) });
     }
     if (!S.cur.conv.title && S.cur.messages[0]) S.cur.conv.title = S.cur.messages[0].content.replace(/\s+/g, ' ').slice(0, 60);
     Object.assign(S.cur.conv, { agentId: agent ? agent.id : null, providerId: k.providerId, model: k.model });
@@ -1254,8 +1256,9 @@ async function send(text, regenerate) {
     if (!S.convs.some(c => c.id === id)) S.convs.unshift({ ...S.cur.conv, running: true, updatedAt: Date.now() });
     renderSide(); renderMain();
     stopListening();
+    const files = await Promise.all((pj || []).map(async f => ({ name: f.name || 'fichier', data: await enBase64(f) })));
     listen(fetch(`/api/conversations/${id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...(regenerate ? { regenerate: true } : { content: text }), providerId: k.providerId, model: k.model, agentId: agent ? agent.id : null }), signal: (S.ac = new AbortController()).signal }), id);
+      body: JSON.stringify({ ...(regenerate ? { regenerate: true } : { content: text, files }), providerId: k.providerId, model: k.model, agentId: agent ? agent.id : null }), signal: (S.ac = new AbortController()).signal }), id);
   } catch (e) { toast(e.message); }
 }
 async function exportConv(id) {

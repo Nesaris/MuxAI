@@ -196,7 +196,7 @@ function providerView(p, user) {
   if (p.hub) rest.baseUrl = 'passerelle du Hub';
   return { ...rest, hasKey: !!apiKey, env: envText(env) };
 }
-const convView = c => ({ id: c.id, title: c.title, projectId: c.projectId, agentId: c.agentId || null, providerId: c.providerId || null, model: c.model || '', modelLabel: c.modelLabel || '', archived: !!c.archived, updatedAt: c.updatedAt, running: runs.has(c.id), titrage: !!c.titrage, skillIds: c.skillIds || [], mcpIds: Array.isArray(c.mcpIds) ? c.mcpIds : null, attente: (c.file || []).map(f => ({ id: f.id, texte: f.texte, ts: f.ts })) });
+const convView = c => ({ id: c.id, title: c.title, projectId: c.projectId, agentId: c.agentId || null, providerId: c.providerId || null, model: c.model || '', modelLabel: c.modelLabel || '', archived: !!c.archived, updatedAt: c.updatedAt, running: runs.has(c.id), titrage: !!c.titrage, skillIds: c.skillIds || [], mcpIds: Array.isArray(c.mcpIds) ? c.mcpIds : null, attente: (c.file || []).map(f => ({ id: f.id, texte: f.texte, ts: f.ts, fichiers: (f.pieces || []).map(p => ({ id: p.fichier.id, name: p.fichier.name, type: p.fichier.type })) })) });
 const visibleAgents = user => db.agents.filter(a => a.userId === user.id || a.shared).map(a => ({ ...a, mine: a.userId === user.id }));
 const deviceView = d => ({ id: d.id, name: d.name, info: d.info || {}, online: online(d), createdAt: d.createdAt });
 const mcpView = m => ({ ...m, env: envText(m.env), headers: headersText(m.headers) });
@@ -279,8 +279,7 @@ async function deposerSurAppareil(provider, nom, data, cwd) {
 }
 /** A file the owner joins to a conversation (Telegram or the web): stored with it, written on the connector's device
     (recus/) when there is one, and placed in the conversation as a message waiting for the text that says what to do. */
-async function joindreFichier(conv, provider, nomBrut, data) {
-  if (runs.has(conv.id)) bad('A reply is already running in this conversation', 409);
+async function preparerFichier(conv, provider, nomBrut, data) {
   if (!data.length || data.length > RECU_OCTETS) bad('File too large (10 MB at most).', 413);
   const nom = nomRecu(nomBrut), fichier = stockerFichier(conv.id, nom, data);
   let note, ou = null;
@@ -292,6 +291,11 @@ async function joindreFichier(conv, provider, nomBrut, data) {
     const lisible = data.length <= 200 * 1024 && /^(text\/|application\/json)/.test(fichier.type) && !data.includes(0);
     note = lisible ? `[Attached file: ${nom}]\n\`\`\`\n${data.toString('utf8')}\n\`\`\`` : `[Attached file: ${nom} (${fichier.type}, ${data.length} bytes), not readable by this connector]`;
   }
+  return { nom, fichier, ou, note };
+}
+async function joindreFichier(conv, provider, nomBrut, data) {
+  if (runs.has(conv.id)) bad('A reply is already running in this conversation', 409);
+  const { nom, fichier, ou, note } = await preparerFichier(conv, provider, nomBrut, data);
   const msgs = loadMsgs(conv.id), dernier = msgs.at(-1);
   let msg;
   if (dernier && dernier.role === 'user' && dernier.attente) { dernier.content += `\n\n${note}`; dernier.files = [...(dernier.files || []), fichier]; msg = dernier; }
@@ -300,6 +304,25 @@ async function joindreFichier(conv, provider, nomBrut, data) {
   conv.updatedAt = Date.now();
   saveMsgs(conv.id, msgs); save();
   return { nom, fichier, ou, msg };
+}
+/** Files written in the composer travel with the message (also while a reply runs): stored at once, read into pieces. */
+const PIECES_MAX = 10;
+async function preparerPieces(conv, provider, liste) {
+  if (liste === undefined || liste === null) return [];
+  if (!Array.isArray(liste) || liste.length > PIECES_MAX) bad('Too many files in one message');
+  const out = [];
+  for (const f of liste) {
+    const data = f && typeof f.data === 'string' && /^[A-Za-z0-9+/]*={0,2}$/.test(f.data) ? Buffer.from(f.data, 'base64') : bad('Invalid file');
+    const r = await preparerFichier(conv, provider, str(f.name, 200), data);
+    out.push({ note: r.note, fichier: r.fichier });
+  }
+  return out;
+}
+function ajouterPieces(m, pieces) {
+  if (!pieces || !pieces.length) return m;
+  m.content += pieces.map(p => `\n\n${p.note}`).join('');
+  m.files = [...(m.files || []), ...pieces.map(p => p.fichier)];
+  return m;
 }
 /** The owner's new message: it completes a message that only carried files (sent from Telegram), else it is a new one. */
 function messageUtilisateur(msgs, texte) {
@@ -778,7 +801,7 @@ function suivant(conv) {
     if (!provider) return suivant(conv);
     const agent = f.agentId ? visibleAgents(user).find(a => a.id === f.agentId) || null : null;
     const model = str(f.model ?? conv.model ?? '', 160), msgs = loadMsgs(conv.id);
-    messageUtilisateur(msgs, f.texte);
+    ajouterPieces(messageUtilisateur(msgs, f.texte), f.pieces);
     Object.assign(conv, { agentId: agent ? agent.id : null, providerId: provider.id, model, modelLabel: modelLabel(provider, model), updatedAt: Date.now() });
     saveMsgs(conv.id, msgs); save();
     startRun(conv, msgs, agent, provider, model, false);
@@ -1965,12 +1988,13 @@ R('DELETE', '/api/conversations/:id', c => {
   fs.rmSync(path.join(FILE_DIR, conv.id), { recursive: true, force: true });
   save(); return { ok: true };
 });
-R('POST', '/api/conversations/:id/messages', c => {
+R('POST', '/api/conversations/:id/messages', async c => {
   const conv = own(db.convs, c), b = c.body;
   if (runs.has(conv.id)) {
     if (b.regenerate) bad('A reply is already running in this conversation', 409);
-    const content = str(b.content, 400000) || bad('Empty message');
-    mettreEnFile(conv, { source: 'web', texte: content, providerId: str(b.providerId, 40) || null, model: 'model' in b ? str(b.model, 160) : null, agentId: str(b.agentId, 40) || null });
+    const pieces = await preparerPieces(conv, db.providers.find(p => p.id === (b.providerId || conv.providerId) && canUse(c.user, p)), b.files);
+    const content = str(b.content, 400000) || (pieces.length ? '(see the attached files)' : bad('Empty message'));
+    mettreEnFile(conv, { source: 'web', texte: content, pieces, providerId: str(b.providerId, 40) || null, model: 'model' in b ? str(b.model, 160) : null, agentId: str(b.agentId, 40) || null });
     return convView(conv);
   }
   const agentId = 'agentId' in b ? b.agentId : conv.agentId;
@@ -1983,15 +2007,16 @@ R('POST', '/api/conversations/:id/messages', c => {
     while (msgs.length && msgs.at(-1).role === 'assistant') msgs.pop();
     if (!msgs.length) bad('Nothing to regenerate');
   } else {
-    const content = str(b.content, 400000) || bad('Empty message');
-    messageUtilisateur(msgs, content);
+    const pieces = await preparerPieces(conv, provider, b.files);
+    const content = str(b.content, 400000) || (pieces.length ? '(see the attached files)' : bad('Empty message'));
+    ajouterPieces(messageUtilisateur(msgs, content), pieces);
   }
   if (!conv.title) { conv.title = msgs[0].content.replace(/\n\n\[Attached file: [\s\S]*$/, '').replace(/\s+/g, ' ').slice(0, 60); conv.titreAuto = true; }
   Object.assign(conv, { agentId: agent ? agent.id : null, providerId: provider.id, model, modelLabel: modelLabel(provider, model), updatedAt: Date.now() });
   saveMsgs(conv.id, msgs); save();
   attach(startRun(conv, msgs, agent, provider, model, regenerate), c.res);
   return RAW;
-});
+}, { max: 80 * 1024 * 1024 });
 // A file joined from the web (button + or paste): same path as a file sent to the Telegram bot.
 R('POST', '/api/conversations/:id/fichiers', async c => {
   const conv = own(db.convs, c), b = c.body;

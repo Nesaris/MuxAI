@@ -298,6 +298,28 @@ test('pièce jointe depuis le site : visible tout de suite, portée par le messa
   assert.match(pageApp.headers.get('content-security-policy'), /frame-src 'self'/);
 });
 
+test('fichiers écrits avec le message : joints à l’envoi, y compris en file pendant une réponse', async () => {
+  const prov = (await req('GET', '/api/boot')).corps.providers.find(p => p.name === 'Essai');
+  const conv = (await req('POST', '/api/conversations', {})).corps;
+  const b64 = t => Buffer.from(t).toString('base64');
+  assert.equal((await req('POST', `/api/conversations/${conv.id}/messages`, { content: 'x', files: [{ name: 'a.txt', data: '%%%' }], providerId: prov.id, model: 'modele-par-defaut' })).code, 400, 'base64 invalide');
+  const premier = req('POST', `/api/conversations/${conv.id}/messages`, { content: 'un', files: [{ name: 'notes.txt', data: b64('bonjour') }], providerId: prov.id, model: 'modele-par-defaut' });
+  await new Promise(x => setTimeout(x, 150));
+  const file = await req('POST', `/api/conversations/${conv.id}/messages`, { content: 'deux', files: [{ name: 'liste.csv', data: b64('a,b\n1,2') }], providerId: prov.id, model: 'modele-par-defaut' });
+  assert.equal(file.code, 200, JSON.stringify(file.corps));
+  assert.deepEqual(file.corps.attente.map(f => [f.texte, f.fichiers.map(x => x.name)]), [['deux', ['liste.csv']]], 'le fichier attend avec son message');
+  const seul = await req('POST', `/api/conversations/${conv.id}/messages`, { files: [{ name: 'seul.txt', data: b64('x') }], providerId: prov.id, model: 'modele-par-defaut' });
+  assert.equal(seul.code, 200, 'un fichier sans texte est un message');
+  await premier;
+  const fin = Date.now() + 8000; let msgs = [];
+  while (Date.now() < fin) { msgs = (await req('GET', `/api/conversations/${conv.id}`)).corps.messages; if (msgs.length === 6) break; await new Promise(x => setTimeout(x, 100)); }
+  const users = msgs.filter(m => m.role === 'user');
+  assert.deepEqual(users.map(m => m.files.map(f => f.name)), [['notes.txt'], ['liste.csv'], ['seul.txt']]);
+  assert.match(users[0].content, /^un\n\n\[Attached file: notes\.txt\]/);
+  assert.match(users[1].content, /^deux\n\n\[Attached file: liste\.csv\]/);
+  assert.equal((await req('GET', `/api/conversations/${conv.id}/fichiers/${users[1].files[0].id}`)).code, 200);
+});
+
 test('messages écrits pendant une réponse : mis en file, puis envoyés un par un (site et Telegram)', async () => {
   const prov = (await req('GET', '/api/boot')).corps.providers.find(p => p.name === 'Essai');
   const conv = (await req('POST', '/api/conversations', {})).corps;
