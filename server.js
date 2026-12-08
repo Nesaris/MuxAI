@@ -539,7 +539,8 @@ const drivers = {
 
   async 'claude-code'(job) {
     const p = job.provider;
-    if (p.ollama && !job.model) job.model = (await modeleParDefaut(p)) || bad('Pick an Ollama model for this connector');
+    // The first model typed by hand goes at once; the server only asks Ollama when there is none (it may not reach it).
+    if (p.ollama && !job.model) job.model = (p.models && manualModels(p)[0]?.id) || (await modeleParDefaut(p)) || bad('Pick an Ollama model for this connector');
     return withResume(job, async resume => {
       const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
       if (job.model) args.push('--model', job.model);

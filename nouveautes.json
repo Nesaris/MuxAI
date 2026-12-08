@@ -1,5 +1,11 @@
 [
   {
+    "version": "0.26.1",
+    "date": "2026-12-08",
+    "points": [
+      "Ollama acting on a machine: a model typed by hand in the connector is used at once. MuxAI no longer waits up to 10 seconds trying to reach an Ollama that only the machine can see."
+    ]
+  },  {
     "version": "0.26.0",
     "date": "2026-12-08",
     "points": [

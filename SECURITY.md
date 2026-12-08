@@ -135,6 +135,9 @@ The pending requests are also shown above the message field; the decision goes t
 
 No control changes status. The gitleaks check of 0.24.0 stopped on `test/publication.test.js`: the fake `MUXAI_KEY` of the test server (`cle-maitresse-des-essais-…`), not a real secret. History is never rewritten: that single finding (commit, file, rule, line) is listed in `.gitleaksignore`, and every other value is still scanned. Checked locally with gitleaks 8.30.1: no leaks found.
 
+## Follow-up 2026-12-08 (0.26.1): Ollama model without a server probe
+- With a model list typed by hand, the server no longer requests `<address>/api/tags` before each message; no control changes. The test of this connector no longer depends on how a network treats the 192.0.2.x example address (the checks failed on GitHub while this request hung).
+
 ## Follow-up 2026-12-08 (0.26.0): machines in the AI menu, Ollama acting on a machine
 - Machines without a connector are listed to admins only; the connector is created on first pick through the usual admin-only route, with `adminOnly` set.
 - The Ollama address of a "Claude Code + Ollama" connector must be an http(s) URL without credentials; it is only accepted on a connector linked to a device, never on the server. It reaches the CLI as `ANTHROPIC_BASE_URL` in the job environment of that device only, with the Anthropic credentials blanked, so the subscription is not used or sent to Ollama.
