@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.20.0",
+    "date": "2026-12-08",
+    "points": [
+      "Project page: under the message bar, the list of the project's conversations, newest first, with when each was last used; writing in the bar starts a new conversation in the project.",
+      "Conversations are named by the AI after the first answer (a few words on the subject instead of the start of the first message). A title you typed, or one prepared by the Hub, is never replaced. Renaming with the AI is also in each conversation's menu."
+    ]
+  },
+  {
     "version": "0.19.2",
     "date": "2026-12-08",
     "points": [
