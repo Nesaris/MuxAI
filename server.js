@@ -369,7 +369,7 @@ function runLocal(spec, signal, onChunk) {
   return new Promise((resolve, reject) => {
     if (spec.cwd && !fs.existsSync(spec.cwd)) return reject(new Error(`Dossier de travail introuvable sur le serveur : ${spec.cwd}`));
     let child;
-    try { child = spawn(spec.cmd, spec.args, { cwd: spec.cwd || WORKDIR, env: { ...process.env, ...gitEnv(), ...spec.env }, stdio: ['pipe', 'pipe', 'pipe'] }); }
+    try { child = spawn(spec.cmd, spec.args, { cwd: spec.cwd || WORKDIR, env: { ...process.env, ...gitEnv(), ...(db.github && db.github.token ? { PATH: BIN + path.delimiter + process.env.PATH, MUXAI_GH_FILE: GH_FILE } : {}), ...spec.env }, stdio: ['pipe', 'pipe', 'pipe'] }); }
     catch (e) { return reject(e); }
     let err = '';
     child.stdout.setEncoding('utf8'); child.stdout.on('data', onChunk);
@@ -852,6 +852,7 @@ async function renommer(conv, user, auto) {
   } finally { delete conv.titrage; save(); }
 }
 
+const PUSH_NOTE = '# Publishing\nTo publish your work to GitHub run `muxai-push "commit message"` (optional `--branch name`): it stages, commits and pushes in one step and prints one line. Do not run git status, diff, log or push yourself first.';
 function startRun(conv, msgs, agent, provider, model, regenerate) {
   const ac = new AbortController();
   const head = { agentName: agent ? agent.name : '', providerType: provider.type, providerName: provider.name, model, modelLabel: modelLabel(provider, model) };
@@ -864,6 +865,7 @@ function startRun(conv, msgs, agent, provider, model, regenerate) {
     project && conv.title && `# Conversation « ${conv.title} » du projet « ${project.name} »\nThis conversation is about « ${conv.title} »: unless told otherwise, the work here concerns it.`,
     project && project.instructions && `# Instructions du projet « ${project.name} »\n${project.instructions}`,
     project && project.context && `# Contexte du projet « ${project.name} »\n${project.context}`,
+    project && project.repo && !provider.deviceId && db.github.token && PUSH_NOTE,
   ].filter(Boolean).join('\n\n');
   const avecSkills = [system, texteSkills(conv)].filter(Boolean).join('\n\n');
   const job = {
@@ -1819,6 +1821,9 @@ fs.writeFileSync(GH_HELPER, "const fs=require('fs');let i='';process.stdin.on('d
   "const o=m[1].toLowerCase(),r=o+'/'+m[2].toLowerCase();" +
   "if(g.orgs.includes(o)||g.repos.includes(r))process.stdout.write('username=x-access-token\\npassword='+g.token+'\\n');" +
   "else process.stderr.write('MuxAI : le depot '+r+' n\\'est pas ouvert aux IA. Un administrateur peut le cocher dans MuxAI > GitHub.\\n')});\n", { mode: 0o600 });
+/* muxai-push: the one command the AIs run on this server to publish (stage, commit, push, one line of output). */
+const BIN = path.join(DATA, 'bin');
+try { fs.mkdirSync(BIN, { recursive: true, mode: 0o755 }); fs.copyFileSync(path.join(__dirname, 'agent', 'muxai-push.js'), path.join(BIN, 'muxai-push')); fs.chmodSync(path.join(BIN, 'muxai-push'), 0o755); } catch (e) { console.log('[muxai-push]', e.message); }
 const ghSync = () => writeAtomic(GH_FILE, JSON.stringify({ token: db.github.token, orgs: db.github.orgs, repos: db.github.repos }));
 ghSync();
 const GH_WEB = (process.env.MUXAI_GITHUB_WEB || 'https://github.com').replace(/\/+$/, '');
