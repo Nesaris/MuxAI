@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.22.0",
+    "date": "2026-12-08",
+    "points": [
+      "Attached files now appear in the message bar, as on Claude and ChatGPT: a chip per file (a thumbnail for images) that you can remove before sending, then shown with your message.",
+      "While the AI is answering you can keep writing, attach files and press Send: the message (with its files) waits as \"En attente\" under the reply, can be edited or withdrawn, and goes out as soon as the reply ends. Stop stays next to Send.",
+      "The AI (Ollama, Claude Code, Codex…) is chosen at the top of the conversation; the model is chosen next to the text you type: Auto, or any model the connector lists (loaded by itself)."
+    ]
+  },
+  {
     "version": "0.21.0",
     "date": "2026-12-08",
     "points": [
