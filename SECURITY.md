@@ -95,3 +95,7 @@ Queue: at most 10 waiting messages per conversation, stored with it; removing on
 ## Follow-up 2026-12-08 (0.19.0): skills
 
 No control changes status. Installing or removing a skill is admin only (audited); using one is per conversation (`own()`). GitHub skills are read through api.github.com only (public repositories, tree then blobs, 200 KB per file); uploaded ones are SKILL.md or zip archives read without dependency (stored or deflated entries, 1 MB per entry, `maxOutputLength` on inflate). Only text files are kept, at most 80 files and 600 KB per skill, 40 skills; paths are relative, without `..`, empty or hidden parts. Skills are stored sealed with the rest of the data. On a linked device, agent 6 writes them to `~/.muxai/skills/<name>/` (name a strict slug, same path checks, replaced atomically); older agents keep the text-in-prompt behaviour. MCP tools can only be narrowed per conversation, never added beyond those of the connector.
+
+## Follow-up 2026-12-08 (0.19.1): conversations prepared by the Hub
+
+No control changes status. `POST /api/hub/conversations` exists only with `MUXAI_HUB_TOKEN` (Bearer, constant-time check, like the other Hub routes). It creates empty, titled conversations in an existing project of a named account, optionally tied to a connector that account may use; it reads nothing back from conversations and never sends a message. At most 40 titles per call, deduplicated; audited without content.

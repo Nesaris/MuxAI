@@ -972,6 +972,27 @@ R('DELETE', '/api/hub/comptes/:id', c => {
 }, { hub: true });
 /* A machine linked by the Hub (the Hub's own token): the device, and if asked a Claude Code connector that runs on it.
    Only the one-time install code comes back (valid 30 min); the device token never leaves this server. */
+// Conversations prepared by the Hub in an account's project (one per service, for example), empty and titled.
+// An existing conversation with the same title in that project is kept, never duplicated.
+R('POST', '/api/hub/conversations', c => {
+  const b = c.body;
+  const user = db.users.find(u => u.name.toLowerCase() === str(b.compte, 40).toLowerCase()) || bad('Not found', 404);
+  const nomProjet = str(b.projet, 80);
+  const project = db.projects.find(p => p.userId === user.id && p.name.toLowerCase() === nomProjet.toLowerCase()) || bad('Not found', 404);
+  const provider = b.connecteur ? db.providers.find(p => p.name === str(b.connecteur, 80) && canUse(user, p)) || bad('Not found', 404) : null;
+  const titres = [...new Set((Array.isArray(b.titres) ? b.titres : []).map(t => str(t, 120)).filter(Boolean))].slice(0, 40);
+  if (!titres.length) bad('Name required');
+  const crees = [], gardees = [];
+  for (const titre of titres) {
+    const deja = db.convs.find(cv => cv.userId === user.id && cv.projectId === project.id && cv.title === titre);
+    if (deja) { gardees.push({ id: deja.id, titre }); continue; }
+    const conv = { id: newId(), userId: user.id, title: titre, createdAt: Date.now(), updatedAt: Date.now(), projectId: project.id, agentId: null };
+    if (provider) Object.assign(conv, { providerId: provider.id, model: '', modelLabel: modelLabel(provider, '') });
+    db.convs.push(conv); saveMsgs(conv.id, []); crees.push({ id: conv.id, titre });
+  }
+  save(); audit('hub.conversations', { compte: user.name, projet: project.name, crees: crees.length });
+  return { crees, gardees };
+}, { hub: true });
 R('POST', '/api/hub/appareils', c => {
   const name = str(c.body.name, 60) || bad('Name required');
   let d = db.devices.find(x => x.name === name);

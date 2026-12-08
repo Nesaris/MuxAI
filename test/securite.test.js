@@ -292,6 +292,16 @@ test('comptes gérés par le Hub : son jeton seul, premier compte administrateur
   assert.equal((await hub('POST', '/api/hub/appareils', { name: 'VM essai', connecteur: 'x', permission: 'root' })).json.connecteur.permission, 'default', 'liste fermée');
   assert.match(s.journal(), /"par":"hub:admin-du-hub"/);
   assert.ok(!s.journal().includes(JETON) && !s.journal().includes(MDP3), 'secret dans le journal');
+  // Des conversations préparées par le Hub dans le projet d'un compte, sans doublon.
+  const chef = (await req(s, 'POST', '/api/auth/login', { corps: { name: 'chef', password: MDP } })).cookie;
+  const projet = (await req(s, 'POST', '/api/projects', { cookie: chef, corps: { name: 'services' } })).json;
+  assert.equal((await req(s, 'POST', '/api/hub/conversations', { corps: { compte: 'chef', projet: 'services', titres: ['Hub'] } })).code, 401);
+  const prep = await hub('POST', '/api/hub/conversations', { compte: 'chef', projet: 'Services', titres: ['Hub', 'MuxAI', 'Hub'] });
+  assert.equal(prep.code, 200, prep.texte); assert.deepEqual(prep.json.crees.map(x => x.titre), ['Hub', 'MuxAI']);
+  assert.deepEqual((await hub('POST', '/api/hub/conversations', { compte: 'chef', projet: 'services', titres: ['Hub', 'Relay'] })).json.crees.map(x => x.titre), ['Relay'], 'pas de doublon');
+  const convs = (await req(s, 'GET', '/api/conversations', { cookie: chef })).json.filter(x => x.projectId === projet.id).map(x => x.title).sort();
+  assert.deepEqual(convs, ['Hub', 'MuxAI', 'Relay']);
+  assert.equal((await hub('POST', '/api/hub/conversations', { compte: 'chef', projet: 'inconnu', titres: ['x'] })).code, 404);
   // Sans MUXAI_HUB_TOKEN, ces routes n'existent pas.
   const sans = await lancer();
   assert.equal((await req(sans, 'GET', '/api/hub/comptes', { entetes: { Authorization: 'Bearer ' + JETON } })).code, 404);
