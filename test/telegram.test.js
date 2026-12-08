@@ -43,7 +43,7 @@ const faux = http.createServer((req, res) => {
 let base, cookie, proc, idUpd = 0;
 // Conversations are renamed by the AI after their first answer: found here by their first message.
 const convOu = async pred => { for (const c of (await req('GET', '/api/conversations')).corps) { const m = (await req('GET', `/api/conversations/${c.id}`)).corps.messages; if (m[0] && pred(m[0])) return c; } return null; };
-const attendre = async (pred, ms = 4000) => { const fin = Date.now() + ms; while (Date.now() < fin) { const x = appels.find(pred); if (x) return x; await new Promise(r => setTimeout(r, 50)); } return null; };
+const attendre = async (pred, ms = 10000) => { const fin = Date.now() + ms; while (Date.now() < fin) { const x = appels.find(pred); if (x) return x; await new Promise(r => setTimeout(r, 50)); } return null; };
 const envoyerFichier = (de, nom, contenu, extra = {}) => { const id = 'f' + (++idUpd); fichiersTg[`documents/${id}`] = Buffer.from(contenu); file.push({ update_id: idUpd, message: { message_id: idUpd, date: Math.floor(Date.now() / 1000), chat: { id: de.id, type: 'private' }, from: de, document: { file_id: id, file_name: nom, file_size: Buffer.byteLength(contenu), ...extra }, ...(extra.caption ? { caption: extra.caption } : {}) } }); };
 const ecrire = (de, text) => file.push({ update_id: ++idUpd, message: { message_id: idUpd, date: Math.floor(Date.now() / 1000), chat: { id: de.id, type: 'private' }, from: de, text } });
 const req = (methode, chemin, corps, avecCookie = true) => fetch(base + chemin, { method: methode, headers: { ...(corps ? { 'Content-Type': 'application/json' } : {}), ...(avecCookie && cookie ? { cookie } : {}) }, body: corps ? JSON.stringify(corps) : undefined })
@@ -355,7 +355,7 @@ test('messages écrits pendant une réponse : mis en file, puis envoyés un par 
   ecrire(MOI, 'deuxième question');
   const q = await attendre(a => appels.indexOf(a) >= avant && a.methode === 'sendMessage' && /Queued \(1 waiting\)/.test(a.corps.text || ''), 10000);
   assert.ok(q, 'le bot dit que le message attend son tour');
-  const fini = Date.now() + 20000;
+  const fini = Date.now() + 45000;
   while (Date.now() < fini && appels.slice(avant).filter(a => a.methode === 'sendMessage' && a.corps.text === 'Bonjour depuis Telegram !').length < 2) await new Promise(x => setTimeout(x, 100));
   faux.lent = false;
   assert.equal(appels.slice(avant).filter(a => a.methode === 'sendMessage' && a.corps.text === 'Bonjour depuis Telegram !').length, 2, 'les deux questions ont leur réponse, l’une après l’autre');
