@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.18.2",
+    "date": "2026-12-08",
+    "points": [
+      "Attachments on the web: the + button now offers \"Attach files or photos\", and pasting an image or a file into the message box attaches it (10 MB each). Like files sent to the Telegram bot, they show in the conversation at once, go with your next message, and on a connector that runs on a linked device they are written to its recus/ folder."
+    ]
+  },
+  {
     "version": "0.18.1",
     "date": "2026-12-08",
     "points": [
