@@ -256,6 +256,21 @@ function stockerFichier(convId, nom, data) {
   const ext = path.extname(nom).toLowerCase();
   return { id, name: nom.slice(0, 120), size: data.length, type: TYPES_FICHIER[ext] || 'application/octet-stream' };
 }
+/* Files the owner sends from Telegram: kept with the conversation and, on a linked device, written to its recus/ folder. */
+const RECU_OCTETS = 10 * 1024 * 1024;
+function nomRecu(n) {
+  const b = path.basename(String(n || '').replace(/\\/g, '/')).replace(/[^\w.\-() ]+/g, '_').replace(/^[.\s_-]+/, '').slice(0, 120);
+  if (!b) return `file-${Date.now()}`;
+  return /\.(key|pem|p12|pfx|env|kdbx)$/i.test(b) ? b + '.txt' : b;
+}
+async function deposerSurAppareil(provider, nom, data, cwd) {
+  const device = db.devices.find(d => d.id === provider.deviceId);
+  if (!device) throw new HttpError(409, 'Device not found');
+  if (Number((device.info || {}).version) < 4) throw new HttpError(409, 'Update the MuxAI agent on "{name}" so it can receive files', { name: device.name });
+  const r = await runRemote(device, { ecrire: nom, data: data.toString('base64'), cwd }, AbortSignal.timeout(120000), () => {});
+  if (!r || !r.chemin) throw new HttpError(502, 'The device did not save the file');
+  return { chemin: r.chemin, appareil: device.name };
+}
 async function recupererFichiers(provider, conv, chemins, cwd) {
   const out = [];
   for (const p of chemins.filter(cheminRendable).slice(0, FICHIERS_MAX)) {
@@ -1051,6 +1066,7 @@ R('POST', '/api/device/out', c => { const j = dev(c.device).jobs.get(String(c.bo
 R('POST', '/api/device/done', c => {
   const j = dev(c.device).jobs.get(String(c.body.id)); if (!j) return { ok: false };
   if (c.body.error) j.fail(str(c.body.error, 500));
+  else if (typeof c.body.chemin === 'string' && c.body.chemin) j.done({ chemin: str(c.body.chemin, 500) });
   else if (c.body.fichier && typeof c.body.fichier === 'object') j.done({ fichier: { name: str(c.body.fichier.name, 200), data: String(c.body.fichier.data || '').slice(0, Math.ceil(FICHIER_OCTETS * 4 / 3) + 8) } });
   else j.done({ code: Number(c.body.code) || 0, err: str(c.body.err, 2000) });
   return { ok: true };
@@ -1730,7 +1746,10 @@ function demarrerTelegram() {
     const provider = provPour(u, conv);
     if (!provider) return tgDire(chat, I18N.t(lang, 'No AI connector in MuxAI: add one (Claude Code, Codex, Ollama…) from MuxAI.'));
     const msgs = loadMsgs(conv.id);
-    msgs.push({ id: newId(), role: 'user', content: texte, ts: Date.now() });
+    // Files received just before this message, in this conversation, go with it.
+    const joints = (l.joints || []).filter(j => j.conv === conv.id);
+    if (l.joints && l.joints.length) { delete l.joints; save(); }
+    msgs.push({ id: newId(), role: 'user', content: joints.length ? `${texte}\n\n${joints.map(j => j.note).join('\n\n')}` : texte, ts: Date.now(), ...(joints.length ? { files: joints.map(j => j.fichier) } : {}) });
     if (!conv.title) conv.title = texte.replace(/\s+/g, ' ').slice(0, 60);
     // No model picked anywhere yet: the first chat model the connector offers (Telegram has no model picker).
     const model = (conv.providerId === provider.id && conv.model) || derniere(u, c => c.providerId === provider.id && c.model)?.model || await modeleParDefaut(provider);
@@ -1766,6 +1785,41 @@ function demarrerTelegram() {
       end: () => {},
     });
   }
+  // A file sent to the bot: stored with the conversation, written on the device of the connector (recus/),
+  // then attached to the next message (or to its own caption).
+  async function recevoir(chat, rl, doc, texte, lang) {
+    const { l, u } = rl, trop = () => tgDire(chat, I18N.t(lang, 'File too large (10 MB at most).'));
+    if (Number(doc.file_size) > RECU_OCTETS) return trop();
+    let data;
+    try {
+      const f = await tgApi('getFile', { file_id: String(doc.file_id || '') });
+      if (!f || typeof f.file_path !== 'string' || !/^[\w./-]{1,300}$/.test(f.file_path) || f.file_path.includes('..')) throw new Error('chemin');
+      const res = await fetch(`${TG_API}/file/bot${TG_TOKEN}/${f.file_path}`, { signal: AbortSignal.timeout(60000) });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      data = Buffer.from(await res.arrayBuffer());
+    } catch { return tgDire(chat, I18N.t(lang, 'Could not download this file from Telegram.')); }
+    if (!data.length || data.length > RECU_OCTETS) return trop();
+    let conv = db.convs.find(c => c.id === l.conv && c.userId === u.id);
+    if (!conv) { conv = tgNouvelleConv(u, l.prov); l.conv = conv.id; save(); }
+    const provider = provPour(u, conv);
+    const nom = nomRecu(doc.file_name), fichier = stockerFichier(conv.id, nom, data);
+    let note, accuse;
+    if (provider && provider.deviceId) {
+      const project = db.projects.find(p => p.id === conv.projectId);
+      let r;
+      try { r = await deposerSurAppareil(provider, nom, data, (project && project.cwd) || null); }
+      catch (e) { return tgDire(chat, '⚠️ ' + I18N.t(lang, e.message, e.vars)); }
+      note = `[Attached file: ${nom}, saved on this machine at ${r.chemin}]`;
+      accuse = I18N.t(lang, '📎 Received: {name}, saved on {device} in {path}.', { name: nom, device: r.appareil, path: r.chemin });
+    } else {
+      const lisible = data.length <= 200 * 1024 && /^(text\/|application\/json)/.test(fichier.type) && !data.includes(0);
+      note = lisible ? `[Attached file: ${nom}]\n\`\`\`\n${data.toString('utf8')}\n\`\`\`` : `[Attached file: ${nom} (${fichier.type}, ${data.length} bytes), not readable by this connector]`;
+      accuse = I18N.t(lang, '📎 Received: {name}.', { name: nom });
+    }
+    l.joints = [...(l.joints || []).filter(j => j.conv === conv.id), { conv: conv.id, note, fichier }].slice(-5); save();
+    if (texte) return envoyer(chat, rl, texte, lang);
+    return tgDire(chat, `${accuse} ${I18N.t(lang, 'Tell me what to do with it.')}`);
+  }
   async function traiter(u) {
     if (u.callback_query) {
       const q = u.callback_query, chat = q.message && q.message.chat.id, data = String(q.data || '');
@@ -1788,8 +1842,11 @@ function demarrerTelegram() {
     const m = u.message;
     if (!m || !m.chat || (m.from && m.from.is_bot) || m.chat.type !== 'private') return;
     if (Number(m.date) < tg.depart - 120) return; // rien de rejoué de ce qui attendait pendant l'arrêt
-    const r = tgLien(m.from && m.from.id), texte = String(m.text || '').trim(), lang = tgLang(m.from);
+    const r = tgLien(m.from && m.from.id), texte = String(m.text || m.caption || '').trim(), lang = tgLang(m.from);
     if (!r) return tgDire(m.chat.id, I18N.t(lang, POUR_RELIER));
+    const photo = Array.isArray(m.photo) && m.photo.length ? m.photo[m.photo.length - 1] : null;
+    const doc = (m.document && typeof m.document === 'object' && m.document) || (photo && { ...photo, file_name: `photo-${m.message_id}.jpg` });
+    if (doc) return recevoir(m.chat.id, r, doc, texte, lang);
     if (!texte) return;
     if (/^\/start\b/.test(texte)) return tgDire(m.chat.id, I18N.t(lang, 'MuxAI linked (account {name}). /chat to pick a conversation, /new to open one, /ai to choose which AI answers, or just type.', { name: r.u.name }));
     if (/^\/chat\b/.test(texte)) return listerChats(m.chat.id, r.u, lang);

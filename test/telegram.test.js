@@ -11,12 +11,12 @@ const JETON = '123456:jeton-de-bot-pour-les-essais';
 const MOI = { id: 4242, first_name: 'Essai', username: 'essai' }, INCONNU = { id: 999, first_name: 'Inconnu' };
 
 // Le faux Telegram : chaque appel est noté ; getUpdates rend ce qu'on lui a confié.
-const appels = [], file = [];
+const appels = [], file = [], fichiersTg = {};
 let idMsg = 0;
 const faux = http.createServer((req, res) => {
   let b = ''; req.on('data', d => { b += d; }); req.on('end', () => {
     if (req.url === '/v1/models') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ data: [{ id: 'aa-embed-text' }, { id: 'modele-par-defaut' }] })); }
-    if (req.url === '/v1/chat/completions') { faux.dernierModele = JSON.parse(b || '{}').model;
+    if (req.url === '/v1/chat/completions') { faux.dernierModele = JSON.parse(b || '{}').model; faux.dernierCorps = JSON.parse(b || '{}');
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
       const morceaux = ['Bon', 'jour', ' depuis', ' Telegram', ' !'];
       let i = 0; const t = setInterval(() => {
@@ -25,16 +25,18 @@ const faux = http.createServer((req, res) => {
       }, 120);
       return;
     }
+    if (req.url.startsWith(`/file/bot${JETON}/`)) { const f = fichiersTg[req.url.slice(`/file/bot${JETON}/`.length)]; res.writeHead(f ? 200 : 404); return res.end(f || ''); }
     const m = new RegExp(`^/bot${JETON.replace(':', '\\:')}/(\\w+)$`).exec(req.url);
     const corps = b ? JSON.parse(b) : {};
     if (!m) { res.writeHead(404); return res.end('{"ok":false}'); }
     appels.push({ methode: m[1], corps });
-    const r = { getMe: { id: 1, is_bot: true, username: 'essai_bot' }, getUpdates: file.splice(0), sendMessage: { message_id: ++idMsg } }[m[1]] ?? true;
+    const r = { getMe: { id: 1, is_bot: true, username: 'essai_bot' }, getUpdates: file.splice(0), sendMessage: { message_id: ++idMsg }, getFile: { file_id: corps.file_id, file_path: `documents/${corps.file_id}` } }[m[1]] ?? true;
     res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true, result: r }));
   });
 });
 let base, cookie, proc, idUpd = 0;
 const attendre = async (pred, ms = 4000) => { const fin = Date.now() + ms; while (Date.now() < fin) { const x = appels.find(pred); if (x) return x; await new Promise(r => setTimeout(r, 50)); } return null; };
+const envoyerFichier = (de, nom, contenu, extra = {}) => { const id = 'f' + (++idUpd); fichiersTg[`documents/${id}`] = Buffer.from(contenu); file.push({ update_id: idUpd, message: { message_id: idUpd, date: Math.floor(Date.now() / 1000), chat: { id: de.id, type: 'private' }, from: de, document: { file_id: id, file_name: nom, file_size: Buffer.byteLength(contenu), ...extra }, ...(extra.caption ? { caption: extra.caption } : {}) } }); };
 const ecrire = (de, text) => file.push({ update_id: ++idUpd, message: { message_id: idUpd, date: Math.floor(Date.now() / 1000), chat: { id: de.id, type: 'private' }, from: de, text } });
 const req = (methode, chemin, corps, avecCookie = true) => fetch(base + chemin, { method: methode, headers: { ...(corps ? { 'Content-Type': 'application/json' } : {}), ...(avecCookie && cookie ? { cookie } : {}) }, body: corps ? JSON.stringify(corps) : undefined })
   .then(async r => ({ code: r.status, entetes: r.headers, corps: r.headers.get('content-type')?.includes('json') ? await r.json() : await r.text() }));
@@ -147,6 +149,65 @@ test('/ai : le choix de l’IA qui répond, depuis Telegram', async () => {
   const n = appels.length;
   file.push({ update_id: ++idUpd, callback_query: { id: 'cq1', from: MOI, data: btn.callback_data, message: { message_id: 1, chat: { id: MOI.id } } } });
   assert.ok(await attendre(a => appels.indexOf(a) >= n && a.methode === 'sendMessage' && /Essai answers from now on/.test(a.corps.text)));
+});
+
+test('fichier envoyé au bot : gardé, puis joint au message suivant (connecteur d’API : texte inclus)', async () => {
+  const avant = appels.length;
+  envoyerFichier(MOI, 'notes.txt', 'Ligne une\nLigne deux');
+  const recu = await attendre(a => appels.indexOf(a) >= avant && a.methode === 'sendMessage' && a.corps.chat_id === MOI.id && /Received: notes\.txt/.test(a.corps.text));
+  assert.ok(recu, 'le bot accuse réception et demande quoi en faire');
+  assert.match(recu.corps.text, /Tell me what to do with it/);
+  const n = appels.length;
+  ecrire(MOI, 'résume ce fichier');
+  assert.ok(await attendre(a => appels.indexOf(a) >= n && a.methode === 'editMessageText' && a.corps.text === 'Bonjour depuis Telegram !', 6000));
+  const dernier = faux.dernierCorps.messages.at(-1).content;
+  assert.match(dernier, /^résume ce fichier\n\n\[Attached file: notes\.txt\]/);
+  assert.match(dernier, /Ligne une\nLigne deux/);
+  const conv = (await req('GET', '/api/conversations')).corps.find(c => c.title === 'résume ce fichier') || (await req('GET', '/api/conversations')).corps[0];
+  const msgs = (await req('GET', `/api/conversations/${conv.id}`)).corps.messages;
+  const u = msgs.filter(m => m.role === 'user').at(-1);
+  assert.equal(u.files.length, 1); assert.equal(u.files[0].name, 'notes.txt');
+  const f = await fetch(`${base}/api/conversations/${conv.id}/fichiers/${u.files[0].id}`, { headers: { cookie } });
+  assert.equal(await f.text(), 'Ligne une\nLigne deux', 'le fichier se télécharge depuis MuxAI');
+  // Une seule fois : le message suivant n'emporte plus le fichier.
+  const n2 = appels.length;
+  ecrire(MOI, 'et maintenant ?');
+  assert.ok(await attendre(a => appels.indexOf(a) >= n2 && a.methode === 'editMessageText' && a.corps.text === 'Bonjour depuis Telegram !', 6000));
+  assert.doesNotMatch(faux.dernierCorps.messages.at(-1).content, /Attached file/);
+});
+
+test('fichier trop gros ou inconnu de Telegram : refusé poliment', async () => {
+  const avant = appels.length;
+  envoyerFichier(MOI, 'enorme.bin', 'x', { file_size: 11 * 1024 * 1024 });
+  assert.ok(await attendre(a => appels.indexOf(a) >= avant && a.methode === 'sendMessage' && /File too large/.test(a.corps.text)));
+  const n = appels.length;
+  file.push({ update_id: ++idUpd, message: { message_id: idUpd, date: Math.floor(Date.now() / 1000), chat: { id: MOI.id, type: 'private' }, from: MOI, document: { file_id: 'absent', file_name: 'x.txt', file_size: 3 } } });
+  assert.ok(await attendre(a => appels.indexOf(a) >= n && a.methode === 'sendMessage' && /Could not download/.test(a.corps.text)));
+});
+
+test('fichier envoyé au bot avec un connecteur sur un appareil : écrit dans recus/ par l’agent, jamais ailleurs', async () => {
+  const dossier = fs.mkdtempSync(path.join(os.tmpdir(), 'muxai-agent-'));
+  const d = (await req('POST', '/api/devices', { name: 'Poste fichiers' })).corps;
+  const agent = spawn(process.execPath, [path.join(racine, 'agent', 'muxai-agent.js'), '--server', base, '--token', d.token, '--dir', dossier], { stdio: 'ignore' });
+  try {
+    const fin = Date.now() + 8000;
+    while (Date.now() < fin && !(await req('GET', '/api/devices')).corps.some(x => x.id === d.id && x.info && x.info.version === '4')) await new Promise(r => setTimeout(r, 100));
+    const p = await req('POST', '/api/providers', { type: 'claude-code', name: 'Poste', deviceId: d.id });
+    assert.equal(p.code, 200, JSON.stringify(p.corps));
+    const n = appels.length;
+    file.push({ update_id: ++idUpd, callback_query: { id: 'cq2', from: MOI, data: 'p:' + p.corps.id, message: { message_id: 1, chat: { id: MOI.id } } } });
+    assert.ok(await attendre(a => appels.indexOf(a) >= n && /Poste answers from now on/.test(a.corps.text || '')));
+    for (const [nom, attendu] of [['design.html', 'design.html'], ['design.html', 'design-1.html'], ['../../.ssh/authorized_keys', 'authorized_keys'], ['.env', 'env']]) {
+      const avant = appels.length;
+      envoyerFichier(MOI, nom, '<p>' + attendu + '</p>');
+      const recu = await attendre(a => appels.indexOf(a) >= avant && a.methode === 'sendMessage' && /Received:|⚠️/.test(a.corps.text), 8000);
+      assert.ok(recu, nom);
+      assert.match(recu.corps.text, new RegExp(`saved on Poste fichiers in .*recus/${attendu.replace('.', '\\.')}\\.`), recu.corps.text);
+      assert.equal(fs.readFileSync(path.join(dossier, 'recus', attendu), 'utf8'), '<p>' + attendu + '</p>');
+    }
+    assert.deepEqual(fs.readdirSync(dossier).sort(), ['recus'], 'rien hors de recus/');
+    assert.ok(!fs.existsSync(path.join(dossier, '.ssh')));
+  } finally { agent.kill('SIGKILL'); }
 });
 
 test('appareil relié derrière un tunnel : le script d’installation vise l’adresse publique en HTTPS', async () => {

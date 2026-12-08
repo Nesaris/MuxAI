@@ -47,7 +47,7 @@ function version(cmd) {
     } catch { resolve(null); }
   });
 }
-const info = { hostname: os.hostname(), platform: `${os.platform()} ${os.arch()}`, version: '3', clis: [] };
+const info = { hostname: os.hostname(), platform: `${os.platform()} ${os.arch()}`, version: '4', clis: [] };
 async function detect() { const found = []; for (const c of ALLOW) { const v = await version(c); if (v) found.push(`${c} ${v}`); } info.clis = found; }
 
 /* A file the CLI just wrote, sent back to MuxAI. Only inside the home or working folder, never a hidden folder
@@ -70,9 +70,35 @@ async function lire(job) {
   } catch (e) { return fin({ error: 'Fichier introuvable' }); }
 }
 
+/* A file the owner sent (Telegram), written to <working folder>/recus/. Plain name only, never hidden or a key,
+   never over an existing file, at most 10 MB, and only inside the home or working folder. */
+const RECU = 10 * 1024 * 1024;
+async function ecrire(job) {
+  const fin = body => post('/api/device/done', { id: job.id, ...body }, 60000).catch(e => log('envoi impossible :', e.message));
+  try {
+    const nom = String(job.ecrire || '');
+    if (!nom || nom !== path.basename(nom) || /[\\/\0]/.test(nom) || nom.startsWith('.') || nom.length > 120 || /\.(key|pem|p12|pfx|env|kdbx)$/i.test(nom)) return fin({ error: 'Nom de fichier refusé' });
+    const data = Buffer.from(String(job.data || ''), 'base64');
+    if (!data.length || data.length > RECU) return fin({ error: 'Fichier vide ou trop gros' });
+    const base = job.cwd && fs.existsSync(job.cwd) ? job.cwd : DIR;
+    const dedans = p => [os.homedir(), DIR].some(d => p === d || p.startsWith(d + path.sep));
+    const dossier = path.join(fs.realpathSync(base), 'recus');
+    fs.mkdirSync(dossier, { recursive: true, mode: 0o755 });
+    if (!dedans(fs.realpathSync(dossier))) return fin({ error: 'Dossier de réception hors du dossier de travail' });
+    const ext = path.extname(nom), racine = nom.slice(0, nom.length - ext.length);
+    for (let i = 0; i < 100; i++) {
+      const cible = path.join(dossier, i ? `${racine}-${i}${ext}` : nom);
+      try { fs.writeFileSync(cible, data, { flag: 'wx', mode: 0o644 }); log('📥', path.basename(cible), data.length, 'octets'); return fin({ chemin: cible }); }
+      catch (e) { if (e.code !== 'EEXIST') throw e; }
+    }
+    return fin({ error: 'Trop de fichiers du même nom' });
+  } catch (e) { return fin({ error: 'Fichier non enregistré' }); }
+}
+
 const running = new Map();
 function run(job) {
   if (job.lire) return lire(job);
+  if (job.ecrire) return ecrire(job);
   let chain = Promise.resolve(), buf = '', timer = null, err = '';
   const send = (route, body) => { chain = chain.then(() => post(route, body, 20000)).catch(e => log('envoi impossible :', e.message)); return chain; };
   const flushOut = () => { clearTimeout(timer); timer = null; if (buf) { const data = buf; buf = ''; send('/api/device/out', { id: job.id, data }); } };

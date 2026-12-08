@@ -948,7 +948,8 @@ function filesNode(m) {
     h('span', { class: 'fname' }, f.name), h('span', { class: 'fsize' }, taille(f.size)))));
 }
 function messageNode(m, last) {
-  if (m.role === 'user') return h('div', { class: 'u' }, m.content);
+  // Files sent from Telegram: shown as files; the note the AI reads stays out of the bubble.
+  if (m.role === 'user') return h('div', { class: 'u' }, m.files && m.files.length ? String(m.content).replace(/\n\n\[Attached file: [\s\S]*$/, '') : m.content, filesNode(m));
   return h('div', { class: 'a' }, who(m), toolsNode(m.tools),
     m.content && h('div', { class: 'md', html: md(m.content) }),
     filesNode(m),
