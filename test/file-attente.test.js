@@ -1,0 +1,129 @@
+'use strict';
+// The queue of waiting messages: stopping a reply sends the next one, « Send now », and a validation code typed in the
+// message field never reaching the AI. Against a fake linked machine and a fake Telegram.
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const http = require('node:http'), crypto = require('node:crypto');
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+
+const racine = path.join(__dirname, '..');
+const BOT = '123456:jeton-de-bot-pour-les-essais';
+const HUB = 'jeton-du-hub-pour-les-essais-0123456789';
+const MOI = { id: 4242, first_name: 'Essai' };
+const envois = [], maj = [];
+const tg = http.createServer((rq, rs) => {
+  let b = ''; rq.on('data', d => { b += d; }); rq.on('end', () => {
+    const m = /\/bot[^/]+\/(\w+)$/.exec(rq.url), corps = b ? JSON.parse(b) : {};
+    if (m && m[1] === 'sendMessage') envois.push(corps);
+    const r = m && m[1] === 'getUpdates' ? maj.splice(0) : m && m[1] === 'getMe' ? { id: 1, is_bot: true, username: 'essai_bot' } : m && m[1] === 'sendMessage' ? { message_id: envois.length } : true;
+    setTimeout(() => { rs.writeHead(200, { 'Content-Type': 'application/json' }); rs.end(JSON.stringify({ ok: true, result: r })); }, m && m[1] === 'getUpdates' ? 300 : 0);
+  });
+});
+let proc, base, cookie, poste, prov;
+const req = (m, chemin, corps) => fetch(base + chemin, { method: m, headers: { ...(corps ? { 'Content-Type': 'application/json' } : {}), cookie }, body: corps ? JSON.stringify(corps) : undefined })
+  .then(async r => ({ code: r.status, corps: r.headers.get('content-type')?.includes('json') ? await r.json() : await r.text() }));
+const attendre = async (f, ms = 8000) => { const fin = Date.now() + ms; for (;;) { const x = await f(); if (x) return x; if (Date.now() > fin) return null; await new Promise(r => setTimeout(r, 50)); } };
+function initData(user) {
+  const p = new URLSearchParams({ auth_date: String(Math.floor(Date.now() / 1000)), query_id: 'AAEssai', user: JSON.stringify(user) });
+  const chaine = [...p.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k}=${v}`).join('\n');
+  p.set('hash', crypto.createHmac('sha256', crypto.createHmac('sha256', 'WebAppData').update(BOT).digest()).update(chaine).digest('hex'));
+  return p.toString();
+}
+// The linked machine: keeps every job running until the server cancels it.
+function appareil(jeton) {
+  const a = { jobs: [], stop: false };
+  const poster = (route, corps) => fetch(base + route, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + jeton }, body: JSON.stringify(corps) });
+  (async () => {
+    while (!a.stop) {
+      try {
+        const j = await (await poster('/api/device/poll', { info: { hostname: 'essai', platform: 'linux x64', version: '7', clis: ['claude 2.0'] } })).json();
+        for (const id of j.cancel || []) poster('/api/device/done', { id, code: 143 });
+        for (const job of j.jobs || []) { a.jobs.push(job); if (job.cmd) poster('/api/device/out', { id: job.id, data: '' }); }
+      } catch { await new Promise(r => setTimeout(r, 100)); }
+    }
+  })();
+  return a;
+}
+const jobDe = texte => poste.jobs.find(j => j.cmd === 'claude' && (j.input || '').includes(texte));
+
+before(async () => {
+  await new Promise(r => tg.listen(0, '127.0.0.1', r));
+  const port = await new Promise(r => { const x = require('node:net').createServer().listen(0, '127.0.0.1', () => { const n = x.address().port; x.close(() => r(n)); }); });
+  proc = spawn(process.execPath, [path.join(racine, 'server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', MUXAI_DATA: fs.mkdtempSync(path.join(os.tmpdir(), 'muxai-file-')),
+    TELEGRAM_BOT_TOKEN: BOT, MUXAI_TELEGRAM_API: `http://127.0.0.1:${tg.address().port}`, MUXAI_HUB_TOKEN: HUB }, stdio: ['ignore', 'pipe', 'inherit'] });
+  await new Promise((ok, ko) => { let s = ''; proc.stdout.on('data', d => { s += d; if (s.includes('écoute')) setTimeout(ok, 150); }); proc.on('exit', c => ko(new Error('arrêt ' + c))); });
+  base = 'http://127.0.0.1:' + port;
+  const r = await fetch(base + '/api/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'admin', password: 'mot-de-passe-solide-1' }) });
+  cookie = (r.headers.get('set-cookie') || '').split(';')[0];
+  const d = (await req('POST', '/api/devices', { name: 'Poste-A' })).corps;
+  poste = appareil(d.token);
+  prov = (await req('POST', '/api/providers', { type: 'claude-code', name: 'Claude Code Poste-A', deviceId: d.id })).corps;
+  assert.ok(await attendre(async () => (await req('GET', '/api/devices')).corps.find(x => x.id === d.id && x.online)));
+});
+after(() => { poste && (poste.stop = true); proc?.kill('SIGKILL'); tg.close(); });
+
+// A conversation with a reply running on Poste-A and messages waiting behind it.
+async function enCours(...attente) {
+  const conv = (await req('POST', '/api/conversations', {})).corps, premier = 'premier ' + conv.id;
+  fetch(base + `/api/conversations/${conv.id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json', cookie }, body: JSON.stringify({ content: premier, providerId: prov.id }) }).catch(() => {});
+  assert.ok(await attendre(() => jobDe(premier)), 'la réponse tourne');
+  const ids = [];
+  for (const t of attente) { const r = await req('POST', `/api/conversations/${conv.id}/messages`, { content: t, providerId: prov.id }); assert.equal(r.code, 200, JSON.stringify(r.corps)); ids.push(r.corps.attente.at(-1).id); }
+  return { conv, ids };
+}
+
+test('arrêt d’une réponse : le premier message en attente part aussitôt', async () => {
+  const { conv } = await enCours('suite A1', 'suite A2');
+  assert.equal((await req('POST', `/api/conversations/${conv.id}/stop`)).code, 200);
+  assert.ok(await attendre(() => jobDe('suite A1')), 'le message suivant démarre après l’arrêt');
+  const v = (await req('GET', `/api/conversations/${conv.id}`)).corps;
+  assert.equal(v.conv.running, true);
+  assert.deepEqual(v.conv.attente.map(q => q.texte), ['suite A2'], 'le deuxième attend toujours');
+  assert.ok(!jobDe('suite A2'));
+});
+
+test('« Envoyer maintenant » : la réponse en cours s’arrête et ce message-là part, avant les autres', async () => {
+  const { conv, ids } = await enCours('suite B1', 'suite B2');
+  const r = await req('POST', `/api/conversations/${conv.id}/attente/${ids[1]}/maintenant`);
+  assert.equal(r.code, 200);
+  assert.ok(await attendre(() => jobDe('suite B2')), 'B2 part tout de suite');
+  assert.ok(!jobDe('suite B1'));
+  assert.deepEqual((await req('GET', `/api/conversations/${conv.id}`)).corps.conv.attente.map(q => q.texte), ['suite B1']);
+  assert.equal((await req('POST', `/api/conversations/${conv.id}/attente/0123456789abcdef/maintenant`)).code, 404);
+});
+
+test('code à 6 chiffres pendant une demande sensible : jamais transmis à l’IA (site et Telegram)', async () => {
+  const conv = (await req('POST', '/api/conversations', {})).corps;
+  // Without a request waiting for a code, six digits are an ordinary message.
+  const libre = await fetch(base + `/api/conversations/${conv.id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json', cookie }, body: JSON.stringify({ content: '424242', providerId: prov.id }) });
+  assert.equal(libre.status, 200);
+  assert.ok(await attendre(() => jobDe('424242')));
+  await req('POST', `/api/conversations/${conv.id}/stop`);
+  assert.equal((await req('POST', '/api/telegram/ouvrir', { initData: initData(MOI), conv: conv.id })).code, 200);
+  const v = await fetch(base + '/api/hub/validations', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + HUB }, body: JSON.stringify({ compte: 'admin', titre: 'Push example-org/demo@main', sensible: true, raisons: ['CI workflows changed'] }) });
+  assert.equal(v.status, 200);
+  const code = /Code: (\d{6})/.exec(envois.at(-1).text)[1];
+  await attendre(async () => !(await req('GET', `/api/conversations/${conv.id}`)).corps.conv.running);
+  const avant = poste.jobs.length;
+  const r = await req('POST', `/api/conversations/${conv.id}/messages`, { content: ` ${code} `, providerId: prov.id });
+  assert.equal(r.code, 409); assert.match(r.corps.error, /looks like a validation code: it was not sent to the AI/);
+  await new Promise(x => setTimeout(x, 300));
+  assert.ok(!poste.jobs.slice(avant).some(j => (j.input || '').includes(code)), 'rien vers l’IA');
+  assert.ok(!(await req('GET', `/api/conversations/${conv.id}`)).corps.messages.some(m => (m.content || '').includes(code)), 'ni dans la conversation');
+  // Not queued either while a reply runs; sent only when the person insists.
+  const { conv: c2 } = await enCours();
+  assert.equal((await req('POST', `/api/conversations/${c2.id}/messages`, { content: code, providerId: prov.id })).code, 409);
+  assert.equal((await req('GET', `/api/conversations/${c2.id}`)).corps.conv.attente.length, 0);
+  assert.equal((await req('POST', `/api/conversations/${c2.id}/messages`, { content: code, providerId: prov.id, forcer: true })).code, 200);
+  await req('POST', `/api/conversations/${c2.id}/stop`);
+  assert.ok(await attendre(() => jobDe(code)), 'envoyé quand même, à la demande');
+  await req('POST', `/api/conversations/${c2.id}/stop`);
+  // Sent to the bot: answered with a warning, never given to the AI.
+  const n = envois.length, j0 = poste.jobs.length;
+  maj.push({ update_id: 1, message: { message_id: 1, date: Math.floor(Date.now() / 1000), chat: { id: MOI.id, type: 'private' }, from: MOI, text: code } });
+  assert.ok(await attendre(() => envois.slice(n).find(e => /looks like a validation code/.test(e.text))), 'le bot prévient');
+  assert.ok(!poste.jobs.slice(j0).some(j => (j.input || '').includes(code)));
+  // The code still works where it belongs.
+  assert.equal((await req('POST', '/api/validations/' + (await v.json()).id, { decision: 'ok', code })).corps.statut, 'validee');
+});

@@ -957,7 +957,8 @@ function startRun(conv, msgs, agent, provider, model, regenerate) {
     const auteur = conv.titreAuto && !conv.titreEssaye && !error && run.text.trim() && db.users.find(u => u.id === conv.userId);
     if (auteur) { conv.titreEssaye = true; conv.titrage = true; setImmediate(() => { delete conv.titrage; renommer(conv, auteur, true).catch(e => console.log('[titre]', e.message)); }); }
     for (const s of run.subs) { s.send({ t: 'done', message }); s.end(); }
-    if (!ac.signal.aborted) setImmediate(() => suivant(conv));
+    // Stopped or finished, the next waiting message goes now (stopping a reply is how one hurries the queue).
+    setImmediate(() => suivant(conv));
   })();
   return run;
 }
@@ -2170,8 +2171,13 @@ R('DELETE', '/api/conversations/:id', c => {
   fs.rmSync(path.join(FILE_DIR, conv.id), { recursive: true, force: true });
   save(); return { ok: true };
 });
+/* Six digits alone while a sensitive request waits for its code: that is the code, typed in the wrong box. It never
+   goes to the AI (unless the person insists): it belongs in the validation box above the message field. */
+const codeAttendu = user => (db.validations || []).some(v => v.userId === user.id && v.sensible && statutDe(v) === 'attente');
+const ressembleCode = (user, texte) => /^\s*\d{6}\s*$/.test(String(texte || '')) && codeAttendu(user);
 R('POST', '/api/conversations/:id/messages', async c => {
   const conv = own(db.convs, c), b = c.body;
+  if (!b.regenerate && !b.forcer && ressembleCode(c.user, b.content)) bad('This looks like a validation code: it was not sent to the AI. Type it in the validation box above the message field.', 409);
   if (runs.has(conv.id)) {
     if (b.regenerate) bad('A reply is already running in this conversation', 409);
     const choisi = db.providers.find(p => p.id === (b.providerId || conv.providerId) && canUse(c.user, p));
@@ -2275,6 +2281,14 @@ R('PATCH', '/api/conversations/:id/attente/:qid', c => {
   return convView(conv);
 });
 R('POST', '/api/conversations/:id/stop', c => { runs.get(own(db.convs, c).id)?.ac.abort(); return { ok: true }; });
+// « Send now »: this waiting message goes first, and the reply in progress stops for it.
+R('POST', '/api/conversations/:id/attente/:qid/maintenant', c => {
+  const conv = own(db.convs, c), f = (conv.file || []).find(x => x.id === String(c.p.qid || '')) || bad('Not found', 404);
+  conv.file = [f, ...conv.file.filter(x => x !== f)]; save();
+  const run = runs.get(conv.id);
+  if (run) run.ac.abort(); else suivant(conv);
+  return convView(conv);
+});
 
 /* ───────────── Telegram : une deuxième façade sur les mêmes conversations ─────────────
    Le bot (jeton posé dans les réglages de MuxAI, au Hub) répond dans la discussion
@@ -2389,6 +2403,7 @@ function demarrerTelegram() {
     return tgDire(chat, I18N.t(lang, 'Which model of {name}?', { name: provider.name }), { reply_markup: { inline_keyboard: kb } });
   }
   async function envoyer(chat, { l, u }, texte, lang, convImposee = null, tgDe = null) {
+    if (ressembleCode(u, texte)) return tgDire(chat, '⚠️ ' + I18N.t(lang, 'This looks like a validation code: it was not sent to the AI. Type it in the validation box above the message field.'));
     let conv = convImposee || db.convs.find(c => c.id === l.conv && c.userId === u.id);
     if (!conv) { conv = tgNouvelleConv(u, l.prov); l.conv = conv.id; save(); }
     if (runs.has(conv.id)) {

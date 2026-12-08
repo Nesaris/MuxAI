@@ -68,6 +68,10 @@ Le serveur MuxAI tourne en production. Claude Code y fait seulement les petites 
 
 En haut d'une conversation, on choisit l'IA (Claude Code, Codex, Ollama…), puis la machine où elle tourne. Le choix est retenu par la conversation et par son projet : la conversation suivante du projet démarre sur la même machine. Si cette machine est hors ligne, MuxAI le dit au-dessus de la zone de saisie et garde le message en attente. Il part dès que la machine revient. MuxAI ne bascule jamais vers une autre machine.
 
+## Messages en attente
+
+Pendant une réponse, on peut écrire et envoyer : le message attend sous la réponse, avec « Envoyer maintenant », « Modifier » et « Retirer ». Arrêter la réponse envoie aussitôt le premier message en attente. « Envoyer maintenant » arrête la réponse en cours et envoie ce message-là. Six chiffres seuls, envoyés alors qu'une demande sensible attend son code, ne partent pas vers l'IA : MuxAI propose de les mettre dans la zone de validation, ou de les envoyer quand même.
+
 ## Appareils
 
 Dans **Appareils → Nouvel appareil**, MuxAI affiche une commande courte à coller sur le poste, selon son système :

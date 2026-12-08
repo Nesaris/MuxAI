@@ -1179,7 +1179,8 @@ function renderMain() {
     onblur: () => setTimeout(() => { if (document.activeElement === $('#input')) return; const b = $('#slash'); if (b) b.classList.remove('show'); slashList = []; }, 120),
     onpaste: e => { const f = [...(e.clipboardData && e.clipboardData.files || [])]; if (f.length) { e.preventDefault(); joindre(f); } },
     onkeydown: e => { if (slashKey(e, e.target)) return; if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } } });
-  const submit = () => { const t = input.value.trim(), pj = S.pj; if (!t && !pj.length) return; if (S.live && !(S.cur && S.live.convId === S.cur.conv.id)) return; input.value = ''; input.style.height = ''; S.pj = []; if (S.live) enFile(t, pj); else send(t, false, pj); };
+  const submit = () => { const t = input.value.trim(), pj = S.pj; if (!t && !pj.length) return;
+    if (/^\d{6}$/.test(t) && !pj.length && S.vlist.some(v => v.sensible)) { input.value = ''; S.codeProp = { texte: t }; return renderMain(); } if (S.live && !(S.cur && S.live.convId === S.cur.conv.id)) return; input.value = ''; input.style.height = ''; S.pj = []; if (S.live) enFile(t, pj); else send(t, false, pj); };
   const pill = h('div', { class: 'pill' + (conv ? ' up' : '') },
     h('div', { class: 'slash', id: 'slash', role: 'listbox', 'aria-label': 'Commandes' }),
     S.pj.length > 0 && h('div', { class: 'chips' }, S.pj.map(f => chipNode(f))),
@@ -1205,11 +1206,11 @@ function renderMain() {
       : h('div', { class: 'home' + (proj && projConvs.length ? ' proj' : '') }, h('div', {},
           h('h2', {}, !S.providers.length ? 'Il manque un connecteur' : proj ? proj.name : agent ? agent.name : 'On commence par quoi ?'),
           !S.providers.length && h('p', {}, isAdmin() ? 'Un connecteur relie MuxAI à une IA : Claude Code, Codex, Ollama ou une API.' : 'Aucun connecteur n’est disponible pour ton compte. Demande à l’administrateur.'),
-          !S.providers.length && isAdmin() ? h('div', { class: 'cta' }, h('button', { class: 'btn go', type: 'button', onclick: () => go('connectors', { wiz: true }) }, 'Ajouter un connecteur')) : [validBarre(), horsLigneNode(null, prov), pill],
+          !S.providers.length && isAdmin() ? h('div', { class: 'cta' }, h('button', { class: 'btn go', type: 'button', onclick: () => go('connectors', { wiz: true }) }, 'Ajouter un connecteur')) : [validBarre(), codeProposition(), horsLigneNode(null, prov), pill],
           proj && projConvs.length > 0 && h('div', { class: 'pconvs' }, h('div', { class: 'sect' }, `${projConvs.length} conversation${projConvs.length > 1 ? 's' : ''}`),
             projConvs.map(c => h('button', { class: 'pc', type: 'button', onclick: () => openConv(c.id) }, h('span', { class: 't' }, c.title || 'Nouveau chat'),
               c.running ? h('span', { class: 'run', title: 'Réponse en cours' }) : h('span', { class: 'd' }, quand(c.updatedAt))))))),
-    conv && h('div', { class: 'dock' }, h('div', {}, validBarre(), horsLigneNode(conv, prov), pill, h('div', { class: 'hint' }, 'La réponse continue côté serveur même si l’onglet est fermé.'))),
+    conv && h('div', { class: 'dock' }, h('div', {}, validBarre(), codeProposition(), horsLigneNode(conv, prov), pill, h('div', { class: 'hint' }, 'La réponse continue côté serveur même si l’onglet est fermé.'))),
     h('div', { class: 'menu', id: 'menu' }));
   if (conv) { const sc = $('#chat'); sc.scrollTop = sc.scrollHeight; }
   if (draft) input.dispatchEvent(new Event('input'));
@@ -1304,7 +1305,7 @@ function horsLigneNode(conv, prov) {
 }
 function fileNode() {
   const f = (S.cur && S.cur.conv.attente) || [];
-  return f.map(q => S.editQ === q.id ? editNode(q) : h('div', { class: 'u enfile' }, q.fichiers && q.fichiers.length ? filesNode({ files: q.fichiers.map(x => ({ ...x, size: 0 })) }) : null, q.texte === SANS_TEXTE ? null : q.texte, h('div', { class: 'fq' }, 'En attente', h('button', { type: 'button', onclick: () => { S.editQ = q.id; renderMain(); } }, 'Modifier'), h('button', { type: 'button', onclick: () => annulerFile(q.id) }, 'Retirer'))));
+  return f.map(q => S.editQ === q.id ? editNode(q) : h('div', { class: 'u enfile' }, q.fichiers && q.fichiers.length ? filesNode({ files: q.fichiers.map(x => ({ ...x, size: 0 })) }) : null, q.texte === SANS_TEXTE ? null : q.texte, h('div', { class: 'fq' }, 'En attente', h('button', { type: 'button', title: 'Arrête la réponse en cours et envoie ce message', onclick: () => envoyerMaintenant(q.id) }, 'Envoyer maintenant'), h('button', { type: 'button', onclick: () => { S.editQ = q.id; renderMain(); } }, 'Modifier'), h('button', { type: 'button', onclick: () => annulerFile(q.id) }, 'Retirer'))));
 }
 function editNode(q) {
   const t = h('textarea', { class: 'qedit', rows: 3, 'aria-label': 'Modifier le message en attente' }); t.value = q.texte === SANS_TEXTE ? '' : q.texte;
@@ -1321,9 +1322,30 @@ async function enFile(text, pj) {
   const k = pick(), agent = currentAgent();
   try {
     const files = await Promise.all((pj || []).map(async f => ({ name: f.name || 'fichier', data: await enBase64(f) })));
-    const conv = await api('POST', `/api/conversations/${S.cur.conv.id}/messages`, { content: text, files, providerId: k.providerId, model: effModel(k), agentId: agent ? agent.id : null });
+    const forcer = !!S.forcer; S.forcer = false;
+    const conv = await api('POST', `/api/conversations/${S.cur.conv.id}/messages`, { content: text, files, providerId: k.providerId, model: effModel(k), agentId: agent ? agent.id : null, ...(forcer ? { forcer: true } : {}) });
     S.cur.conv.attente = conv.attente || []; renderMain();
   } catch (e) { S.pj = [...(pj || []), ...S.pj]; if (text && $('#input')) $('#input').value = text; renderMain(); toast(e.message); }
+}
+async function envoyerMaintenant(qid) {
+  try { const conv = await api('POST', `/api/conversations/${S.cur.conv.id}/attente/${qid}/maintenant`); S.cur.conv.attente = conv.attente || []; renderMain(); }
+  catch (e) { toast(e.message); }
+}
+/* Six digits alone while a sensitive request waits: that is the validation code, typed in the wrong box. It is not
+   sent; MuxAI offers to put it in the validation box (or to send it anyway). */
+function codeProposition() {
+  const c = S.codeProp; if (!c) return null;
+  const fin = () => { S.codeProp = null; renderMain(); };
+  const mettre = () => {
+    S.codeProp = null; renderMain();
+    const champ = document.querySelector('#vbar .vb.sens input'); if (champ) { champ.value = c.texte; champ.focus(); }
+  };
+  const quandMeme = () => { S.codeProp = null; S.forcer = true; if (S.live) enFile(c.texte, []); else send(c.texte, false, []); };
+  return h('div', { class: 'horsligne', role: 'status' }, h('b', {}, `« ${c.texte} » ressemble au code de validation.`), ' Il n’a pas été envoyé à l’IA.',
+    h('div', { class: 'act', style: 'margin-top:8px;display:flex;gap:8px;flex-wrap:wrap' },
+      h('button', { class: 'btn go', type: 'button', onclick: mettre }, 'Mettre dans la validation'),
+      h('button', { class: 'btn', type: 'button', onclick: quandMeme }, 'Envoyer quand même'),
+      h('button', { class: 'btn', type: 'button', onclick: () => { fin(); const j = $('#input'); if (j) j.value = c.texte; } }, 'Annuler')));
 }
 async function annulerFile(qid) {
   try { const conv = await api('DELETE', `/api/conversations/${S.cur.conv.id}/attente/${qid}`); S.cur.conv.attente = conv.attente || []; renderMain(); }
@@ -1385,7 +1407,8 @@ async function send(text, regenerate, pj) {
     stopListening();
     const files = await Promise.all((pj || []).map(async f => ({ name: f.name || 'fichier', data: await enBase64(f) })));
     listen(fetch(`/api/conversations/${id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...(regenerate ? { regenerate: true } : { content: text, files }), providerId: k.providerId, model: effModel(k), agentId: agent ? agent.id : null }), signal: (S.ac = new AbortController()).signal }), id);
+      body: JSON.stringify({ ...(regenerate ? { regenerate: true } : { content: text, files }), providerId: k.providerId, model: effModel(k), agentId: agent ? agent.id : null, ...(S.forcer ? { forcer: true } : {}) }), signal: (S.ac = new AbortController()).signal }), id);
+    S.forcer = false;
   } catch (e) { toast(e.message); }
 }
 async function exportConv(id) {

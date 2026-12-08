@@ -7,7 +7,8 @@
       "The GitHub token never reaches an AI: no copy on disk, no variable, no credential helper, so an AI cannot run git push with your account. AIs started by the server no longer inherit any of MuxAI's secrets.",
       "Choosing the AI at the top: first Claude Code, Codex or Ollama, then the machine it runs on. The choice is kept per conversation and per project: the next conversation of a project starts on the same machine.",
       "When the chosen machine is offline, MuxAI says so above the message field and keeps your message waiting. It goes as soon as the machine is back, and is never sent to another machine.",
-      "Claude Code on the MuxAI server now only does small internal tasks (conversation titles, connector test), with no tools at all. It cannot work on a repository or publish, and is no longer offered in conversations; remote control on the server is gone. Projects are worked on by the linked machines (device agent version 7 adds muxai-push)."
+      "Claude Code on the MuxAI server now only does small internal tasks (conversation titles, connector test), with no tools at all. It cannot work on a repository or publish, and is no longer offered in conversations; remote control on the server is gone. Projects are worked on by the linked machines (device agent version 7 adds muxai-push).",
+      "Waiting messages: stopping a reply now sends the first waiting message right away, and each waiting message has \"Envoyer maintenant\" (stops the reply in progress and sends that one). Six digits alone typed while a sensitive request waits for its code are not sent to the AI: MuxAI offers to put them in the validation box (or to send them anyway). The Telegram bot does the same."
     ]
   },  {
     "version": "0.23.0",
