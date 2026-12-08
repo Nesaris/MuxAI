@@ -190,15 +190,31 @@ const userView = u => ({ id: u.id, name: u.name, role: u.role });
 const isAdmin = u => u.role === 'admin';
 const canUse = (u, p) => !!p && (isAdmin(u) || !p.adminOnly);
 const CLI = new Set(['claude-code', 'codex']);
+/* Claude Code or Codex on this server (no linked device). MuxAI runs in production here: the server's CLI only does
+   small internal tasks (titles, the connector test), with no tool at all. Projects and repositories are worked on by
+   the linked machines, and only the owner's approval publishes (see muxai-push). */
+const surServeur = p => !!p && CLI.has(p.type) && !p.deviceId;
+/* What an AI process gets from this server's environment: what a CLI needs to run, never MuxAI's own secrets
+   (master key, Hub token, Telegram bot, GitHub OAuth secret, setup token…). An allowlist, not a blocklist. */
+const ENV_IA = /^(PATH|HOME|USER|LOGNAME|SHELL|LANG|LANGUAGE|LC_[A-Z_]+|TZ|TERM|TMPDIR|DISPLAY|WAYLAND_DISPLAY|XDG_[A-Z_]+|NODE_EXTRA_CA_CERTS|SSL_CERT_FILE|SSL_CERT_DIR|HTTPS?_PROXY|https?_proxy|NO_PROXY|no_proxy|SystemRoot|SYSTEMROOT|WINDIR|windir|APPDATA|LOCALAPPDATA|USERPROFILE|ProgramData|PROGRAMDATA|ProgramFiles|PATHEXT|ComSpec|COMSPEC|TEMP|TMP)$/;
+function envIa(extra = {}) { const env = {}; for (const [k, v] of Object.entries(process.env)) if (ENV_IA.test(k)) env[k] = v; return { ...env, GIT_TERMINAL_PROMPT: '0', ...extra }; }
 // The machine a connector runs on (a linked device, or this server): shown to everyone who may use the connector.
 function machineDe(p) { const dv = p.deviceId && db.devices.find(x => x.id === p.deviceId); return dv ? { machine: dv.name, machineOn: online(dv) } : { machine: '', machineOn: true }; }
 function providerView(p, user) {
-  if (!isAdmin(user)) return { id: p.id, type: p.type, name: p.name, slash: p.slash || [], ...machineDe(p), ...(p.hub ? { hub: true } : {}) };
+  const interne = surServeur(p) ? { interne: true } : {};
+  if (!isAdmin(user)) return { id: p.id, type: p.type, name: p.name, slash: p.slash || [], ...machineDe(p), ...(p.hub ? { hub: true } : {}), ...interne };
   const { apiKey, env, seen, ...rest } = p;
   if (p.hub) rest.baseUrl = 'passerelle du Hub';
-  return { ...rest, ...machineDe(p), hasKey: !!apiKey, env: envText(env) };
+  return { ...rest, ...machineDe(p), hasKey: !!apiKey, env: envText(env), ...interne };
 }
-const convView = c => ({ id: c.id, title: c.title, projectId: c.projectId, agentId: c.agentId || null, providerId: c.providerId || null, model: c.model || '', modelLabel: c.modelLabel || '', archived: !!c.archived, updatedAt: c.updatedAt, running: runs.has(c.id), titrage: !!c.titrage, skillIds: c.skillIds || [], mcpIds: Array.isArray(c.mcpIds) ? c.mcpIds : null, attente: (c.file || []).map(f => ({ id: f.id, texte: f.texte, ts: f.ts, fichiers: (f.pieces || []).map(p => ({ id: p.fichier.id, name: p.fichier.name, type: p.fichier.type })) })) });
+/* The machine a conversation waits for: the next queued message goes to a linked machine that is offline. MuxAI says so
+   and waits for it; it never sends the message to another machine. */
+function machineAttendue(c) {
+  const f = (c.file || [])[0]; if (!f || runs.has(c.id)) return '';
+  const p = db.providers.find(x => x.id === (f.providerId || c.providerId)), d = p && p.deviceId && db.devices.find(x => x.id === p.deviceId);
+  return d && !online(d) ? d.name : '';
+}
+const convView = c => ({ horsLigne: machineAttendue(c), id: c.id, title: c.title, projectId: c.projectId, agentId: c.agentId || null, providerId: c.providerId || null, model: c.model || '', modelLabel: c.modelLabel || '', archived: !!c.archived, updatedAt: c.updatedAt, running: runs.has(c.id), titrage: !!c.titrage, skillIds: c.skillIds || [], mcpIds: Array.isArray(c.mcpIds) ? c.mcpIds : null, attente: (c.file || []).map(f => ({ id: f.id, texte: f.texte, ts: f.ts, fichiers: (f.pieces || []).map(p => ({ id: p.fichier.id, name: p.fichier.name, type: p.fichier.type })) })) });
 const visibleAgents = user => db.agents.filter(a => a.userId === user.id || a.shared).map(a => ({ ...a, mine: a.userId === user.id }));
 const deviceView = d => ({ id: d.id, name: d.name, info: d.info || {}, online: online(d), createdAt: d.createdAt });
 const mcpView = m => ({ ...m, env: envText(m.env), headers: headersText(m.headers) });
@@ -371,7 +387,7 @@ function runLocal(spec, signal, onChunk) {
   return new Promise((resolve, reject) => {
     if (spec.cwd && !fs.existsSync(spec.cwd)) return reject(new Error(`Dossier de travail introuvable sur le serveur : ${spec.cwd}`));
     let child;
-    try { child = spawn(spec.cmd, spec.args, { cwd: spec.cwd || WORKDIR, env: { ...process.env, ...gitEnv(), ...(db.github && db.github.token ? { PATH: BIN + path.delimiter + process.env.PATH, MUXAI_GH_FILE: GH_FILE } : {}), ...spec.env }, stdio: ['pipe', 'pipe', 'pipe'] }); }
+    try { child = spawn(spec.cmd, spec.args, { cwd: spec.cwd || WORKDIR, env: envIa(spec.env), stdio: ['pipe', 'pipe', 'pipe'] }); }
     catch (e) { return reject(e); }
     let err = '';
     child.stdout.setEncoding('utf8'); child.stdout.on('data', onChunk);
@@ -384,9 +400,16 @@ function runLocal(spec, signal, onChunk) {
     child.on('close', code => { if (signal) signal.removeEventListener('abort', kill); resolve({ code, err: err.trim() }); });
   });
 }
+const INTERNE_DIR = path.join(DATA, 'interne');
+fs.mkdirSync(INTERNE_DIR, { recursive: true, mode: 0o700 });
 function exec(provider, spec, signal, onChunk) {
-  spec = { ...spec, env: provider.env || {} };
-  if (!provider.deviceId) return runLocal(spec, signal, onChunk);
+  spec = { ...spec, env: { ...(provider.env || {}), ...(spec.env || {}) } };
+  if (!provider.deviceId) {
+    // On this server a CLI never works: only an internal task without tools, its version, or its update.
+    if (CLI.has(provider.type) && !spec.interne && !['--version', 'update'].includes((spec.args || [])[0])) return Promise.reject(new Error('Claude Code and Codex on the MuxAI server only do internal tasks: pick a linked machine'));
+    if (spec.interne) spec.cwd = INTERNE_DIR;
+    return runLocal(spec, signal, onChunk);
+  }
   const device = db.devices.find(d => d.id === provider.deviceId);
   if (!device) return Promise.reject(new Error('L’appareil de ce connecteur n’existe plus'));
   return runRemote(device, spec, signal, onChunk);
@@ -395,7 +418,7 @@ const cliCmd = p => p.command || (p.type === 'codex' ? 'codex' : 'claude');
 async function runCli(job, args, input, onLine) {
   let buf = '', thrown = null;
   const feed = l => { if (!l.trim() || thrown) return; let j; try { j = JSON.parse(l); } catch { return; } try { onLine(j); } catch (e) { thrown = e; } };
-  const res = await exec(job.provider, { cmd: cliCmd(job.provider), args, input, cwd: job.cwd }, job.signal, chunk => {
+  const res = await exec(job.provider, { cmd: cliCmd(job.provider), args, input, cwd: job.cwd, env: job.env, interne: !!job.interne }, job.signal, chunk => {
     buf += chunk; let i;
     while ((i = buf.indexOf('\n')) >= 0) { feed(buf.slice(0, i)); buf = buf.slice(i + 1); }
   });
@@ -512,9 +535,13 @@ const drivers = {
       const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
       if (job.model) args.push('--model', job.model);
       if (job.system) args.push('--append-system-prompt', job.system);
-      if (p.permissionMode && p.permissionMode !== 'default') args.push('--permission-mode', p.permissionMode);
-      if (resume) args.push('--resume', resume);
-      args.push(...claudeMcpArgs(p, job.conv), ...(p.extraArgs || []));
+      // An internal task: text only, no built-in tool, no MCP server, nothing the connector adds.
+      if (job.interne) args.push('--tools', '', '--strict-mcp-config');
+      else {
+        if (p.permissionMode && p.permissionMode !== 'default') args.push('--permission-mode', p.permissionMode);
+        if (resume) args.push('--resume', resume);
+        args.push(...claudeMcpArgs(p, job.conv), ...(p.extraArgs || []));
+      }
       let session = null, result = null, sawDelta = false, any = false;
       const { code, err } = await runCli(job, args, cliPrompt(job, !!resume), j => {
         if (j.session_id) session = j.session_id;
@@ -541,6 +568,8 @@ const drivers = {
 
   codex(job) {
     const p = job.provider;
+    // Codex has no switch that removes every tool: on this server it never runs a task, even an internal one.
+    if (!p.deviceId) return Promise.reject(new Error('Claude Code and Codex on the MuxAI server only do internal tasks: pick a linked machine'));
     return withResume(job, async resume => {
       const args = resume ? ['exec', 'resume', resume] : ['exec'];
       args.push('--json', '--skip-git-repo-check');
@@ -793,14 +822,20 @@ function mettreEnFile(conv, item) {
   conv.file.push(f); save(); return f;
 }
 let tgReprendre = null;   // set by the Telegram bot: a queued Telegram message is answered in Telegram
+const horsLigne = p => { const d = p && p.deviceId && db.devices.find(x => x.id === p.deviceId); return !!d && !online(d); };
 function suivant(conv) {
   if (runs.has(conv.id) || !db.convs.includes(conv) || !(conv.file || []).length) return;
   const f = conv.file.shift(); save();
   try {
-    if (f.source === 'telegram') { if (tgReprendre) tgReprendre(conv, f); return; }
+    if (f.source === 'telegram') {
+      const p = db.providers.find(x => x.id === (f.providerId || conv.providerId));
+      if (horsLigne(p)) { conv.file.unshift(f); save(); return; }
+      if (tgReprendre) tgReprendre(conv, f); return;
+    }
     const user = db.users.find(u => u.id === conv.userId);
     const provider = user && db.providers.find(p => p.id === (f.providerId || conv.providerId) && canUse(user, p));
-    if (!provider) return suivant(conv);
+    if (!provider || surServeur(provider)) return suivant(conv);
+    if (horsLigne(provider)) { conv.file.unshift(f); save(); return; }   // waits for its machine: resumed when it is back
     const agent = f.agentId ? visibleAgents(user).find(a => a.id === f.agentId) || null : null;
     const model = str(f.model ?? conv.model ?? '', 160), msgs = loadMsgs(conv.id);
     ajouterPieces(messageUtilisateur(msgs, f.texte), f.pieces);
@@ -828,14 +863,14 @@ async function titreParIa(conv, user) {
   if (propre && legers.includes(propre)) essais.push([propre, conv.model || '']);
   for (const p of legers) if (p !== propre) essais.push([p, '']);
   if (propre && propre.type === 'claude-code') essais.push([propre, 'haiku'], [propre, '']);
-  else if (propre && CLI.has(propre.type)) essais.push([propre, conv.model || '']);
+  else if (propre && CLI.has(propre.type) && !surServeur(propre)) essais.push([propre, conv.model || '']);
   let derniere = null;
   for (const [provider, m] of essais) {
     try {
       const model = m || await modeleParDefaut(provider);
       if (!CLI.has(provider.type) && !model) continue;
       let out = '';
-      await drivers[provider.type]({ provider, conv: { id: conv.id, mcpIds: [] }, msgs: [{ role: 'user', content: `${TITRE_CONSIGNE}\n\n<conversation>\n${extrait}\n</conversation>` }], system: '', model, cwd: null,
+      await drivers[provider.type]({ provider, conv: { id: conv.id, mcpIds: [] }, msgs: [{ role: 'user', content: `${TITRE_CONSIGNE}\n\n<conversation>\n${extrait}\n</conversation>` }], system: '', model, cwd: null, interne: surServeur(provider),
         signal: AbortSignal.timeout(60000), onText: t => { out += t; }, onTool: () => {} });
       const titre = nettoyerTitre(out);
       if (titre.length >= 2) return titre;
@@ -854,7 +889,9 @@ async function renommer(conv, user, auto) {
   } finally { delete conv.titrage; save(); }
 }
 
-const PUSH_NOTE = '# Publishing\nTo publish your work to GitHub run `muxai-push "commit message"` (optional `--branch name`): it stages, commits and pushes in one step and prints one line. Do not run git status, diff, log or push yourself first.';
+const PUSH_NOTE = '# Publishing\nTo publish your work to GitHub run `muxai-push "commit message"` (optional `--branch name`): it stages and commits, asks the owner for approval, waits, and prints one line; MuxAI pushes once approved. If it says the approval is still pending, run the `muxai-push --wait <id>` it prints. Never run git push yourself, and do not run git status, diff or log first.';
+// The device agent (version 7 and later) puts muxai-push in the CLI's PATH.
+const pousseSurAppareil = p => { const d = p.deviceId && db.devices.find(x => x.id === p.deviceId); return !!d && Number((d.info || {}).version) >= 7; };
 function startRun(conv, msgs, agent, provider, model, regenerate) {
   const ac = new AbortController();
   const head = { agentName: agent ? agent.name : '', providerType: provider.type, providerName: provider.name, model, modelLabel: modelLabel(provider, model) };
@@ -867,11 +904,14 @@ function startRun(conv, msgs, agent, provider, model, regenerate) {
     project && conv.title && `# Conversation « ${conv.title} » du projet « ${project.name} »\nThis conversation is about « ${conv.title} »: unless told otherwise, the work here concerns it.`,
     project && project.instructions && `# Instructions du projet « ${project.name} »\n${project.instructions}`,
     project && project.context && `# Contexte du projet « ${project.name} »\n${project.context}`,
-    project && project.repo && !provider.deviceId && db.github.token && PUSH_NOTE,
+    project && project.repo && CLI.has(provider.type) && pousseSurAppareil(provider) && db.github.token && PUSH_NOTE,
   ].filter(Boolean).join('\n\n');
   const avecSkills = [system, texteSkills(conv)].filter(Boolean).join('\n\n');
+  // A CLI on a linked machine gets a publish ticket that lives as long as this run: muxai-push can only ASK with it.
+  const ticket = CLI.has(provider.type) && provider.deviceId ? ticketPour(conv, provider) : null;
   const job = {
     provider, conv, msgs, regenerate, system: avecSkills, model, cwd: (project && project.cwd) || null, signal: ac.signal,
+    env: ticket ? { MUXAI_PUSH_TICKET: ticket, ...(/^https:\/\//.test(PUBLIC_URL) ? { MUXAI_PUSH_URL: PUBLIC_URL } : {}) } : undefined,
     onModel: real => {
       const label = claudeLabel(real.replace(/\[.*$/, ''));
       if (!label || label === head.modelLabel) return;
@@ -912,6 +952,7 @@ function startRun(conv, msgs, agent, provider, model, regenerate) {
       save();
     }
     runs.delete(conv.id);
+    if (ticket) finTicket(ticket);
     // The first answer gives the conversation a real title; the client sees "titrage" and picks it up.
     const auteur = conv.titreAuto && !conv.titreEssaye && !error && run.text.trim() && db.users.find(u => u.id === conv.userId);
     if (auteur) { conv.titreEssaye = true; conv.titrage = true; setImmediate(() => { delete conv.titrage; renommer(conv, auteur, true).catch(e => console.log('[titre]', e.message)); }); }
@@ -1076,8 +1117,8 @@ R('POST', '/api/hub/conversations', c => {
    into MuxAI: two channels, the person in front of both. 30 minutes, 3 tries, then it lapses or is refused. */
 if (!Array.isArray(db.validations)) db.validations = [];
 const VALIDITE = Math.min(30 * 60000, (Number(process.env.MUXAI_VALIDATION_SECONDS) || 1800) * 1000);
-function statutDe(v) { if (v.statut === 'attente' && Date.now() > v.expire) { v.statut = 'expiree'; delete v.codeHash; finirMessages(v); save(); } return v.statut; }
-const vView = v => ({ id: v.id, titre: v.titre, details: v.details, sensible: !!v.sensible, raisons: v.raisons || [], statut: statutDe(v), cree: v.cree, expire: v.expire, canal: v.canal || '' });
+function statutDe(v) { if (v.statut === 'attente' && Date.now() > v.expire) { v.statut = 'expiree'; delete v.codeHash; finirMessages(v); if (v.action) finPush(v); save(); } return v.statut; }
+const vView = v => ({ id: v.id, titre: v.titre, details: v.details, sensible: !!v.sensible, raisons: v.raisons || [], statut: statutDe(v), cree: v.cree, expire: v.expire, canal: v.canal || '', ...(v.resultat ? { resultat: v.resultat } : {}) });
 const ETIQUETTES = { validee: '✅ Approved', refusee: '❌ Refused', expiree: '⌛ Expired' };
 function finirMessages(v) {
   for (const [chat, id] of v.messages || []) {
@@ -1096,7 +1137,7 @@ function decider(v, user, decision, code, canal) {
       const ok = /^\d{6}$/.test(String(code || '')) && crypto.timingSafeEqual(Buffer.from(sha(String(code))), Buffer.from(v.codeHash));
       if (!ok) {
         v.essais = (v.essais || 0) + 1;
-        if (v.essais >= 3) { v.statut = 'refusee'; v.canal = canal; v.decide = Date.now(); delete v.codeHash; finirMessages(v); }
+        if (v.essais >= 3) { v.statut = 'refusee'; v.canal = canal; v.decide = Date.now(); delete v.codeHash; finirMessages(v); if (v.action) finPush(v); }
         save(); audit('validation.code_faux', { titre: v.titre.slice(0, 80), par: user.name, essais: v.essais });
         bad(v.essais >= 3 ? 'Wrong code: 3 tries used, the request is refused' : 'Wrong code', 403);
       }
@@ -1106,18 +1147,17 @@ function decider(v, user, decision, code, canal) {
   v.decide = Date.now(); v.canal = canal; delete v.codeHash;
   finirMessages(v); save();
   audit('validation.' + v.statut, { titre: v.titre.slice(0, 80), par: user.name, canal });
+  if (v.action) setImmediate(() => (v.statut === 'validee' ? executerPush(v) : finPush(v)));
   return vView(v);
 }
-// Asked by the Hub's token holder (the publishing machine): the owner decides, the asker polls.
-R('POST', '/api/hub/validations', async c => {
-  const b = c.body;
-  const user = db.users.find(u => u.name.toLowerCase() === str(b.compte, 40).toLowerCase()) || bad('Not found', 404);
+// Opens a request for the owner: Approve/Refuse, or the code sent on Telegram when it is sensitive.
+async function creerValidation(user, b, action) {
   const titre = str(b.titre, 200) || bad('Name required');
   const v = { id: newId(), userId: user.id, titre, details: str(b.details, 3000), sensible: !!b.sensible,
     raisons: (Array.isArray(b.raisons) ? b.raisons : []).map(x => str(x, 200)).filter(Boolean).slice(0, 10),
-    statut: 'attente', cree: Date.now(), expire: Date.now() + VALIDITE, messages: [] };
+    statut: 'attente', cree: Date.now(), expire: Date.now() + VALIDITE, messages: [], ...(action ? { action } : {}) };
   const chats = Object.entries(db.telegram.liens).filter(([, l]) => l.userId === user.id).map(([id]) => id);
-  if (v.sensible && (!TG_TOKEN || !chats.length)) bad('A sensitive request needs a Telegram account linked to MuxAI (the code is sent there)', 409);
+  if (v.sensible && (!TG_TOKEN || !chats.length)) bad(action ? 'A sensitive publish ({reasons}) needs a Telegram account linked to MuxAI (the code is sent there)' : 'A sensitive request needs a Telegram account linked to MuxAI (the code is sent there)', 409, { reasons: v.raisons.join('; ') });
   let code = '';
   if (v.sensible) { code = String(crypto.randomInt(0, 1000000)).padStart(6, '0'); v.codeHash = sha(code); }
   db.validations = db.validations.filter(x => x.cree > Date.now() - 7 * 86400000).slice(-200);
@@ -1134,6 +1174,12 @@ R('POST', '/api/hub/validations', async c => {
     if (m && m.message_id) v.messages.push([chat, m.message_id]);
   }
   code = ''; save();
+  return v;
+}
+// Asked by the Hub's token holder (the publishing machine): the owner decides, the asker polls.
+R('POST', '/api/hub/validations', async c => {
+  const user = db.users.find(u => u.name.toLowerCase() === str(c.body.compte, 40).toLowerCase()) || bad('Not found', 404);
+  const v = await creerValidation(user, c.body);
   return { id: v.id, statut: v.statut, telegram: v.messages.length };
 }, { hub: true });
 R('GET', '/api/hub/validations/:id', c => { const v = any(db.validations, c); return { id: v.id, statut: statutDe(v) }; }, { hub: true });
@@ -1385,6 +1431,13 @@ R('GET', '/i/(uninstall|[a-f0-9]{16})(\\.ps1)?', c => {
   sendText(c.res, 200, ps ? installPs1(origin(c.req), p.token) : installSh(origin(c.req), p.token));
   return RAW;
 }, { pub: true });
+// A machine back online: the conversations whose next message waited for it start now.
+function reprendre(device) {
+  for (const conv of db.convs) {
+    const f = (conv.file || [])[0], p = f && db.providers.find(x => x.id === (f.providerId || conv.providerId));
+    if (p && p.deviceId === device.id && !runs.has(conv.id)) suivant(conv);
+  }
+}
 R('GET', '/api/devices', () => db.devices.map(deviceView), { admin: true });
 R('DELETE', '/api/devices/:id', c => {
   const d = any(db.devices, c);
@@ -1659,7 +1712,7 @@ R('POST', '/api/login/start', c => {
   for (const l of logins.values()) if (l.userId === c.user.id) endLogin(l, 'error', 'Remplacée par une nouvelle tentative');
   const l = { id: newId(), userId: c.user.id, type, out: '', url: '', token: '', status: 'running', error: '' };
   l.urlFile = path.join(SHIM_DIR, 'url-' + l.id);
-  const env = { ...process.env, TERM: 'xterm', PATH: SHIM_DIR + path.delimiter + (process.env.PATH || ''), BROWSER: path.join(SHIM_DIR, 'open'), MUXAI_URL_FILE: l.urlFile };
+  const env = envIa({ TERM: 'xterm', PATH: SHIM_DIR + path.delimiter + (process.env.PATH || ''), BROWSER: path.join(SHIM_DIR, 'open'), MUXAI_URL_FILE: l.urlFile });
   const python = process.platform === 'darwin' || process.env.MUXAI_PTY === 'python';
   try { l.child = python ? spawn('python3', ['-c', PTY_PY, ...argv], { env }) : spawn('script', ['-qfec', inner.map(shq).join(' '), '/dev/null'], { env }); }
   catch (e) { bad('Could not start the sign-in: {detail}', 500, { detail: e.message }); }
@@ -1704,8 +1757,9 @@ R('POST', '/api/providers/:id/check', async c => {
   const p = any(db.providers, c); modelCache.delete(p.id);
   try {
     if (!CLI.has(p.type)) return { ok: true, info: (await probe(p)).info };
+    if (p.type === 'codex' && surServeur(p)) return { ok: true, info: await cliVersion(p) };
     let text = '';
-    await drivers[p.type]({ provider: p, conv: {}, msgs: [{ role: 'user', content: 'Réponds uniquement par : OK' }], regenerate: true, system: '', model: '', cwd: null, signal: AbortSignal.timeout(90000), onText: t => { text += t; }, onTool() {} });
+    await drivers[p.type]({ provider: p, conv: {}, msgs: [{ role: 'user', content: 'Réponds uniquement par : OK' }], regenerate: true, system: '', model: '', cwd: null, interne: surServeur(p), signal: AbortSignal.timeout(90000), onText: t => { text += t; }, onTool() {} });
     return { ok: true, info: text.trim().slice(0, 80) };
   } catch (e) { return { ok: false, info: e.name === 'TimeoutError' ? 'Pas de réponse (délai dépassé)' : (e.cause && e.cause.code ? `Injoignable (${e.cause.code})` : e.message) }; }
 }, { admin: true });
@@ -1727,7 +1781,8 @@ R('POST', '/api/providers/:id/remote', c => {
   const p = any(db.providers, c);
   if (c.body.action === 'stop') { stopRemote(p.id); return remoteView(null); }
   if (c.body.action === 'input') { const r = remotes.get(p.id); if (r && r.status !== 'error') r.child.stdin.write(str(c.body.text, 500) + '\r'); return remoteView(r); }
-  if (p.type !== 'claude-code' || p.deviceId) bad('Remote control is only available for Claude Code on this server');
+  // A remote-control session is a full Claude Code with every tool, on the production server: never.
+  bad('Claude Code and Codex on the MuxAI server only do internal tasks: pick a linked machine', 403);
   stopRemote(p.id);
   let cwd = str(c.body.cwd, 500);
   // Sans dossier de projet, la session tourne dans un dossier nommé « MuxAI » : claude.ai/code nomme l'environnement d'après ce dossier.
@@ -1784,7 +1839,7 @@ R('GET', '/api/providers/:id/commands', async c => {
   if (p.slash && p.slash.length && !c.query.get('fresh')) return { list: p.slash };
   const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 20000);
   let list = null;
-  try { await runCli({ provider: p, cwd: null, signal: ac.signal }, ['-p', '--output-format', 'stream-json', '--verbose'], 'ok', j => { if (j.type === 'system' && Array.isArray(j.slash_commands)) { list = j.slash_commands; ac.abort(); } }); } catch {}
+  try { await runCli({ provider: p, cwd: null, signal: ac.signal, interne: surServeur(p) }, ['-p', '--output-format', 'stream-json', '--verbose', ...(surServeur(p) ? ['--tools', '', '--strict-mcp-config'] : [])], 'ok', j => { if (j.type === 'system' && Array.isArray(j.slash_commands)) { list = j.slash_commands; ac.abort(); } }); } catch {}
   clearTimeout(timer);
   if (list) { p.slash = cleanSlash(list); save(); }
   return { list: p.slash || [] };
@@ -1810,36 +1865,24 @@ R('PATCH', '/api/agents/:id', c => { const a = agentFields(c.body, own(db.agents
 R('DELETE', '/api/agents/:id', c => { own(db.agents, c); db.agents = db.agents.filter(a => a.id !== c.p.id); save(); return { ok: true }; });
 
 /* ───────────── GitHub : un jeton, et la liste des organisations et dépôts ouverts aux IA ─────────────
-   Le jeton n'est jamais donné aux CLI. Git le demande à un petit programme (credential helper) qui ne le
-   rend que pour les dépôts cochés. C'est un garde-fou contre les erreurs, pas une barrière étanche : le jeton
-   reste lisible dans le dossier de données par un programme qui irait le chercher. */
+   The token stays in this server's sealed database and in its own git commands. No AI process gets it: no file,
+   no variable, no credential helper. An AI publishes with muxai-push, which only asks (see « Publishing » below). */
 const GH_API = (process.env.MUXAI_GITHUB_API || 'https://api.github.com').replace(/\/+$/, '');
-const GH_FILE = path.join(DATA, 'github.json'), GH_HELPER = path.join(DATA, 'git-credential-muxai.js'), REPOS = path.join(DATA, 'repos');
+const REPOS = path.join(DATA, 'repos');
 if (!db.github) db.github = { token: '', login: '', uid: 0, orgs: [], repos: [] };
-fs.writeFileSync(GH_HELPER, "const fs=require('fs');let i='';process.stdin.on('data',d=>{i+=d}).on('end',()=>{if(process.argv[2]!=='get')return;" +
-  "const kv={};for(const l of i.split('\\n')){const k=l.indexOf('=');if(k>0)kv[l.slice(0,k)]=l.slice(k+1)}" +
-  "let g;try{g=JSON.parse(fs.readFileSync(" + JSON.stringify(GH_FILE) + ",'utf8'))}catch{return}" +
-  "const m=/^([^\\/]+)\\/([^\\/]+?)(\\.git)?\\/?$/.exec(kv.path||'');if(!g.token||kv.host!=='github.com'||!m)return;" +
-  "const o=m[1].toLowerCase(),r=o+'/'+m[2].toLowerCase();" +
-  "if(g.orgs.includes(o)||g.repos.includes(r))process.stdout.write('username=x-access-token\\npassword='+g.token+'\\n');" +
-  "else process.stderr.write('MuxAI : le depot '+r+' n\\'est pas ouvert aux IA. Un administrateur peut le cocher dans MuxAI > GitHub.\\n')});\n", { mode: 0o600 });
-/* muxai-push: the one command the AIs run on this server to publish (stage, commit, push, one line of output). */
-const BIN = path.join(DATA, 'bin');
-try { fs.mkdirSync(BIN, { recursive: true, mode: 0o755 }); fs.copyFileSync(path.join(__dirname, 'agent', 'muxai-push.js'), path.join(BIN, 'muxai-push')); fs.chmodSync(path.join(BIN, 'muxai-push'), 0o755); } catch (e) { console.log('[muxai-push]', e.message); }
-const ghSync = () => writeAtomic(GH_FILE, JSON.stringify({ token: db.github.token, orgs: db.github.orgs, repos: db.github.repos }));
-ghSync();
+// Left by earlier versions (token copy, credential helper, server-side muxai-push): removed at start.
+for (const f of ['github.json', 'git-credential-muxai.js', path.join('bin', 'muxai-push')]) fs.rmSync(path.join(DATA, f), { force: true });
 const GH_WEB = (process.env.MUXAI_GITHUB_WEB || 'https://github.com').replace(/\/+$/, '');
 const GH_CLIENT = String(process.env.MUXAI_GITHUB_CLIENT_ID || '').trim(), GH_SECRET = String(process.env.MUXAI_GITHUB_CLIENT_SECRET || '').trim();
 const ghOauth = () => !!(GH_CLIENT && GH_SECRET && /^https:\/\//.test(String(process.env.MUXAI_PUBLIC_URL || '')));
 const ghView = () => ({ connected: !!db.github.token, login: db.github.login, orgs: db.github.orgs, repos: db.github.repos, oauth: ghOauth(), callback: PUBLIC_URL ? PUBLIC_URL + '/github/callback' : '' });
 const ghEtats = new Map();
 const ghAllowed = full => { full = String(full).toLowerCase(); return db.github.orgs.includes(full.split('/')[0]) || db.github.repos.includes(full); };
-function gitEnv() {
-  const g = db.github; if (!g.token) return {};
-  const cfg = [['credential.https://github.com.helper', ''], ['credential.https://github.com.helper', '!' + shq(process.execPath) + ' ' + shq(GH_HELPER)],
-    ['credential.https://github.com.useHttpPath', 'true'], ['url.https://github.com/.insteadOf', 'git@github.com:'], ['url.https://github.com/.insteadOf', 'ssh://git@github.com/']];
-  const mail = (g.uid ? g.uid + '+' : '') + g.login + '@users.noreply.github.com';
-  const env = { GIT_TERMINAL_PROMPT: '0', GIT_CONFIG_COUNT: String(cfg.length), GIT_AUTHOR_NAME: g.login, GIT_AUTHOR_EMAIL: mail, GIT_COMMITTER_NAME: g.login, GIT_COMMITTER_EMAIL: mail };
+// This server's own git commands (copy a repository, publish an approved push): the token as a header, for github.com only.
+function gitServeur() {
+  const g = db.github, cfg = [['credential.helper', '']];
+  if (g.token) cfg.push(['http.https://github.com/.extraheader', 'Authorization: Basic ' + Buffer.from('x-access-token:' + g.token).toString('base64')]);
+  const env = envIa({ GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_COUNT: String(cfg.length) });
   cfg.forEach(([k, v], i) => { env['GIT_CONFIG_KEY_' + i] = k; env['GIT_CONFIG_VALUE_' + i] = v; });
   return env;
 }
@@ -1866,7 +1909,7 @@ R('POST', '/api/github', async c => {
   const token = str(c.body.token, 400).trim();
   if (!token) db.github.token = '';
   else { const u = await gh('/user', token); db.github.token = token; db.github.login = String(u.login || ''); db.github.uid = Number(u.id) || 0; }
-  ghCache.clear(); ghSync(); save(); audit(token ? 'github.connecte' : 'github.deconnecte', { par: c.user.name }); return ghView();
+  ghCache.clear(); save(); audit(token ? 'github.connecte' : 'github.deconnecte', { par: c.user.name }); return ghView();
 }, { admin: true });
 // Sign in with GitHub: the state is single-use, 10 minutes, bound to the admin who clicked. The callback comes
 // from github.com (a cross-site navigation, so without the session cookie): the state alone identifies the account.
@@ -1889,14 +1932,14 @@ R('GET', '/github/callback', async c => {
     if (!j.access_token) return fin('refuse');
     const u = await gh('/user', j.access_token);
     db.github.token = j.access_token; db.github.login = String(u.login || ''); db.github.uid = Number(u.id) || 0;
-    ghCache.clear(); ghSync(); save(); audit('github.connecte', { par: user.name, via: 'oauth' });
+    ghCache.clear(); save(); audit('github.connecte', { par: user.name, via: 'oauth' });
     return fin('ok');
   } catch { return fin('erreur'); }
 }, { pub: true, etranger: true });
 R('PATCH', '/api/github', c => {
   const list = (v, re) => [...new Set((Array.isArray(v) ? v : []).map(x => String(x).toLowerCase()).filter(x => re.test(x) && !x.split("/").some(p => /^\.+$/.test(p))))].slice(0, 5000);
   db.github.orgs = list(c.body.orgs, /^[\w.-]{1,100}$/); db.github.repos = list(c.body.repos, /^[\w.-]{1,100}\/[\w.-]{1,100}$/);
-  ghSync(); save(); return ghView();
+  save(); return ghView();
 }, { admin: true });
 R('GET', '/api/github/owners', async () => [{ login: db.github.login, me: true }, ...(await ghAll('/user/orgs')).map(o => ({ login: String(o.login) }))], { admin: true });
 R('GET', '/api/github/repos', c => ghRepos(c.query.get('owner') || ''), { admin: true });
@@ -1905,27 +1948,148 @@ R('GET', '/api/github/allowed', async () => {
   for (const o of db.github.orgs) { try { for (const r of await ghRepos(o)) out.add(r.full.toLowerCase()); } catch {} }
   return [...out].sort();
 }, { admin: true });
-R('POST', '/api/github/clone', async c => {
-  const repo = str(c.body.repo, 220).toLowerCase();
-  if (!/^[\w.-]{1,100}\/[\w.-]{1,100}$/.test(repo) || repo.split('/').some(x => /^\.+$/.test(x))) bad('Invalid repository');
-  if (!ghAllowed(repo)) bad('This repository is not open to the AIs: tick it in GitHub', 403);
-  const dir = path.join(REPOS, ...repo.split('/'));
-  if (fs.existsSync(path.join(dir, '.git'))) return { dir };
-  fs.mkdirSync(path.dirname(dir), { recursive: true, mode: 0o700 });
-  const res = await new Promise(resolve => {
-    let err = ''; const ch = spawn('git', ['clone', 'https://github.com/' + repo + '.git', dir], { env: { ...process.env, ...gitEnv() }, stdio: ['ignore', 'ignore', 'pipe'] });
-    const t = setTimeout(() => ch.kill('SIGKILL'), 600000);
-    ch.stderr.on('data', d => { err = (err + d).slice(-600); });
-    ch.on('error', e => { clearTimeout(t); resolve({ code: -1, err: e.code === 'ENOENT' ? 'git n’est pas installé sur le serveur' : e.message }); });
-    ch.on('close', code => { clearTimeout(t); resolve({ code, err }); });
+
+/* ───────────── Publishing for the AIs: muxai-push asks, the owner decides, this server pushes ─────────────
+   An AI never holds the GitHub token and never pushes. On a linked machine, its muxai-push sends a git bundle of its
+   commits with a ticket that only lives as long as its run. This server checks the bundle against GitHub, opens a
+   validation that shows the repository, version, commits and changes (Approve/Refuse, or the Telegram code when it is
+   sensitive) and pushes itself once the owner approves. Never a force push, never without an answer. */
+const PUSH_DIR = path.join(DATA, 'pushes');
+fs.mkdirSync(PUSH_DIR, { recursive: true, mode: 0o700 });
+const GH_GIT = (process.env.MUXAI_GITHUB_GIT || 'https://github.com').replace(/\/+$/, '');
+const VIDE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';   // git's empty tree
+const SECRET_FICHIER = /(^|\/)(\.env(\..+)?|[^/]*\.(pem|key|p12|pfx|kdbx)|id_(rsa|ed25519|ecdsa)(\.pub)?|credentials\.json|secrets?\.(json|ya?ml)|\.npmrc|\.netrc)$/i;
+const tickets = new Map();   // sha(ticket) → { convId, userId, providerId, exp, n }
+function ticketPour(conv, provider) {
+  const t = 'mxp_' + crypto.randomBytes(24).toString('base64url');
+  tickets.set(sha(t), { convId: conv.id, userId: conv.userId, providerId: provider.id, exp: Date.now() + 6 * 3600000, n: 0 });
+  return t;
+}
+// The run is over: its muxai-push has a minute left to read its last answer, then the ticket is gone.
+function finTicket(t) {
+  const x = tickets.get(sha(t)); if (x) x.exp = Math.min(x.exp, Date.now() + 60000);
+  for (const [k, v] of tickets) if (v.exp < Date.now()) tickets.delete(k);
+}
+function git(args, cwd, timeout = 300000) {
+  return new Promise(resolve => {
+    let out = '', err = '';
+    const ch = spawn('git', args, { cwd, env: gitServeur(), stdio: ['ignore', 'pipe', 'pipe'] });
+    const t = setTimeout(() => ch.kill('SIGKILL'), timeout);
+    ch.stdout.on('data', d => { out += d; if (out.length > 4e6) out = out.slice(-4e6); });
+    ch.stderr.on('data', d => { err = (err + d).slice(-4000); });
+    ch.on('error', e => { clearTimeout(t); resolve({ code: -1, out: '', err: e.message }); });
+    ch.on('close', code => { clearTimeout(t); resolve({ code, out: out.trim(), err: err.trim() }); });
   });
-  if (res.code !== 0) { fs.rmSync(dir, { recursive: true, force: true }); bad('Could not copy the repository: {detail}', 502, { detail: res.err.trim().split('\n').pop() || 'git error' }); }
-  return { dir };
-}, { admin: true });
+}
+const derniereLigne = s => String(s || '').split('\n').map(x => x.replace(/x-access-token:[^@\s]*/g, '…').trim()).filter(Boolean).pop() || 'git error';
+async function gitOk(args, cwd) { const r = await git(args, cwd); if (r.code !== 0) bad('git: {detail}', 502, { detail: derniereLigne(r.err) }); return r.out; }
+const urlDepot = repo => GH_GIT + '/' + repo + '.git';
+
+// What the owner reads before deciding, and why a push is sensitive.
+async function examinerPush(dir, repo, branche, neuf, heads, nouveau) {
+  const distant = (heads.find(h => h.ref === 'refs/heads/' + branche) || {}).sha || '';
+  let base = distant;
+  if (distant) {
+    if (distant === neuf) return null;
+    if ((await git(['merge-base', '--is-ancestor', distant, neuf], dir)).code !== 0) bad('The branch {branch} moved on GitHub: pull it first (MuxAI never force-pushes)', 409, { branch: branche });
+  } else if (heads.length) {
+    for (const h of heads) { const r = await git(['merge-base', neuf, h.sha], dir); if (r.code === 0 && r.out) { base = r.out; break; } }
+  }
+  const de = base || VIDE, plage = base ? base + '..' + neuf : neuf;
+  const statut = (await gitOk(['diff', '--name-status', '--no-renames', de, neuf], dir)).split('\n').filter(Boolean).map(l => l.split('\t'));
+  let plus = 0, moins = 0;
+  for (const l of (await gitOk(['diff', '--numstat', '--no-renames', de, neuf], dir)).split('\n').filter(Boolean)) { const [a, d] = l.split('\t'); plus += Number(a) || 0; moins += Number(d) || 0; }
+  const secret = statut.find(([s, f]) => s !== 'D' && SECRET_FICHIER.test(f));
+  if (secret) bad('Refused: {file} looks like a secret, it is never published', 400, { file: secret[1] });
+  const commits = (await gitOk(['log', '--format=%h %s', '-n', '15', plage], dir)).split('\n').filter(Boolean);
+  const total = Number(await gitOk(['rev-list', '--count', plage], dir)) || commits.length;
+  let version = '';
+  for (const f of ['package.json', 'hub.json']) { const r = await git(['show', neuf + ':' + f], dir); if (r.code === 0) { try { version = String(JSON.parse(r.out).version || ''); } catch {} if (version) break; } }
+  const supprimes = statut.filter(([s]) => s === 'D').map(([, f]) => f), ci = statut.filter(([, f]) => /^\.github\/workflows\//.test(f)).map(([, f]) => f);
+  const raisons = [];
+  if (nouveau) raisons.push(`New repository: ${repo}`);
+  if (supprimes.length) raisons.push(`${supprimes.length} file(s) deleted: ${supprimes.slice(0, 5).join(', ')}${supprimes.length > 5 ? '…' : ''}`);
+  if (ci.length) raisons.push(`CI workflows changed: ${ci.slice(0, 5).join(', ')}`);
+  if (moins >= 500 || (moins >= 200 && moins > 2 * plus)) raisons.push(`Large code removal: −${moins} lines`);
+  return { distant, commits, total, version, fichiers: statut.length, plus, moins, raisons, liste: statut.slice(0, 12).map(([s, f]) => `${s} ${f}`) };
+}
+async function creerDepot(repo) {
+  const [owner, name] = repo.split('/');
+  if (GH_GIT.startsWith('/')) { fs.mkdirSync(path.join(GH_GIT, owner), { recursive: true }); return gitOk(['init', '-q', '--bare', path.join(GH_GIT, owner, name + '.git')], PUSH_DIR); }
+  const chemin = owner === db.github.login.toLowerCase() ? '/user/repos' : '/orgs/' + owner + '/repos';
+  const r = await fetch(GH_API + chemin, { method: 'POST', headers: { Authorization: 'Bearer ' + db.github.token, Accept: 'application/vnd.github+json', 'Content-Type': 'application/json', 'User-Agent': 'MuxAI', 'X-GitHub-Api-Version': '2022-11-28' },
+    body: JSON.stringify({ name, private: true }), signal: AbortSignal.timeout(20000) });
+  if (!r.ok) throw new Error(`GitHub refused to create ${repo} (${r.status})`);
+}
+function finPush(v) { if (v.action && v.action.dossier) fs.rmSync(path.join(PUSH_DIR, v.action.dossier), { recursive: true, force: true }); }
+async function executerPush(v) {
+  const a = v.action;
+  try {
+    if (a.nouveau) await creerDepot(a.repo);
+    const r = await git(['push', '-q', urlDepot(a.repo), a.sha + ':refs/heads/' + a.branche], path.join(PUSH_DIR, a.dossier));
+    v.resultat = r.code === 0 ? { ok: true, sha: a.sha.slice(0, 7) } : { ok: false, erreur: derniereLigne(r.err) };
+  } catch (e) { v.resultat = { ok: false, erreur: String(e.message || e).slice(0, 300) }; }
+  audit(v.resultat.ok ? 'push.publie' : 'push.echec', { depot: a.repo, branche: a.branche, sha: a.sha.slice(0, 12) });
+  finPush(v); save();
+}
+// Requests left by a stopped server: the folders of the ones no longer pending go.
+for (const n of fs.readdirSync(PUSH_DIR)) if (!db.validations.some(v => v.action && v.action.dossier === n && v.statut === 'attente' && v.expire > Date.now())) fs.rmSync(path.join(PUSH_DIR, n), { recursive: true, force: true });
+
+R('POST', '/api/push', async c => {
+  const t = c.ticket, user = db.users.find(u => u.id === t.userId) || bad('Not found', 404);
+  const conv = db.convs.find(x => x.id === t.convId), provider = db.providers.find(p => p.id === t.providerId);
+  const repo = str(c.body.repo, 220).toLowerCase(), branche = str(c.body.branch, 100);
+  if (!/^[\w.-]{1,100}\/[\w.-]{1,100}$/.test(repo) || repo.split('/').some(x => /^\.+$/.test(x))) bad('Invalid repository');
+  if (!/^[\w][\w./-]{0,99}$/.test(branche) || branche.includes('..') || /\.lock$|\/$/.test(branche)) bad('Invalid branch name');
+  if (!db.github.token) bad('GitHub is not connected in MuxAI', 409);
+  if (!ghAllowed(repo)) bad('{repo} is not opened to the AIs (MuxAI > GitHub)', 403, { repo });
+  if (++t.n > 20) bad('Too many publish requests from this run', 429);
+  const data = Buffer.from(String(c.body.bundle || ''), 'base64');
+  if (data.length < 20) bad('Nothing to publish');
+  const dossier = newId(), dir = path.join(PUSH_DIR, dossier);
+  try {
+    await gitOk(['init', '-q', '--bare', dir], PUSH_DIR);
+    const paquet = path.join(dir, 'muxai.bundle'); fs.writeFileSync(paquet, data, { mode: 0o600 });
+    const ls = await git(['ls-remote', '--heads', urlDepot(repo)], dir);
+    let nouveau = false, heads = [];
+    if (ls.code !== 0) { if (/not found|does not exist|does not appear to be a git repository/i.test(ls.err)) nouveau = true; else bad('GitHub cannot be reached from this server: {detail}', 502, { detail: derniereLigne(ls.err) }); }
+    else heads = ls.out.split('\n').filter(Boolean).map(l => { const [s, ref] = l.split('\t'); return { sha: s, ref }; });
+    if (heads.length) await gitOk(['fetch', '-q', urlDepot(repo), '+refs/heads/*:refs/remotes/gh/*'], dir);
+    if ((await git(['bundle', 'verify', '-q', paquet], dir)).code !== 0) bad('These commits do not apply to {repo}: pull the latest changes first', 409, { repo });
+    await gitOk(['fetch', '-q', paquet, `refs/heads/${branche}:refs/muxai/nouveau`], dir);
+    const neuf = await gitOk(['rev-parse', 'refs/muxai/nouveau'], dir);
+    const e = await examinerPush(dir, repo, branche, neuf, heads, nouveau);
+    if (!e) { fs.rmSync(dir, { recursive: true, force: true }); return { statut: 'rien' }; }
+    const machine = provider && provider.deviceId ? (db.devices.find(d => d.id === provider.deviceId) || {}).name : '';
+    const details = [
+      `${repo} · ${branche}${e.distant ? '' : nouveau ? ' (new repository)' : ' (new branch)'}${e.version ? ' · version ' + e.version : ''}`,
+      `${e.total} commit${e.total > 1 ? 's' : ''}:`, ...e.commits.map(x => '• ' + x), ...(e.total > e.commits.length ? [`• … ${e.total - e.commits.length} more`] : []),
+      `Changes: ${e.fichiers} file${e.fichiers > 1 ? 's' : ''}, +${e.plus} −${e.moins}`, ...e.liste.map(x => '  ' + x), ...(e.fichiers > e.liste.length ? ['  …'] : []),
+      `Asked by ${provider ? provider.name : 'an AI'}${machine ? ' on ' + machine : ''}${conv && conv.title ? ` (conversation « ${conv.title} »)` : ''}`,
+    ].join('\n');
+    const v = await creerValidation(user, { titre: `Push ${repo}@${branche}${e.version ? ' · v' + e.version : ''}`, details, sensible: e.raisons.length > 0, raisons: e.raisons },
+      { type: 'push', dossier, repo, branche, sha: neuf, nouveau, convId: t.convId, userId: user.id });
+    audit('push.demande', { depot: repo, branche, sensible: v.sensible, commits: e.total });
+    return { id: v.id, statut: v.statut, sensible: v.sensible, raisons: v.raisons };
+  } catch (err) { fs.rmSync(dir, { recursive: true, force: true }); throw err; }
+}, { pousse: true, max: 64 * 1024 * 1024 });
+// muxai-push waits for the owner's answer, then for the push.
+R('GET', '/api/push/:id', c => {
+  const v = db.validations.find(x => x.id === c.p.id && x.action && x.action.userId === c.ticket.userId) || bad('Not found', 404);
+  return { statut: statutDe(v), sensible: !!v.sensible, ...(v.resultat ? { resultat: v.resultat } : {}) };
+}, { pousse: true });
 
 /* Projets */
+/* The AI and machine chosen are kept with the conversation and with its project: the next conversation of the project
+   starts on the same machine without choosing again. */
+function retenir(conv, provider, model) {
+  Object.assign(conv, { providerId: provider.id, model, modelLabel: modelLabel(provider, model) });
+  const project = conv.projectId && db.projects.find(p => p.id === conv.projectId && p.userId === conv.userId);
+  if (project) Object.assign(project, { providerId: provider.id, model });
+}
 function projectFields(b, p, user) {
   if ('name' in b) p.name = str(b.name, 80) || bad('Name required');
+  if ('providerId' in b) { const pr = db.providers.find(x => x.id === str(b.providerId, 40) && canUse(user, x) && !surServeur(x)); p.providerId = pr ? pr.id : ''; p.model = pr ? str(b.model, 160) : ''; }
   if ('instructions' in b) p.instructions = str(b.instructions, 50000);
   if ('context' in b) p.context = str(b.context, 200000);
   if ('repo' in b && isAdmin(user)) p.repo = str(b.repo, 220).toLowerCase();
@@ -1955,6 +2119,10 @@ R('GET', '/api/conversations', c => {
 });
 R('POST', '/api/conversations', c => {
   const conv = { id: newId(), userId: c.user.id, title: '', createdAt: Date.now(), updatedAt: Date.now(), projectId: ownProject(c, c.body.projectId), agentId: null };
+  // A new conversation of a project starts on the project's AI and machine (the last one chosen in it).
+  const project = conv.projectId && db.projects.find(p => p.id === conv.projectId);
+  const prov = project && project.providerId && db.providers.find(p => p.id === project.providerId && canUse(c.user, p) && !surServeur(p));
+  if (prov) Object.assign(conv, { providerId: prov.id, model: project.model || '', modelLabel: modelLabel(prov, project.model || '') });
   db.convs.push(conv); saveMsgs(conv.id, []); save(); return convView(conv);
 });
 R('POST', '/api/conversations/:id/titre', async c => { const conv = own(db.convs, c); if (runs.has(conv.id)) bad('Wait for the answer to finish'); await renommer(conv, c.user); return convView(conv); });
@@ -1966,6 +2134,11 @@ R('PATCH', '/api/conversations/:id', c => {
   if ('archived' in c.body) conv.archived = !!c.body.archived;
   if ('skillIds' in c.body) conv.skillIds = (Array.isArray(c.body.skillIds) ? c.body.skillIds : []).map(String).filter(id => db.skills.some(k => k.id === id)).slice(0, 20);
   if ('mcpIds' in c.body) conv.mcpIds = c.body.mcpIds === null ? undefined : (Array.isArray(c.body.mcpIds) ? c.body.mcpIds : []).map(String).filter(id => db.mcps.some(m => m.id === id));
+  if ('providerId' in c.body) {
+    const p = db.providers.find(x => x.id === str(c.body.providerId, 40) && canUse(c.user, x)) || bad('Not found', 404);
+    if (surServeur(p)) bad('Claude Code and Codex on the MuxAI server only do internal tasks: pick a linked machine', 403);
+    retenir(conv, p, str(c.body.model, 160));
+  }
   save(); return convView(conv);
 });
 /* A file of the conversation, for its owner only. Never rendered as a page on this origin: images are shown, everything else is downloaded, in a sandbox. */
@@ -2001,7 +2174,9 @@ R('POST', '/api/conversations/:id/messages', async c => {
   const conv = own(db.convs, c), b = c.body;
   if (runs.has(conv.id)) {
     if (b.regenerate) bad('A reply is already running in this conversation', 409);
-    const pieces = await preparerPieces(conv, db.providers.find(p => p.id === (b.providerId || conv.providerId) && canUse(c.user, p)), b.files);
+    const choisi = db.providers.find(p => p.id === (b.providerId || conv.providerId) && canUse(c.user, p));
+    if (surServeur(choisi)) bad('Claude Code and Codex on the MuxAI server only do internal tasks: pick a linked machine', 403);
+    const pieces = await preparerPieces(conv, choisi, b.files);
     const content = str(b.content, 400000) || (pieces.length ? '(see the attached files)' : bad('Empty message'));
     mettreEnFile(conv, { source: 'web', texte: content, pieces, providerId: str(b.providerId, 40) || null, model: 'model' in b ? str(b.model, 160) : null, agentId: str(b.agentId, 40) || null });
     return convView(conv);
@@ -2010,7 +2185,19 @@ R('POST', '/api/conversations/:id/messages', async c => {
   const agent = agentId ? visibleAgents(c.user).find(a => a.id === agentId) || null : null;
   const provider = db.providers.find(p => p.id === (b.providerId || conv.providerId || (agent && agent.providerId)));
   if (!canUse(c.user, provider)) bad('Pick a model for this conversation');
+  if (surServeur(provider)) bad('Claude Code and Codex on the MuxAI server only do internal tasks: pick a linked machine', 403);
   const model = str('model' in b ? b.model : conv.providerId === provider.id ? conv.model : (agent && agent.model) || '', 160);
+  retenir(conv, provider, model);
+  // The chosen machine is offline: the message waits for it (never another machine), and starts when it is back.
+  if (horsLigne(provider) && !b.regenerate) {
+    const pieces = await preparerPieces(conv, provider, b.files);
+    const content = str(b.content, 400000) || (pieces.length ? '(see the attached files)' : bad('Empty message'));
+    mettreEnFile(conv, { source: 'web', texte: content, pieces, providerId: provider.id, model, agentId: agent ? agent.id : null });
+    if (!conv.title) { conv.title = content.replace(/\n\n\[Attached file: [\s\S]*$/, '').replace(/\s+/g, ' ').slice(0, 60); conv.titreAuto = true; }
+    conv.updatedAt = Date.now(); save();
+    return convView(conv);
+  }
+  if (horsLigne(provider)) bad('{machine} is offline: MuxAI waits for it and runs nothing elsewhere', 409, { machine: db.devices.find(d => d.id === provider.deviceId).name });
   const msgs = loadMsgs(conv.id), regenerate = !!b.regenerate;
   if (regenerate) {
     while (msgs.length && msgs.at(-1).role === 'assistant') msgs.pop();
@@ -2133,7 +2320,7 @@ function verifierInitData(initData, maxAge = 86400) {
 const tgLien = id => { const l = db.telegram.liens[String(id)]; const u = l && db.users.find(x => x.id === l.userId); return u ? { l, u } : null; };
 function tgNouvelleConv(user, providerId) {
   const conv = { id: newId(), userId: user.id, title: '', createdAt: Date.now(), updatedAt: Date.now(), projectId: null, agentId: null };
-  const p = providerId && db.providers.find(x => x.id === providerId && canUse(user, x));
+  const p = providerId && db.providers.find(x => x.id === providerId && canUse(user, x) && !surServeur(x));
   if (p) Object.assign(conv, { providerId: p.id, model: '', modelLabel: modelLabel(p, '') });
   db.convs.push(conv); saveMsgs(conv.id, []); save(); return conv;
 }
@@ -2173,7 +2360,7 @@ function demarrerTelegram() {
   // conversation du compte (le même réglage qu'il a choisi sur le web), sinon le premier connecteur permis.
   const derniere = (u, f) => db.convs.filter(c => c.userId === u.id && c.providerId && f(c)).sort((a, b) => b.updatedAt - a.updatedAt)[0];
   // The connector chosen for Telegram by the Hub comes before the last one used on the web.
-  const provPour = (u, conv) => [conv.providerId, db.settings.tgProvider, derniere(u, () => true)?.providerId].map(id => db.providers.find(p => p.id === id)).concat(db.providers).find(p => canUse(u, p)) || null;
+  const provPour = (u, conv) => [conv.providerId, db.settings.tgProvider, derniere(u, () => true)?.providerId].map(id => db.providers.find(p => p.id === id)).concat(db.providers).find(p => canUse(u, p) && !surServeur(p)) || null;
   function listerChats(chat, u, lang) {
     const list = db.convs.filter(c => c.userId === u.id && !c.archived).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 8);
     const kb = [[{ text: I18N.t(lang, '➕ New conversation'), callback_data: 'new' }], ...list.map(c => [{ text: (c.title || I18N.t(lang, 'Untitled')).slice(0, 48), callback_data: 'o:' + c.id }])];
@@ -2183,7 +2370,7 @@ function demarrerTelegram() {
   function listerIA(chat, r, lang) {
     const conv = db.convs.find(c => c.id === r.l.conv && c.userId === r.u.id);
     const actuel = conv && conv.providerId || r.l.prov || provPour(r.u, conv || {})?.id;
-    const kb = db.providers.filter(p => canUse(r.u, p)).map(p => [{ text: (p.id === actuel ? '✅ ' : '') + p.name.slice(0, 48), callback_data: 'p:' + p.id }]);
+    const kb = db.providers.filter(p => canUse(r.u, p) && !surServeur(p)).map(p => [{ text: (p.id === actuel ? '✅ ' : '') + p.name.slice(0, 48), callback_data: 'p:' + p.id }]);
     if (!kb.length) return tgDire(chat, I18N.t(lang, 'No AI connector in MuxAI: add one (Claude Code, Codex, Ollama…) from MuxAI.'));
     return tgDire(chat, I18N.t(lang, 'Which AI should answer?'), { reply_markup: { inline_keyboard: kb } });
   }
@@ -2211,6 +2398,13 @@ function demarrerTelegram() {
     }
     const provider = provPour(u, conv);
     if (!provider) return tgDire(chat, I18N.t(lang, 'No AI connector in MuxAI: add one (Claude Code, Codex, Ollama…) from MuxAI.'));
+    // Its machine is offline: the message waits for it, nothing runs on another machine.
+    if (horsLigne(provider)) {
+      if (conv.providerId !== provider.id) Object.assign(conv, { providerId: provider.id, model: '', modelLabel: modelLabel(provider, '') });
+      try { mettreEnFile(conv, { source: 'telegram', texte, chat, lang, from: tgDe || chat, providerId: provider.id }); }
+      catch (e) { return tgDire(chat, '⚠️ ' + I18N.t(lang, e.message)); }
+      return tgDire(chat, I18N.t(lang, '⏸ {machine} is offline: your message waits and goes as soon as it is back. Nothing runs on another machine.', { machine: db.devices.find(d => d.id === provider.deviceId).name }));
+    }
     const msgs = loadMsgs(conv.id);
     // Files received just before go with this message (they are already in the conversation, waiting for it).
     messageUtilisateur(msgs, texte);
@@ -2299,7 +2493,7 @@ function demarrerTelegram() {
       }
       if (data === 'new') { r.l.conv = tgNouvelleConv(r.u, r.l.prov).id; save(); await tgDire(chat, I18N.t(lang, NOUVELLE)); return listerIA(chat, r, lang); }
       if (data.startsWith('p:')) {
-        const p = db.providers.find(x => x.id === data.slice(2) && canUse(r.u, x));
+        const p = db.providers.find(x => x.id === data.slice(2) && canUse(r.u, x) && !surServeur(x));
         if (!p) return;
         r.l.prov = p.id;
         const conv = db.convs.find(c => c.id === r.l.conv && c.userId === r.u.id);
@@ -2426,21 +2620,34 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
       return res.end(fs.readFileSync(AGENT_JS));
     }
+    // muxai-push, fetched by the device agent (version 7 and later) and put in its CLIs' PATH. No secret inside.
+    if (req.method === 'GET' && url.pathname === '/muxai-push.js') {
+      res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
+      return res.end(fs.readFileSync(path.join(__dirname, 'agent', 'muxai-push.js')));
+    }
     let route = null, m = null;
     for (const r of routes) if (r.method === req.method && (m = r.re.exec(url.pathname))) { route = r; break; }
     if (!route) bad('Not found', 404);
-    let user = null, device = null;
+    let user = null, device = null, ticket = null;
     if (route.hub) {
       // Le Hub seul : son jeton, comparé en temps constant ; les essais ratés sont freinés comme les connexions.
       const ip = 'ip:' + clientIp(req); throttle(ip);
       const t = /^Bearer\s+(\S+)$/.exec(req.headers.authorization || '');
       if (!HUB_TOKEN) bad('Not found', 404);
       if (!t || !crypto.timingSafeEqual(Buffer.from(sha(t[1])), Buffer.from(sha(HUB_TOKEN)))) { failed(ip); audit('hub.refuse', { ip: ip.slice(3) }); bad('Invalid Hub token', 401); }
+    } else if (route.pousse) {
+      // muxai-push: the ticket of a running AI. It can only ask; the owner decides.
+      const ip = 'ip:' + clientIp(req); throttle(ip);
+      const t = /^Bearer\s+(mxp_[\w-]{20,})$/.exec(req.headers.authorization || '');
+      ticket = t && tickets.get(sha(t[1]));
+      if (!ticket || ticket.exp < Date.now()) { failed(ip); bad('Invalid or expired publish ticket', 401); }
     } else if (route.device) {
       const t = /^Bearer\s+([\w-]+)$/.exec(req.headers.authorization || '');
       device = t && db.devices.find(d => d.tokenHash === sha(t[1]));
       if (!device) bad('Invalid device token', 401);
+      const revenu = !online(device);
       dev(device).seen = dev(device).vu = Date.now();
+      if (revenu) setImmediate(() => reprendre(device));
     } else {
       // Anti-CSRF : cookie SameSite=Strict, origine identique exigée, et refus de toute requête qu'un autre site a déclenchée.
       const origin = req.headers.origin, site = req.headers['sec-fetch-site'];
@@ -2455,7 +2662,7 @@ const server = http.createServer(async (req, res) => {
     const hasBody = req.method !== 'GET' && (Number(req.headers['content-length']) > 0 || req.headers['transfer-encoding'] !== undefined);
     if (hasBody && !/^application\/json\b/i.test(req.headers['content-type'] || '')) bad('Expected content type: application/json', 415);
     const body = hasBody ? await readBody(req, route.max) : {};
-    const out = await route.fn({ req, res, user, device, p, body, query: url.searchParams });
+    const out = await route.fn({ req, res, user, device, ticket, p, body, query: url.searchParams });
     if (out !== RAW) sendJson(res, 200, out);
   } catch (e) {
     if (!(e instanceof HttpError)) console.error(e);

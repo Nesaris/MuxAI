@@ -1,39 +1,85 @@
 #!/usr/bin/env node
 'use strict';
-/* muxai-push "message" [--branch name]
-   One command for an AI to publish its work: stage, commit and push the current repository, then print ONE line.
-   Replaces status / diff / add / commit / push (and their long outputs) so that publishing costs few tokens.
-   It only pushes to a GitHub repository the MuxAI administrator opened to the AIs, and refuses files that look like secrets. */
+/* muxai-push "message" [--branch name]      muxai-push --wait <id>
+   How an AI publishes its work from a MuxAI conversation, in one command and one line of output. It stages and commits
+   in the current repository, then ASKS: the commits go to MuxAI as a git bundle, the owner approves (or types the
+   Telegram code when the push is sensitive), and the MuxAI server pushes to GitHub itself. The AI never holds a GitHub
+   token and never pushes. Runs on a linked machine, inside a MuxAI run (MUXAI_PUSH_TICKET and the server address come
+   from the device agent). Exit code: 0 pushed or nothing to push, 1 refused or failed, 2 still waiting for the owner. */
 const { execFileSync } = require('node:child_process');
-const fs = require('node:fs');
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 
-const fin = (texte, code = 1) => { (code ? process.stderr : process.stdout).write(String(texte).split('\n').filter(Boolean)[0].slice(0, 220) + '\n'); process.exit(code); };
-const git = (...a) => execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 120000 }).trim();
-const erreur = e => String((e.stderr || e.message || e)).trim().split('\n').filter(l => !/^(hint|remote: (Create|Resolving))/.test(l)).join('\n');
+const fin = (texte, code = 1) => { (code === 1 ? process.stderr : process.stdout).write(String(texte).split('\n').filter(Boolean)[0].slice(0, 240) + '\n'); process.exit(code); };
+const git = (...a) => execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 120000, maxBuffer: 64 * 1024 * 1024 }).trim();
+const erreur = e => String((e.stderr || e.message || e)).trim().split('\n').filter(l => !/^hint/.test(l)).join('\n');
+
+const SERVER = String(process.env.MUXAI_PUSH_URL || process.env.MUXAI_SERVER || '').replace(/\/+$/, '');
+const TICKET = String(process.env.MUXAI_PUSH_TICKET || '');
+const ATTENTE = Math.max(1, Number(process.env.MUXAI_PUSH_WAIT) || 110) * 1000;
 
 const args = process.argv.slice(2);
-let message = '', branche = '';
-for (let i = 0; i < args.length; i++) { if (args[i] === '--branch') branche = String(args[++i] || ''); else if (!message) message = args[i]; }
-if (!message.trim()) fin('usage: muxai-push "commit message" [--branch name]');
-if (branche && !/^[\w][\w./-]{0,80}$/.test(branche)) fin('invalid branch name');
+let message = '', branche = '', attendre = '';
+for (let i = 0; i < args.length; i++) {
+  if (args[i] === '--branch') branche = String(args[++i] || '');
+  else if (args[i] === '--wait') attendre = String(args[++i] || '');
+  else if (!message) message = args[i];
+}
+if (!SERVER || !TICKET) fin('muxai-push only works inside a MuxAI conversation on a linked machine');
+if (!attendre && !message.trim()) fin('usage: muxai-push "commit message" [--branch name] | muxai-push --wait <id>');
+if (branche && (!/^[\w][\w./-]{0,99}$/.test(branche) || branche.includes('..'))) fin('invalid branch name');
+if (attendre && !/^[a-f0-9]{16}$/.test(attendre)) fin('invalid request id');
 
-const SECRET = /(^|\/)(\.env(\..+)?|.*\.pem|.*\.key|id_(rsa|ed25519|ecdsa)(\.pub)?|credentials\.json|secrets?\.(json|ya?ml)|.*\.p12|\.npmrc|\.netrc)$/i;
-try {
-  git('rev-parse', '--show-toplevel');
-  const url = git('config', '--get', 'remote.origin.url'), m = /github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i.exec(url);
-  if (!m) fin('origin is not a GitHub repository');
-  const owner = m[1].toLowerCase(), repo = owner + '/' + m[2].toLowerCase();
-  let g; try { g = JSON.parse(fs.readFileSync(process.env.MUXAI_GH_FILE || '', 'utf8')); } catch { fin('GitHub is not connected in MuxAI'); }
-  if (!g.token) fin('GitHub is not connected in MuxAI');
-  if (!(g.orgs || []).includes(owner) && !(g.repos || []).includes(repo)) fin(`${repo} is not opened to the AIs (MuxAI > GitHub)`);
-  if (branche) git('checkout', '-q', '-B', branche);
-  git('add', '-A');
-  const staged = git('diff', '--cached', '--name-only').split('\n').filter(Boolean);
-  const secret = staged.find(f => SECRET.test(f));
-  if (secret) { git('reset', '-q'); fin(`refused: ${secret} looks like a secret; add it to .gitignore`); }
-  if (staged.length) git('commit', '-q', '-m', message.slice(0, 500));
-  const nom = git('rev-parse', '--abbrev-ref', 'HEAD');
-  if (nom === 'HEAD') fin('detached HEAD: pass --branch name');
-  git('push', '-q', '-u', 'origin', nom);
-  fin(`pushed ${git('rev-parse', '--short', 'HEAD')} to ${repo}@${nom}${staged.length ? ` (${staged.length} file${staged.length > 1 ? 's' : ''})` : ' (nothing new to commit)'}`, 0);
-} catch (e) { fin('failed: ' + erreur(e)); }
+async function api(methode, route, corps) {
+  let r;
+  try { r = await fetch(SERVER + route, { method: methode, headers: { Authorization: 'Bearer ' + TICKET, ...(corps ? { 'Content-Type': 'application/json' } : {}) }, body: corps ? JSON.stringify(corps) : undefined, signal: AbortSignal.timeout(180000) }); }
+  catch (e) { fin('MuxAI cannot be reached: ' + (e.cause && e.cause.code || e.message)); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) fin((r.status === 401 ? 'publish ticket expired: this only works during the MuxAI run that asked' : 'refused by MuxAI: ' + (j.error || 'HTTP ' + r.status)));
+  return j;
+}
+const pause = ms => new Promise(r => setTimeout(r, ms));
+async function suivre(id, repo, nom, sensible) {
+  for (const limite = Date.now() + ATTENTE; ;) {
+    const s = await api('GET', '/api/push/' + id);
+    if (s.statut === 'refusee') fin('refused by the owner: nothing was pushed');
+    if (s.statut === 'expiree') fin('the request expired without an answer (30 min): nothing was pushed');
+    if (s.resultat && s.resultat.ok) {
+      // The local branch now matches GitHub: the next bundle only carries what is new.
+      if (repo && nom) { try { git('update-ref', 'refs/remotes/origin/' + nom, 'refs/heads/' + nom); } catch {} }
+      fin(`pushed ${s.resultat.sha}${repo ? ` to ${repo}@${nom}` : ''} (approved by the owner)`, 0);
+    }
+    if (s.resultat) fin('approved, but the push failed: ' + s.resultat.erreur);
+    if (Date.now() > limite) fin(`waiting for the owner's approval${(sensible ?? s.sensible) ? ' (sensitive: code required)' : ''}; to keep waiting run: muxai-push --wait ${id}`, 2);
+    await pause(3000);
+  }
+}
+
+(async () => {
+  if (attendre) return suivre(attendre);
+  const SECRET = /(^|\/)(\.env(\..+)?|[^/]*\.(pem|key|p12|pfx|kdbx)|id_(rsa|ed25519|ecdsa)(\.pub)?|credentials\.json|secrets?\.(json|ya?ml)|\.npmrc|\.netrc)$/i;
+  let repo, nom, staged, paquet;
+  try {
+    git('rev-parse', '--show-toplevel');
+    const url = git('config', '--get', 'remote.origin.url'), m = /github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i.exec(url);
+    if (!m) fin('origin is not a GitHub repository');
+    repo = (m[1] + '/' + m[2]).toLowerCase();
+    if (branche) git('checkout', '-q', '-B', branche);
+    git('add', '-A');
+    staged = git('diff', '--cached', '--name-only').split('\n').filter(Boolean);
+    const secret = staged.find(f => SECRET.test(f));
+    if (secret) { git('reset', '-q'); fin(`refused: ${secret} looks like a secret; add it to .gitignore`); }
+    if (staged.length) git('commit', '-q', '-m', message.slice(0, 500));
+    nom = git('rev-parse', '--abbrev-ref', 'HEAD');
+    if (nom === 'HEAD') fin('detached HEAD: pass --branch name');
+    // Only what GitHub does not have yet, as far as this copy knows (the server checks it against GitHub).
+    paquet = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'muxai-push-')), 'push.bundle');
+    const distants = git('for-each-ref', '--format=%(refname)', 'refs/remotes/origin').split('\n').filter(Boolean);
+    try { git('bundle', 'create', '-q', paquet, 'refs/heads/' + nom, ...(distants.length ? ['--not', ...distants] : [])); }
+    catch (e) { if (/empty bundle/i.test(erreur(e))) fin(`nothing to push: ${repo}@${nom} has no new commit`, 0); throw e; }
+  } catch (e) { fin('failed: ' + erreur(e)); }
+  const bundle = fs.readFileSync(paquet).toString('base64');
+  fs.rmSync(path.dirname(paquet), { recursive: true, force: true });
+  const r = await api('POST', '/api/push', { repo, branch: nom, bundle });
+  if (r.statut === 'rien') fin(`nothing to push: GitHub already has ${repo}@${nom}`, 0);
+  return suivre(r.id, repo, nom, r.sensible);
+})();

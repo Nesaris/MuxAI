@@ -60,9 +60,13 @@ Ollama et les API compatibles OpenAI fournissent leur liste automatiquement.
 
 MuxAI reprend la session du CLI d'un message à l'autre. Si tu changes de modèle ou de connecteur en cours de conversation, l'historique est rejoué dans le prompt.
 
-## Contrôle à distance (Claude Code)
+## Claude Code et Codex sur le serveur MuxAI : tâches internes seulement
 
-La commande `/remote-control` dans la barre de saisie, ou « … » → « Contrôle à distance » sur un connecteur Claude Code local, lance `claude remote-control` sur le serveur et affiche le lien de la session, à ouvrir dans claude.ai/code ou l'app mobile. La session reste active tant que MuxAI tourne ou jusqu'à « Arrêter ». Elle utilise la connexion propre du CLI sur la machine (pas le jeton collé dans le connecteur) et démarre dans le dossier de travail du projet sélectionné. Non vérifié avec le vrai CLI : en cas de souci, la page montre ce que répond le CLI.
+Le serveur MuxAI tourne en production. Claude Code y fait seulement les petites tâches internes : le titre des conversations et le test du connecteur. Il tourne alors sans aucun outil (`--tools ""`), sans serveur MCP, dans un dossier vide. Il ne travaille jamais sur un dépôt, ne publie pas et n'est proposé dans aucune conversation. Codex du serveur ne lance aucune tâche, faute d'option qui retire tous ses outils. Le contrôle à distance (`claude remote-control`) sur le serveur n'existe plus. Le travail sur les projets se fait sur les machines reliées.
+
+## IA et machine
+
+En haut d'une conversation, on choisit l'IA (Claude Code, Codex, Ollama…), puis la machine où elle tourne. Le choix est retenu par la conversation et par son projet : la conversation suivante du projet démarre sur la même machine. Si cette machine est hors ligne, MuxAI le dit au-dessus de la zone de saisie et garde le message en attente. Il part dès que la machine revient. MuxAI ne bascule jamais vers une autre machine.
 
 ## Appareils
 
@@ -103,9 +107,13 @@ Seul le passage de la configuration au CLI a été vérifié (avec un CLI simul�
 
 ## GitHub
 
-Dans **GitHub**, colle un jeton d’accès, puis coche les organisations entières ou les dépôts, un par un, sur lesquels les IA peuvent travailler. Rien n’est ouvert par défaut. Dans un projet, le champ « Dépôt GitHub » copie le dépôt sur le serveur (`data/repos/…`) et en fait le dossier de travail : Claude Code et Codex peuvent alors lire, modifier, valider et pousser.
+Dans **GitHub**, connecte le compte (bouton « Se connecter avec GitHub », ou un jeton), puis coche les organisations entières ou les dépôts, un par un, que les IA peuvent publier. Rien n'est ouvert par défaut.
 
-Le jeton n’est jamais donné aux CLI : git le demande à un petit programme qui ne le rend que pour les dépôts cochés. C’est un garde-fou, pas une barrière étanche (le jeton reste dans le dossier de données). Pour une limite garantie par GitHub, utilise un jeton restreint aux mêmes dépôts. Ne couvre que git sur le serveur : pas les appareils reliés, pas les pull requests.
+**Aucune IA ne pousse sur GitHub sans ton accord.** Le jeton reste dans la base scellée du serveur et dans ses propres commandes git. Aucun processus d'IA ne le reçoit : pas de fichier, pas de variable, pas de credential helper. Une IA ne peut donc pas lancer `git push` elle-même avec ce compte. Pour publier, elle lance `muxai-push "message"` sur sa machine reliée (agent version 7 ou plus). La commande valide son travail, envoie ses commits au serveur sous forme de bundle git, avec un ticket qui ne vit que le temps de sa réponse, puis attend. Le serveur compare le bundle à GitHub et ouvre une demande de validation au-dessus de la zone de saisie : dépôt, version, commits, fichiers changés, machine et conversation.
+- Publication normale : Valider / Refuser.
+- Publication sensible (fichier supprimé, nouveau dépôt, workflow CI modifié, gros retrait de code) : le code à 6 chiffres reçu sur Telegram, à recopier dans MuxAI.
+
+Une fois la demande validée, c'est le serveur qui pousse, en avance rapide seulement, jamais en force. `muxai-push` répond en une ligne : poussé, refusé, expiré, ou « en attente » avec la commande `muxai-push --wait <id>` pour continuer d'attendre.
 
 ## Telegram
 
@@ -141,7 +149,7 @@ sudo cp deploy/muxai.service /etc/systemd/system/ && sudo systemctl daemon-reloa
 ## Sécurité
 
 - **Mets MuxAI derrière HTTPS** (Caddy, nginx, Traefik) dès qu'il sort de `127.0.0.1`, surtout avec des appareils : leur jeton transite à chaque requête. Désactive la mise en tampon du proxy pour le streaming (`proxy_buffering off` sous nginx).
-- Un connecteur CLI **exécute des commandes** sur le serveur ou sur l'appareil. Ils sont réservés aux administrateurs par défaut. Le mode de permission de Claude Code et le bac à sable de Codex se règlent par connecteur.
+- Un connecteur CLI **exécute des commandes** sur l'appareil relié (sur le serveur MuxAI, seulement des tâches internes sans outils). Ils sont réservés aux administrateurs par défaut. Le mode de permission de Claude Code et le bac à sable de Codex se règlent par connecteur.
 - L'agent d'appareil refuse toute commande hors de sa liste `--allow`. Quiconque contrôle le serveur MuxAI peut toutefois faire agir le CLI sur l'appareil : ne relie un poste qu'à un serveur que tu maîtrises.
 - Sans dossier de travail défini sur le projet, les CLI locaux s'exécutent dans `data/workspace`.
 - Mots de passe en Argon2id (scrypt renforcé avant Node 24.7), 12 caractères minimum, verrou après dix échecs par adresse et par compte. Sessions de 12 heures, fermées après une heure d’inactivité, cookie `HttpOnly` + `SameSite=Strict` (préfixe `__Host-` en HTTPS), origine identique exigée, CSP stricte. Détail et limites connues : [SECURITY.md](SECURITY.md). Les clés, jetons et variables sont stockés en clair dans `data/db.json` (droits `600`) et ne sont jamais renvoyés au navigateur : protège ce dossier et sauvegarde-le. Les jetons d'appareil sont stockés hachés.

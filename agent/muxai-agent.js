@@ -47,7 +47,22 @@ function version(cmd) {
     } catch { resolve(null); }
   });
 }
-const info = { hostname: os.hostname(), platform: `${os.platform()} ${os.arch()}`, version: '6', clis: [] };
+const info = { hostname: os.hostname(), platform: `${os.platform()} ${os.arch()}`, version: '7', clis: [] };
+
+/* muxai-push: fetched from the server and put first in the CLIs' PATH. With it an AI can only ASK to publish (with a
+   ticket that lives as long as its run); the owner approves in MuxAI and the server pushes. No GitHub token here. */
+const MX = path.join(os.homedir(), '.muxai'), BIN = path.join(MX, 'bin');
+async function installerPush() {
+  try {
+    const r = await fetch(SERVER + '/muxai-push.js', { signal: AbortSignal.timeout(20000) });
+    if (!r.ok) return;
+    fs.mkdirSync(BIN, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(path.join(MX, 'muxai-push.js'), await r.text(), { mode: 0o600 });
+    const js = path.join(MX, 'muxai-push.js');
+    if (process.platform === 'win32') fs.writeFileSync(path.join(BIN, 'muxai-push.cmd'), `@"${process.execPath}" "${js}" %*\r\n`);
+    else fs.writeFileSync(path.join(BIN, 'muxai-push'), `#!/bin/sh\nexec '${process.execPath.replace(/'/g, "'\\''")}' '${js.replace(/'/g, "'\\''")}' "$@"\n`, { mode: 0o700 });
+  } catch (e) { log('muxai-push non installé :', e.message); }
+}
 async function detect() { const found = []; for (const c of ALLOW) { const v = await version(c); if (v) found.push(`${c} ${v}`); } info.clis = found; }
 
 /* A file the CLI just wrote, sent back to MuxAI. Only inside the home or working folder, never a hidden folder
@@ -143,7 +158,10 @@ function run(job) {
   if (!allowed(job.cmd)) return finish({ error: `Commande non autorisée sur cet appareil : ${job.cmd} (relance l'agent avec --allow)` });
   const cwd = job.cwd && fs.existsSync(job.cwd) ? job.cwd : DIR;
   let child;
-  try { child = spawn(job.cmd, job.args || [], { cwd, env: { ...process.env, ...(job.env || {}) }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true }); }
+  // The CLI gets muxai-push and the server's address, never this device's own token.
+  const env = { ...process.env, ...(job.env || {}), PATH: BIN + path.delimiter + ((job.env && job.env.PATH) || process.env.PATH || ''), MUXAI_SERVER: SERVER };
+  delete env.MUXAI_TOKEN;
+  try { child = spawn(job.cmd, job.args || [], { cwd, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true }); }
   catch (e) { return finish({ error: e.message }); }
   running.set(job.id, child);
   log('▶', job.cmd, (job.args || []).slice(0, 3).join(' '), '…', 'dans', cwd);
@@ -158,6 +176,7 @@ function run(job) {
 
 (async () => {
   await detect();
+  await installerPush();
   setInterval(detect, 600000).unref();
   log(`Agent MuxAI sur ${info.hostname} → ${SERVER}`);
   log('Commandes autorisées :', [...ALLOW].join(', '), '| détectées :', info.clis.join(', ') || 'aucune');

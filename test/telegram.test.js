@@ -240,7 +240,7 @@ test('fichier trop gros ou inconnu de Telegram : refusé poliment', async () => 
 test('fichier envoyé au bot avec un connecteur sur un appareil : écrit dans recus/ par l’agent, jamais ailleurs', async () => {
   const dossier = fs.mkdtempSync(path.join(os.tmpdir(), 'muxai-agent-'));
   const d = (await req('POST', '/api/devices', { name: 'Poste fichiers' })).corps;
-  const agent = spawn(process.execPath, [path.join(racine, 'agent', 'muxai-agent.js'), '--server', base, '--token', d.token, '--dir', dossier], { stdio: 'ignore' });
+  const agent = spawn(process.execPath, [path.join(racine, 'agent', 'muxai-agent.js'), '--server', base, '--token', d.token, '--dir', dossier], { stdio: 'ignore', env: { ...process.env, HOME: fs.mkdtempSync(path.join(os.tmpdir(), 'muxai-home-')) } });
   try {
     const fin = Date.now() + 8000;
     while (Date.now() < fin && !(await req('GET', '/api/devices')).corps.some(x => x.id === d.id && x.info && Number(x.info.version) >= 4)) await new Promise(r => setTimeout(r, 100));

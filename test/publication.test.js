@@ -1,0 +1,237 @@
+'use strict';
+// Publishing for the AIs (muxai-push asks, the owner decides, the server pushes), the token kept away from every AI
+// process, the machine kept per conversation and project, no fallback to another machine, the server's CLI kept to
+// internal tasks. Against a fake GitHub (API) and local bare repositories standing in for github.com.
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { spawn, execFileSync } = require('node:child_process');
+const http = require('node:http');
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+
+const racine = path.join(__dirname, '..');
+const PUSH = path.join(racine, 'agent', 'muxai-push.js');
+const JETON_GH = 'gho_jeton-de-github-pour-les-essais';
+const MOT = 'mot-de-passe-solide-1';
+const AUTEUR = { GIT_AUTHOR_NAME: 'x', GIT_AUTHOR_EMAIL: 'x@example.org', GIT_COMMITTER_NAME: 'x', GIT_COMMITTER_EMAIL: 'x@example.org' };
+
+let proc, base, cookie, data, tmp, gh, travail, vm, mac, projet, conv, ticket;
+const ghApi = http.createServer((rq, rs) => {
+  const json = (o, c = 200) => { rs.writeHead(c, { 'Content-Type': 'application/json' }); rs.end(JSON.stringify(o)); };
+  if (rq.url === '/user') return rq.headers.authorization === 'Bearer ' + JETON_GH ? json({ login: 'octo-example', id: 4242 }) : json({ message: 'Bad credentials' }, 401);
+  json({}, 404);
+});
+const req = (m, chemin, corps, extra = {}) => fetch(base + chemin, { method: m, headers: { ...(corps ? { 'Content-Type': 'application/json' } : {}), cookie, ...extra }, body: corps ? JSON.stringify(corps) : undefined })
+  .then(async r => ({ code: r.status, corps: r.headers.get('content-type')?.includes('json') ? await r.json() : await r.text() }));
+const git = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8', env: { ...process.env, ...AUTEUR } }).trim();
+// Run asynchronously: the test's own connections to the server keep being served meanwhile.
+const pousser = (...args) => new Promise(ok => {
+  const ch = spawn(process.execPath, [PUSH, ...args], { cwd: travail, env: { ...process.env, ...AUTEUR, MUXAI_SERVER: base, MUXAI_PUSH_TICKET: ticket, MUXAI_PUSH_WAIT: '1' } });
+  let out = ''; ch.stdout.on('data', d => { out += d; }); ch.stderr.on('data', d => { out += d; });
+  ch.on('close', code => ok({ code, out: out.trim() }));
+});
+const surGithub = () => git(path.join(gh, 'example-org', 'demo.git'), 'log', '--format=%s', 'main').split('\n');
+const attendre = async (f, ms = 8000) => { const fin = Date.now() + ms; for (;;) { const x = await f(); if (x) return x; if (Date.now() > fin) return null; await new Promise(r => setTimeout(r, 50)); } };
+
+// A linked machine played by the test: it long-polls the server and keeps the jobs it is given (never answering them,
+// so the run of the conversation, and its publish ticket, stay alive).
+function appareil(jeton) {
+  const a = { jobs: [], stop: false };
+  (async () => {
+    while (!a.stop) {
+      try {
+        const r = await fetch(base + '/api/device/poll', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + jeton }, body: JSON.stringify({ info: { hostname: 'essai', platform: 'linux x64', version: '7', clis: ['claude 2.0'] } }) });
+        const j = await r.json();
+        for (const job of j.jobs || []) { a.jobs.push(job); if (job.cmd) fetch(base + '/api/device/out', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + jeton }, body: JSON.stringify({ id: job.id, data: '' }) }); }
+      } catch { await new Promise(r => setTimeout(r, 100)); }
+    }
+  })();
+  return a;
+}
+
+before(async () => {
+  await new Promise(r => ghApi.listen(0, '127.0.0.1', r));
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'muxai-pub-'));
+  data = path.join(tmp, 'data'); gh = path.join(tmp, 'gh'); travail = path.join(tmp, 'travail');
+  // « GitHub » : example-org/demo with one commit, and the AI's copy of it on its machine.
+  fs.mkdirSync(path.join(gh, 'example-org'), { recursive: true });
+  git(tmp, 'init', '-q', '--bare', '-b', 'main', path.join(gh, 'example-org', 'demo.git'));
+  git(tmp, 'clone', '-q', path.join(gh, 'example-org', 'demo.git'), travail);
+  git(travail, 'checkout', '-q', '-b', 'main');
+  fs.writeFileSync(path.join(travail, 'package.json'), '{"name":"demo","version":"1.0.0"}\n');
+  fs.writeFileSync(path.join(travail, 'README.md'), '# demo\n');
+  git(travail, 'add', '-A'); git(travail, 'commit', '-q', '-m', 'first');
+  git(travail, 'push', '-q', 'origin', 'main');
+  git(travail, 'remote', 'set-url', 'origin', 'https://github.com/example-org/demo.git');
+
+  const port = await new Promise(r => { const x = require('node:net').createServer().listen(0, '127.0.0.1', () => { const n = x.address().port; x.close(() => r(n)); }); });
+  proc = spawn(process.execPath, [path.join(racine, 'server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', MUXAI_DATA: data, MUXAI_KEY: 'cle-maitresse-des-essais-0123456789',
+    MUXAI_HUB_TOKEN: 'jeton-du-hub-pour-les-essais-0123456789', MUXAI_GITHUB_API: `http://127.0.0.1:${ghApi.address().port}`, MUXAI_GITHUB_GIT: gh, MUXAI_GITHUB_CLIENT_SECRET: 'secret-oauth-essai' }, stdio: ['ignore', 'pipe', 'inherit'] });
+  await new Promise((ok, ko) => { let s = ''; proc.stdout.on('data', d => { s += d; if (s.includes('écoute')) setTimeout(ok, 150); }); proc.on('exit', c => ko(new Error('arrêt ' + c))); });
+  base = 'http://127.0.0.1:' + port;
+  const r = await fetch(base + '/api/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'admin', password: MOT }) });
+  cookie = (r.headers.get('set-cookie') || '').split(';')[0];
+  assert.equal((await req('POST', '/api/github', { token: JETON_GH })).code, 200);
+  assert.equal((await req('PATCH', '/api/github', { orgs: ['example-org'], repos: [] })).code, 200);
+
+  // Poste-A is linked and online; « Mac » is linked but never connects.
+  const d1 = (await req('POST', '/api/devices', { name: 'Poste-A' })).corps, d2 = (await req('POST', '/api/devices', { name: 'Mac' })).corps;
+  vm = { appareil: appareil(d1.token), prov: (await req('POST', '/api/providers', { type: 'claude-code', name: 'Claude Code Poste-A', deviceId: d1.id })).corps };
+  mac = { jeton: d2.token, prov: (await req('POST', '/api/providers', { type: 'claude-code', name: 'Claude Code Mac', deviceId: d2.id })).corps };
+  assert.ok(await attendre(async () => (await req('GET', '/api/devices')).corps.find(x => x.id === d1.id && x.online)), 'Poste-A en ligne');
+  projet = (await req('POST', '/api/projects', { name: 'demo', repo: 'example-org/demo' })).corps;
+  conv = (await req('POST', '/api/conversations', { projectId: projet.id })).corps;
+  // A message to Poste-A: its job carries the publish ticket of this run, and nothing else of the server's.
+  fetch(base + `/api/conversations/${conv.id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json', cookie }, body: JSON.stringify({ content: 'Publie le travail', providerId: vm.prov.id }) }).catch(() => {});
+  const job = await attendre(() => vm.appareil.jobs.find(j => j.cmd === 'claude' && /Publie le travail/.test(j.input || '')));
+  assert.ok(job, 'la tâche arrive sur Poste-A');
+  ticket = job.env.MUXAI_PUSH_TICKET;
+  assert.match(ticket, /^mxp_[\w-]{30,}$/);
+  vm.job = job;
+});
+after(() => { vm && (vm.appareil.stop = true); proc?.kill('SIGKILL'); ghApi.close(); });
+
+test('la tâche d’une IA ne porte ni le jeton GitHub ni un secret du serveur, et lui apprend muxai-push', () => {
+  const texte = JSON.stringify(vm.job);
+  for (const secret of [JETON_GH, 'cle-maitresse', 'jeton-du-hub', 'secret-oauth']) assert.ok(!texte.includes(secret), secret);
+  assert.deepEqual(Object.keys(vm.job.env).sort(), ['MUXAI_PUSH_TICKET']);
+  const prompt = vm.job.args[vm.job.args.indexOf('--append-system-prompt') + 1];
+  assert.match(prompt, /muxai-push "commit message"/);
+  assert.match(prompt, /Never run git push yourself/);
+});
+
+test('push refusé sans validation : rien ne part tant que le propriétaire n’a pas répondu, ni après un refus', async () => {
+  fs.writeFileSync(path.join(travail, 'a.txt'), 'un\n');
+  const r = await pousser('feat: a');
+  assert.equal(r.code, 2, r.out);
+  const id = /muxai-push --wait ([a-f0-9]{16})$/.exec(r.out)?.[1];
+  assert.ok(id, r.out);
+  assert.equal(r.out.split('\n').length, 1, 'une seule ligne');
+  assert.deepEqual(surGithub(), ['first'], 'rien sur GitHub sans accord');
+  const v = (await req('GET', '/api/validations')).corps.find(x => x.id === id);
+  assert.equal(v.statut, 'attente'); assert.equal(v.sensible, false);
+  assert.equal(v.titre, 'Push example-org/demo@main · v1.0.0');
+  assert.match(v.details, /1 commit:\n• [0-9a-f]+ feat: a/);
+  assert.match(v.details, /Changes: 1 file, \+1 −0/);
+  assert.match(v.details, /Asked by Claude Code Poste-A on Poste-A/);
+  assert.equal((await req('POST', '/api/validations/' + id, { decision: 'non' })).corps.statut, 'refusee');
+  const w = await pousser('--wait', id);
+  assert.equal(w.code, 1); assert.match(w.out, /^refused by the owner: nothing was pushed$/);
+  assert.deepEqual(surGithub(), ['first']);
+  assert.equal((await req('POST', '/api/validations/' + id, { decision: 'ok' })).code, 409, 'un refus est définitif');
+  assert.deepEqual(fs.readdirSync(path.join(data, 'pushes')), [], 'la copie de la demande est effacée');
+});
+
+test('push validé : c’est le serveur qui pousse, en avance rapide, puis plus rien à pousser', async () => {
+  const r = await pousser('feat: a');
+  assert.equal(r.code, 2, r.out);
+  const id = /--wait ([a-f0-9]{16})$/.exec(r.out)[1];
+  assert.equal((await req('POST', '/api/validations/' + id, { decision: 'ok' })).corps.statut, 'validee');
+  const w = await pousser('--wait', id);
+  assert.equal(w.code, 0, w.out);
+  assert.match(w.out, /^pushed [0-9a-f]{7} \(approved by the owner\)$/);
+  assert.deepEqual(surGithub(), ['feat: a', 'first']);
+  git(travail, 'update-ref', 'refs/remotes/origin/main', 'main');
+  assert.match((await pousser('rien')).out, /^nothing to push/);
+});
+
+test('push sensible (fichier supprimé, workflow CI) : jamais un simple bouton, le code Telegram est exigé', async () => {
+  fs.rmSync(path.join(travail, 'README.md'));
+  let r = await pousser('chore: remove readme');
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /sensitive publish \(1 file\(s\) deleted: README\.md\) needs a Telegram account/);
+  git(travail, 'reset', '-q', '--hard', 'origin/main');
+  fs.mkdirSync(path.join(travail, '.github', 'workflows'), { recursive: true });
+  fs.writeFileSync(path.join(travail, '.github', 'workflows', 'ci.yml'), 'on: push\n');
+  r = await pousser('ci: add');
+  assert.match(r.out, /CI workflows changed: \.github\/workflows\/ci\.yml/);
+  git(travail, 'reset', '-q', '--hard', 'origin/main');
+  assert.deepEqual(surGithub(), ['feat: a', 'first']);
+  assert.ok(!(await req('GET', '/api/validations')).corps.some(v => v.sensible && v.statut === 'attente'));
+});
+
+test('ticket de publication : faux ou absent refusé, dépôt non ouvert refusé, secret jamais publié', async () => {
+  const api = (m, chemin, corps, t) => fetch(base + chemin, { method: m, headers: { ...(t ? { Authorization: 'Bearer ' + t } : {}), ...(corps ? { 'Content-Type': 'application/json' } : {}) }, body: corps ? JSON.stringify(corps) : undefined }).then(async r => ({ code: r.status, corps: await r.json() }));
+  assert.equal((await api('POST', '/api/push', { repo: 'example-org/demo', branch: 'main', bundle: 'eA==' })).code, 401);
+  assert.equal((await api('POST', '/api/push', { repo: 'example-org/demo', branch: 'main', bundle: 'eA==' }, 'mxp_' + 'x'.repeat(32))).code, 401);
+  assert.equal((await api('GET', '/api/push/0123456789abcdef', null, cookie)).code, 401, 'une session ne remplace pas le ticket');
+  const r = await api('POST', '/api/push', { repo: 'autre-org/x', branch: 'main', bundle: Buffer.alloc(40).toString('base64') }, ticket);
+  assert.equal(r.code, 403); assert.match(r.corps.error, /not opened to the AIs/);
+  fs.writeFileSync(path.join(travail, '.env'), 'TOKEN=abc');
+  assert.match((await pousser('secret')).out, /refused: \.env looks like a secret/);
+  fs.rmSync(path.join(travail, '.env'));
+});
+
+test('jeton illisible depuis un processus d’IA, git push direct impossible : Claude Code du serveur sans outils ni secrets', async () => {
+  const sortie = path.join(tmp, 'ia.json'), faux = path.join(tmp, 'faux-claude.js');
+  fs.writeFileSync(faux, `#!${process.execPath}
+const fs = require('fs'), { execFileSync } = require('child_process'), path = require('path');
+const lire = f => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
+const g = (...a) => { try { return execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; } };
+const data = ${JSON.stringify(data)};
+fs.writeFileSync(process.env.SORTIE, JSON.stringify({ env: process.env, args: process.argv.slice(2), cwd: process.cwd(),
+  fichiers: fs.readdirSync(data), github: lire(path.join(data, 'github.json')), base: lire(path.join(data, 'db.json')),
+  helper: g('config', '--get-urlmatch', 'credential.helper', 'https://github.com/example-org/demo'), entete: g('config', '--get-urlmatch', 'http.extraheader', 'https://github.com/example-org/demo') }));
+process.stdout.write(JSON.stringify({ type: 'result', result: 'OK' }) + '\\n');
+`, { mode: 0o755 });
+  const p = (await req('POST', '/api/providers', { type: 'claude-code', name: 'Claude Code serveur', command: faux, env: 'SORTIE=' + sortie, extraArgs: '--dangerously-skip-permissions', permissionMode: 'bypassPermissions' })).corps;
+  const c = await req('POST', `/api/providers/${p.id}/check`);
+  assert.equal(c.corps.ok, true, JSON.stringify(c.corps));
+  const vu = JSON.parse(fs.readFileSync(sortie, 'utf8'));
+  const tout = JSON.stringify(vu.env);
+  for (const secret of [JETON_GH, 'cle-maitresse', 'jeton-du-hub', 'secret-oauth']) assert.ok(!tout.includes(secret), secret);
+  for (const k of ['MUXAI_GH_FILE', 'MUXAI_KEY', 'MUXAI_HUB_TOKEN', 'MUXAI_GITHUB_CLIENT_SECRET', 'GIT_CONFIG_COUNT']) assert.ok(!(k in vu.env), k);
+  assert.ok(!vu.fichiers.includes('github.json') && !vu.github, 'aucune copie du jeton sur le disque');
+  assert.ok(vu.base && !vu.base.includes(JETON_GH), 'la base est scellée');
+  assert.equal(vu.helper, ''); assert.equal(vu.entete, '', 'aucun moyen de s’authentifier auprès de GitHub');
+  assert.deepEqual(vu.args.slice(vu.args.indexOf('--tools'), vu.args.indexOf('--tools') + 2), ['--tools', '']);
+  assert.ok(vu.args.includes('--strict-mcp-config'));
+  assert.ok(!vu.args.some(a => /dangerously|bypassPermissions|permission-mode/.test(a)), vu.args.join(' '));
+  assert.equal(vu.cwd, path.join(data, 'interne'));
+  // On the linked machine, the agent hands the CLI muxai-push and the server address, never its own token.
+  const agent = fs.readFileSync(path.join(racine, 'agent', 'muxai-agent.js'), 'utf8');
+  assert.match(agent, /delete env\.MUXAI_TOKEN/);
+});
+
+test('Claude Code du serveur refusé sur un dépôt, dans une conversation et en contrôle à distance', async () => {
+  const p = (await req('GET', '/api/boot')).corps.providers.find(x => x.name === 'Claude Code serveur');
+  assert.equal(p.interne, true);
+  const c = (await req('POST', '/api/conversations', { projectId: projet.id })).corps;
+  const r = await req('POST', `/api/conversations/${c.id}/messages`, { content: 'travaille sur le dépôt', providerId: p.id });
+  assert.equal(r.code, 403); assert.match(r.corps.error, /only do internal tasks: pick a linked machine/);
+  assert.equal((await req('PATCH', `/api/conversations/${c.id}`, { providerId: p.id })).code, 403);
+  assert.equal((await req('POST', `/api/providers/${p.id}/remote`, { cwd: travail })).code, 403);
+  assert.equal((await req('POST', '/api/projects', { name: 'x', providerId: p.id })).corps.providerId, '');
+});
+
+test('machine retenue par conversation et par projet : la suivante du projet démarre sur Poste-A', async () => {
+  const c = (await req('POST', '/api/conversations', { projectId: projet.id })).corps;
+  assert.equal(c.providerId, vm.prov.id, 'le projet était déjà sur Poste-A');
+  const autre = (await req('POST', '/api/projects', { name: 'autre' })).corps;
+  const c2 = (await req('POST', '/api/conversations', { projectId: autre.id })).corps;
+  assert.equal(c2.providerId, null);
+  assert.equal((await req('PATCH', `/api/conversations/${c2.id}`, { providerId: mac.prov.id, model: 'opus' })).corps.providerId, mac.prov.id);
+  assert.equal((await req('GET', `/api/conversations/${c2.id}`)).corps.conv.providerId, mac.prov.id);
+  const p = (await req('GET', '/api/boot')).corps.projects.find(x => x.id === autre.id);
+  assert.equal(p.providerId, mac.prov.id); assert.equal(p.model, 'opus');
+  const c3 = (await req('POST', '/api/conversations', { projectId: autre.id })).corps;
+  assert.equal(c3.providerId, mac.prov.id); assert.equal(c3.model, 'opus');
+});
+
+test('machine hors ligne : MuxAI le dit et attend, rien ne part sur une autre machine, puis tout part à son retour', async () => {
+  const c = (await req('POST', '/api/conversations', {})).corps;
+  const avant = vm.appareil.jobs.length;
+  const r = await req('POST', `/api/conversations/${c.id}/messages`, { content: 'Message pour le Mac', providerId: mac.prov.id });
+  assert.equal(r.code, 200);
+  assert.equal(r.corps.horsLigne, 'Mac'); assert.equal(r.corps.running, false);
+  assert.equal(r.corps.attente.length, 1);
+  await new Promise(x => setTimeout(x, 300));
+  assert.ok(!vm.appareil.jobs.slice(avant).some(j => /Message pour le Mac/.test(j.input || '')), 'jamais sur Poste-A');
+  assert.equal((await req('GET', `/api/conversations/${c.id}`)).corps.conv.horsLigne, 'Mac');
+  const m = appareil(mac.jeton);
+  try {
+    const job = await attendre(() => m.jobs.find(j => /Message pour le Mac/.test(j.input || '')));
+    assert.ok(job, 'parti sur le Mac dès son retour');
+    const v = (await req('GET', `/api/conversations/${c.id}`)).corps;
+    assert.equal(v.conv.running, true); assert.equal(v.conv.horsLigne, ''); assert.equal(v.conv.attente.length, 0);
+  } finally { m.stop = true; }
+});

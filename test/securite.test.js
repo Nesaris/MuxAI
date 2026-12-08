@@ -60,7 +60,7 @@ test('aucune route protégée ne répond sans session', async () => {
   const routes = [['GET', '/api/users'], ['POST', '/api/users'], ['DELETE', '/api/users/' + id], ['PATCH', '/api/settings'], ['POST', '/api/providers'], ['PATCH', '/api/providers/' + id], ['DELETE', '/api/providers/' + id],
     ['GET', '/api/providers/' + id + '/models'], ['POST', '/api/devices'], ['GET', '/api/devices'], ['POST', '/api/devices/' + id + '/link'], ['DELETE', '/api/devices/' + id], ['POST', '/api/mcps'], ['POST', '/api/mcps/setup'], ['GET', '/api/mcps/setup'],
     ['GET', '/api/logo?k=ollama'], ['POST', '/api/detect'], ['POST', '/api/login/start'], ['GET', '/api/login/state'], ['POST', '/api/login/input'], ['POST', '/api/providers/' + id + '/check'], ['POST', '/api/providers/' + id + '/remote'], ['POST', '/api/providers/' + id + '/update'],
-    ['GET', '/api/providers/' + id + '/commands'], ['GET', '/api/github'], ['POST', '/api/github'], ['PATCH', '/api/github'], ['GET', '/api/github/owners'], ['GET', '/api/github/repos'], ['GET', '/api/github/allowed'], ['POST', '/api/github/clone'],
+    ['GET', '/api/providers/' + id + '/commands'], ['GET', '/api/github'], ['POST', '/api/github'], ['PATCH', '/api/github'], ['GET', '/api/github/owners'], ['GET', '/api/github/repos'], ['GET', '/api/github/allowed'],
     ['POST', '/api/projects'], ['PATCH', '/api/projects/' + id], ['GET', '/api/conversations'], ['POST', '/api/conversations'], ['GET', '/api/conversations/' + id], ['POST', '/api/conversations/' + id + '/messages'], ['GET', '/api/conversations/' + id + '/stream'],
     ['POST', '/api/agents'], ['POST', '/api/auth/password'], ['POST', '/api/device/poll'], ['POST', '/api/device/out'], ['POST', '/api/device/done']];
   for (const [m, c] of routes) { const r = await req(s, m, c, m === 'GET' ? {} : { corps: {} }); assert.equal(r.code, 401, `${m} ${c} → ${r.code}`); }
@@ -157,8 +157,7 @@ test('traversée de chemin et entrées hostiles', async () => {
   assert.equal((await req(s, 'POST', '/api/conversations', { cookie: a, brut: '{"a":' })).code, 400);
   const gros = await req(s, 'POST', '/api/conversations', { cookie: a, brut: '{"x":"' + 'a'.repeat(5 * 1024 * 1024) + '"}' });
   assert.ok(gros.code === 413 || gros.code === 0, 'corps de 5 Mo accepté : ' + gros.code);
-  assert.equal((await req(s, 'POST', '/api/github/clone', { cookie: a, corps: { repo: '../../etc' } })).code, 400);
-  assert.equal((await req(s, 'POST', '/api/github/clone', { cookie: a, corps: { repo: '--upload-pack=id/x' } })).code, 400);
+  assert.equal((await req(s, 'POST', '/api/github/clone', { cookie: a, corps: { repo: 'example-org/demo' } })).code, 404, 'plus de copie de dépôt sur le serveur');
 });
 
 test('scripts d’installation : rien d’injectable par un libellé ou par l’en-tête Host', async () => {
@@ -382,8 +381,9 @@ test('rendu des réponses : gras, italique, code, listes imbriquées, tableaux e
 
 test('fichiers écrits par l’agent : rendus avec la réponse, téléchargeables par son seul propriétaire, jamais une clé ni les données de MuxAI', async () => {
   const s = await lancer(); const a = await admin(s);
-  // Un faux Claude Code : il écrit trois fichiers, dont deux qui ne doivent jamais revenir.
-  const faux = path.join(s.data, 'faux-claude.js');
+  // Un faux Claude Code, sur une machine reliée (celui du serveur ne travaille pas) : il écrit trois fichiers, dont deux qui ne doivent jamais revenir.
+  const poste = fs.mkdtempSync(path.join(os.tmpdir(), 'muxai-poste-'));
+  const faux = path.join(poste, 'faux-claude.js');
   fs.writeFileSync(faux, `#!${process.execPath}
 const fs = require('fs'), path = require('path');
 const ws = process.cwd(), ecrit = [];
@@ -395,11 +395,16 @@ for (const p of ecrit) console.log(JSON.stringify({ type: 'assistant', message: 
 console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'Fait.' }] } }));
 console.log(JSON.stringify({ type: 'result', result: 'Fait.', session_id: 's1' }));
 `, { mode: 0o755 });
-  const p = (await req(s, 'POST', '/api/providers', { cookie: a, corps: { type: 'claude-code', name: 'Faux', command: faux } })).json;
+  const d = (await req(s, 'POST', '/api/devices', { cookie: a, corps: { name: 'Poste' } })).json;
+  const travail = path.join(poste, 'travail'); fs.mkdirSync(travail);
+  const agent = spawn(process.execPath, [path.join(racine, 'agent', 'muxai-agent.js'), '--server', 'http://127.0.0.1:' + s.port, '--token', d.token, '--dir', travail, '--allow', 'faux-claude.js'], { stdio: 'ignore', env: { ...process.env, HOME: poste } });
+  lances.push(agent);
+  for (let i = 0; i < 80 && !(await req(s, 'GET', '/api/devices', { cookie: a })).json.find(x => x.id === d.id && x.online); i++) await new Promise(r => setTimeout(r, 100));
+  const p = (await req(s, 'POST', '/api/providers', { cookie: a, corps: { type: 'claude-code', name: 'Faux', command: faux, deviceId: d.id } })).json;
   const conv = (await req(s, 'POST', '/api/conversations', { cookie: a, corps: {} })).json;
   assert.equal((await req(s, 'POST', `/api/conversations/${conv.id}/messages`, { cookie: a, corps: { content: 'fais une maquette', providerId: p.id, model: '' } })).code, 200);
   let rep = null;
-  for (let i = 0; i < 50 && !rep; i++) { await new Promise(r => setTimeout(r, 100)); rep = (await req(s, 'GET', `/api/conversations/${conv.id}`, { cookie: a })).json.messages.find(m => m.role === 'assistant'); }
+  for (let i = 0; i < 100 && !rep; i++) { await new Promise(r => setTimeout(r, 100)); rep = (await req(s, 'GET', `/api/conversations/${conv.id}`, { cookie: a })).json.messages.find(m => m.role === 'assistant'); }
   assert.ok(rep, 'réponse enregistrée');
   assert.deepEqual((rep.files || []).map(f => f.name), ['maquette.html'], 'ni la clé, ni les données de MuxAI');
   const url = `/api/conversations/${conv.id}/fichiers/${rep.files[0].id}`;

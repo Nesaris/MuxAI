@@ -93,6 +93,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 
 .chat{flex:1;overflow:auto}
 .col{width:min(770px,100%);margin:0 auto;padding:12px 20px 24px}
+.horsligne{margin:0 0 8px;padding:9px 12px;border-radius:12px;border:1px solid color-mix(in srgb,#e6a23c 55%,transparent);background:color-mix(in srgb,#e6a23c 12%,transparent);font-size:13px;line-height:1.45}
 .u.enfile{opacity:.6;border:1px dashed var(--line2,#555);background:transparent}
 .u.enfile .fq{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted,#999);margin-top:6px}
 .u.enfile.edit{opacity:1;width:min(520px,75%)}.qedit{width:100%;background:none;border:0;outline:0;resize:vertical;color:inherit;font:inherit}.u.enfile .fq button{background:none;border:0;color:inherit;cursor:pointer;padding:0;text-decoration:underline}
@@ -645,11 +646,14 @@ const isAdmin = () => S.me && S.me.role === 'admin';
 const isCli = t => t === 'claude-code' || t === 'codex';
 async function reload() { Object.assign(S, await api('GET', '/api/boot')); }
 const currentAgent = () => agentById(S.draftAgent !== undefined ? S.draftAgent : S.cur && S.cur.conv.agentId) || null;
+// The connectors a conversation may use: Claude Code and Codex on the MuxAI server only do internal tasks (titles).
+const choisissables = () => S.providers.filter(p => !p.interne);
+const utilisable = id => { const p = providerById(id); return !!p && !p.interne; };
 function pick() {
-  if (S.pick && providerById(S.pick.providerId)) return S.pick;
+  if (S.pick && utilisable(S.pick.providerId)) return S.pick;
   const saved = store.get('muxai.pick');
-  if (saved && providerById(saved.providerId)) return (S.pick = saved);
-  const p = S.providers[0];
+  if (saved && utilisable(saved.providerId)) return (S.pick = saved);
+  const p = choisissables()[0];
   return (S.pick = p ? { providerId: p.id, model: '', label: '' } : null);
 }
 function pickLabel() {
@@ -660,6 +664,16 @@ function pickLabel() {
   return m ? m.label : k.label || k.model;
 }
 function setPick(providerId, model, label) { S.pick = { providerId, model, label }; store.set('muxai.pick', S.pick); }
+/* A choice made in the menus is kept by the server: with the conversation, and with its project (the next conversation
+   of the project starts on the same AI and machine). Before the first message of a project, with the project. */
+async function choisirIA(providerId, model, label) {
+  setPick(providerId, model, label);
+  try {
+    if (S.cur) Object.assign(S.cur.conv, await api('PATCH', '/api/conversations/' + S.cur.conv.id, { providerId, model }));
+    const pid = S.cur ? S.cur.conv.projectId : S.project, pr = pid && S.projects.find(x => x.id === pid);
+    if (pr) { if (S.cur) Object.assign(pr, { providerId, model }); else Object.assign(pr, await api('PATCH', '/api/projects/' + pr.id, { providerId, model })); }
+  } catch (e) { toast(e.message); }
+}
 async function loadModels(pid, fresh) {
   if (S.models[pid] && !fresh) return S.models[pid];
   S.models[pid] = { loading: true, models: [] };
@@ -812,6 +826,9 @@ function go(view, edit) {
 function newChat(agentId) {
   stopListening(); S.cur = null; S.live = null; S.pj = []; S.draftAgent = agentId;
   const a = agentById(agentId); if (a && a.providerId && providerById(a.providerId)) setPick(a.providerId, a.model || '', '');
+  // In a project: the AI and machine it was last used with.
+  const pr = !a && S.projects.find(x => x.id === S.project);
+  if (pr && pr.providerId && utilisable(pr.providerId)) S.pick = { providerId: pr.providerId, model: pr.model || '', label: '' };
   go('chat');
 }
 
@@ -898,8 +915,8 @@ function modelBtnLabel() { const k = pick(); return k && k.model ? pickLabel() :
 function drawModelMenu() {
   const k = pick() || {}, p = providerById(k.providerId);
   if (!p) return put($('#menu'), h('div', { class: 'wait' }, isAdmin() ? 'Aucun connecteur configuré.' : 'Aucun connecteur disponible pour ton compte.'));
-  const leafItem = m => h('button', { class: 'item', type: 'button', title: m.id, onclick: () => { setPick(p.id, m.id, m.label); closeMenu(); renderMain(); } }, h('span', {}, m.label), k.model === m.id && icon('check', 'check'));
-  const auto = h('button', { class: 'item', type: 'button', onclick: () => { setPick(p.id, '', ''); closeMenu(); renderMain(); } }, h('span', {}, 'Auto', h('small', {}, isCli(p.type) ? 'modèle par défaut du CLI' : 'premier modèle disponible')), !k.model && icon('check', 'check'));
+  const leafItem = m => h('button', { class: 'item', type: 'button', title: m.id, onclick: () => { choisirIA(p.id, m.id, m.label); closeMenu(); renderMain(); } }, h('span', {}, m.label), k.model === m.id && icon('check', 'check'));
+  const auto = h('button', { class: 'item', type: 'button', onclick: () => { choisirIA(p.id, '', ''); closeMenu(); renderMain(); } }, h('span', {}, 'Auto', h('small', {}, isCli(p.type) ? 'modèle par défaut du CLI' : 'premier modèle disponible')), !k.model && icon('check', 'check'));
   const d = S.models[p.id];
   let rest;
   if (!d || d.loading) rest = [h('div', { class: 'wait' }, 'Chargement des modèles…')];
@@ -928,13 +945,13 @@ const machineNom = p => p.machine || (p.hub ? 'Passerelle du Hub' : 'Serveur Mux
 const iaNom = p => (p.type === 'openai' ? p.name : TYPES[p.type] || p.name);
 function groupesIA() {
   const g = new Map();
-  for (const p of S.providers) { const k = p.type === 'openai' ? 'openai:' + p.id : p.type; if (!g.has(k)) g.set(k, []); g.get(k).push(p); }
+  for (const p of choisissables()) { const k = p.type === 'openai' ? 'openai:' + p.id : p.type; if (!g.has(k)) g.set(k, []); g.get(k).push(p); }
   return [...g.values()];
 }
 function openProviderMenu(anchor) {
   const m = $('#menu'); if (m.classList.contains('show') && m.dataset.kind === 'provider' && m.anchor === anchor) return closeMenu();
   const k = pick() || {};
-  const choisir = p => { if (p.id !== k.providerId) setPick(p.id, '', ''); closeMenu(); renderMain(); loadModels(p.id).then(() => renderMain()); };
+  const choisir = p => { if (p.id !== k.providerId) choisirIA(p.id, '', ''); closeMenu(); renderMain(); loadModels(p.id).then(() => renderMain()); };
   const machineItem = (p, doublon) => h('button', { class: 'item', type: 'button', onclick: () => choisir(p) },
     h('span', {}, machineNom(p), h('small', {}, doublon ? p.name : p.machineOn === false ? 'hors ligne' : p.machine ? 'appareil relié' : 'ce serveur')), k.providerId === p.id && icon('check', 'check'));
   m.dataset.kind = 'provider'; m.anchor = anchor; openKeys.clear();
@@ -944,7 +961,7 @@ function openProviderMenu(anchor) {
     const noms = ps.map(machineNom);
     return sub(dot(TYPEC[p0.type]), h('span', {}, iaNom(p0), h('small', {}, `${ps.length} machines`)), h('div', { class: 'fly leaf' }, ps.map((p, i) => machineItem(p, noms.indexOf(noms[i]) !== i || noms.lastIndexOf(noms[i]) !== i))), ps.some(p => p.id === k.providerId), 'ia:' + p0.type);
   }),
-    ...(S.providers.length ? [] : [h('div', { class: 'wait' }, isAdmin() ? 'Aucun connecteur configuré.' : 'Aucun connecteur disponible pour ton compte.')]),
+    ...(choisissables().length ? [] : [h('div', { class: 'wait' }, isAdmin() ? 'Aucune IA sur une machine reliée. Claude Code et Codex du serveur MuxAI ne font que les tâches internes.' : 'Aucun connecteur disponible pour ton compte.')]),
     ...(isAdmin() ? [h('hr'), h('button', { class: 'item', type: 'button', onclick: () => { closeMenu(); go('connectors'); } }, 'Connecter une IA…')] : []));
   m.classList.add('show'); placeMenu(anchor, false, 270 + 230);
 }
@@ -1038,7 +1055,6 @@ function slashCommands() {
     conv && { n: 'renommer', d: 'Renommer cette conversation', run: () => { S.renaming = conv.id; if (S.folded !== mobile()) fold(); renderSide(); } },
     conv && { n: 'archiver', d: conv.archived ? 'Sortir cette conversation des archives' : 'Archiver cette conversation', run: () => patch({ archived: !conv.archived }) },
     conv && { n: 'exporter', d: 'Télécharger cette conversation en Markdown', run: () => exportConv() },
-    isAdmin() && p && p.type === 'claude-code' && !p.deviceId && { n: 'remote-control', d: 'Voir et piloter une session depuis claude.ai/code', run: () => go('connectors', { remote: p.id }) },
     { n: 'agents', d: 'Ouvrir la page Agents', run: () => go('agents') },
     isAdmin() && { n: 'connecteurs', d: 'Ouvrir la page Connecteurs', run: () => go('connectors') },
     isAdmin() && { n: 'appareils', d: 'Ouvrir la page Appareils', run: () => go('devices') },
@@ -1189,11 +1205,11 @@ function renderMain() {
       : h('div', { class: 'home' + (proj && projConvs.length ? ' proj' : '') }, h('div', {},
           h('h2', {}, !S.providers.length ? 'Il manque un connecteur' : proj ? proj.name : agent ? agent.name : 'On commence par quoi ?'),
           !S.providers.length && h('p', {}, isAdmin() ? 'Un connecteur relie MuxAI à une IA : Claude Code, Codex, Ollama ou une API.' : 'Aucun connecteur n’est disponible pour ton compte. Demande à l’administrateur.'),
-          !S.providers.length && isAdmin() ? h('div', { class: 'cta' }, h('button', { class: 'btn go', type: 'button', onclick: () => go('connectors', { wiz: true }) }, 'Ajouter un connecteur')) : [validBarre(), pill],
+          !S.providers.length && isAdmin() ? h('div', { class: 'cta' }, h('button', { class: 'btn go', type: 'button', onclick: () => go('connectors', { wiz: true }) }, 'Ajouter un connecteur')) : [validBarre(), horsLigneNode(null, prov), pill],
           proj && projConvs.length > 0 && h('div', { class: 'pconvs' }, h('div', { class: 'sect' }, `${projConvs.length} conversation${projConvs.length > 1 ? 's' : ''}`),
             projConvs.map(c => h('button', { class: 'pc', type: 'button', onclick: () => openConv(c.id) }, h('span', { class: 't' }, c.title || 'Nouveau chat'),
               c.running ? h('span', { class: 'run', title: 'Réponse en cours' }) : h('span', { class: 'd' }, quand(c.updatedAt))))))),
-    conv && h('div', { class: 'dock' }, h('div', {}, validBarre(), pill, h('div', { class: 'hint' }, 'La réponse continue côté serveur même si l’onglet est fermé.'))),
+    conv && h('div', { class: 'dock' }, h('div', {}, validBarre(), horsLigneNode(conv, prov), pill, h('div', { class: 'hint' }, 'La réponse continue côté serveur même si l’onglet est fermé.'))),
     h('div', { class: 'menu', id: 'menu' }));
   if (conv) { const sc = $('#chat'); sc.scrollTop = sc.scrollHeight; }
   if (draft) input.dispatchEvent(new Event('input'));
@@ -1253,6 +1269,8 @@ async function listen(respPromise, id) {
   try {
     const r = await respPromise;
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Erreur ' + r.status);
+    // Not a reply stream: the machine is offline, the message waits for it on the server.
+    if ((r.headers.get('content-type') || '').includes('application/json')) { await r.json(); S.live = null; await refreshConvs().catch(() => {}); if (S.cur && S.cur.conv.id === id) await openConv(id); return; }
     const reader = r.body.getReader(), dec = new TextDecoder(); let buf = '';
     for (;;) {
       const { done, value } = await reader.read(); if (done) break;
@@ -1271,6 +1289,19 @@ async function listen(respPromise, id) {
   }
 }
 /* Messages written while a reply runs: they wait their turn on the server (like Claude) and go out one by one. */
+/* The chosen machine is offline: said plainly above the message field. MuxAI waits for it and runs nothing elsewhere;
+   the conversation is checked every few seconds and picks the reply up as soon as the machine is back. */
+function horsLigneNode(conv, prov) {
+  const nom = conv && conv.horsLigne ? conv.horsLigne : prov && prov.machineOn === false ? prov.machine : '';
+  clearTimeout(horsLigneNode.t);
+  if (conv && conv.horsLigne) horsLigneNode.t = setTimeout(async () => {
+    if (!S.cur || S.cur.conv.id !== conv.id || S.live) return;
+    try { const j = await api('GET', '/api/conversations/' + conv.id); if (j.conv.running || j.conv.horsLigne !== conv.horsLigne) openConv(conv.id); else renderMain(); } catch {}
+  }, 4000);
+  if (!nom) return null;
+  return h('div', { class: 'horsligne', role: 'status' }, h('b', {}, `${nom} est hors ligne.`), ' ',
+    conv && conv.horsLigne ? 'Ton message attend ici et partira dès qu’elle revient. MuxAI ne lance rien sur une autre machine.' : 'Ton message attendra son retour. MuxAI ne lance rien sur une autre machine.');
+}
 function fileNode() {
   const f = (S.cur && S.cur.conv.attente) || [];
   return f.map(q => S.editQ === q.id ? editNode(q) : h('div', { class: 'u enfile' }, q.fichiers && q.fichiers.length ? filesNode({ files: q.fichiers.map(x => ({ ...x, size: 0 })) }) : null, q.texte === SANS_TEXTE ? null : q.texte, h('div', { class: 'fq' }, 'En attente', h('button', { type: 'button', onclick: () => { S.editQ = q.id; renderMain(); } }, 'Modifier'), h('button', { type: 'button', onclick: () => annulerFile(q.id) }, 'Retirer'))));
@@ -1710,11 +1741,11 @@ const pages = {
       { k: 'name', label: 'Nom', ph: 'ex. HomeLab' },
       { k: 'instructions', label: 'Instructions', type: 'textarea', rows: 5, ph: 'Comment l’IA doit travailler dans ce projet.' },
       { k: 'context', label: 'Contexte', type: 'textarea', rows: 9, ph: 'Notes, documentation, décisions, extraits de code…' },
-      ...(ghOn && S.ghAllowed && S.ghAllowed.length ? [{ k: 'repo', label: 'Dépôt GitHub', type: 'select', options: [['', 'Aucun'], ...S.ghAllowed.map(r => [r, r])], hint: 'Le dépôt est copié sur le serveur et devient le dossier de travail du projet. Les IA peuvent y pousser leurs modifications.' }] : []),
-      ...(isAdmin() ? [{ k: 'cwd', label: 'Dossier de travail', ph: '/chemin/absolu/du/projet', hint: 'Dossier dans lequel Claude Code et Codex s’exécutent pour ce projet (sur le serveur, ou sur l’appareil si le connecteur tourne sur un appareil).' }] : []),
+      ...(ghOn && S.ghAllowed && S.ghAllowed.length ? [{ k: 'repo', label: 'Dépôt GitHub', type: 'select', options: [['', 'Aucun'], ...S.ghAllowed.map(r => [r, r])], hint: 'Les IA du projet publient vers ce dépôt avec muxai-push, après ta validation. Le travail se fait dans le dossier de travail, sur la machine reliée.' }] : []),
+      ...(isAdmin() ? [{ k: 'cwd', label: 'Dossier de travail', ph: '/chemin/absolu/du/projet', hint: 'Dossier dans lequel Claude Code et Codex s’exécutent pour ce projet, sur la machine reliée.' }] : []),
     ], edit, { submit: edit.id ? 'Enregistrer' : 'Créer le projet', onCancel: back('chat'),
       extra: edit.id && del('Supprimer le projet', '/api/projects/' + edit.id, 'chat', () => { if (S.project === edit.id) S.project = null; }),
-      onSubmit: async v => { if (v.repo && v.repo !== edit.repo) v.cwd = (await api('POST', '/api/github/clone', { repo: v.repo })).dir; await api(edit.id ? 'PATCH' : 'POST', '/api/projects' + (edit.id ? '/' + edit.id : ''), v); await saved('chat'); } })];
+      onSubmit: async v => { await api(edit.id ? 'PATCH' : 'POST', '/api/projects' + (edit.id ? '/' + edit.id : ''), v); await saved('chat'); } })];
   },
 
   connectors(edit) {
@@ -1727,7 +1758,7 @@ const pages = {
         { k: 'name', label: 'Nom affiché', ph: { 'claude-code': 'Claude', codex: 'Codex', ollama: 'Ollama', openai: 'ex. Grok' }[type] },
       ];
       if (cli) {
-        fields.push({ k: 'deviceId', label: 'S’exécute sur', type: 'select', options: [['', 'Ce serveur'], ...S.devices.map(d => [d.id, `Appareil : ${d.name}${d.online ? '' : ' (hors ligne)'}`])], hint: 'Choisis un appareil pour piloter le CLI installé sur un autre poste, avec ses fichiers et ses outils MCP.' });
+        fields.push({ k: 'deviceId', label: 'S’exécute sur', type: 'select', options: [['', 'Ce serveur (tâches internes uniquement)'], ...S.devices.map(d => [d.id, `Appareil : ${d.name}${d.online ? '' : ' (hors ligne)'}`])], hint: 'Choisis un appareil pour piloter le CLI installé sur un autre poste, avec ses fichiers et ses outils MCP.' });
         fields.push({ k: 'command', label: 'Commande', ph: type === 'codex' ? 'codex' : 'claude', hint: 'Nom ou chemin complet du CLI sur la machine qui l’exécute.' });
         fields.push({ k: 'env', label: 'Connexion du compte (variables d’environnement)', type: 'textarea', rows: 2, code: true, ph: type === 'codex' ? 'OPENAI_API_KEY=…' : 'CLAUDE_CODE_OAUTH_TOKEN=…',
           hint: (type === 'codex' ? 'Facultatif si « codex login » a déjà été fait sur la machine.' : 'Facultatif si le CLI est déjà connecté sur la machine. Pour reconnecter sans terminal : lance « claude setup-token » une fois et colle ici le jeton obtenu.') + ' Une ligne NOM=valeur. Les valeurs ne sont jamais réaffichées.' });
@@ -1754,7 +1785,7 @@ const pages = {
         const d = S.devices.find(x => x.id === p.deviceId), st = h('span', { class: 'st' }, 'Test…');
         const test = async fresh => { st.className = 'st'; st.textContent = 'Test…'; const j = await loadModels(p.id, fresh); st.className = 'st ' + (j.ok ? 'ok' : 'ko'); st.textContent = j.ok ? 'Connecté' : 'Injoignable'; st.title = j.info || ''; if (!j.ok && fresh) toast(j.info); };
         test(false);
-        return row(logo(brandOf(p) || { k: '', n: p.name }, 'sm'), p.name, [p.hub ? 'toutes les IA du Hub' : TYPES[p.type], isCli(p.type) ? (d ? 'sur ' + d.name : 'sur ce serveur') : p.baseUrl, (p.mcpIds || []).length && `${p.mcpIds.length} MCP`, p.adminOnly && 'admins'].filter(Boolean).join(' · '),
+        return row(logo(brandOf(p) || { k: '', n: p.name }, 'sm'), p.name, [p.hub ? 'toutes les IA du Hub' : TYPES[p.type], isCli(p.type) ? (d ? 'sur ' + d.name : 'sur ce serveur, tâches internes uniquement (titres)') : p.baseUrl, (p.mcpIds || []).length && `${p.mcpIds.length} MCP`, p.adminOnly && 'admins'].filter(Boolean).join(' · '),
           st, h('button', { class: 'btn', type: 'button', onclick: () => test(true) }, 'Tester'),
           isCli(p.type) && ib('dots', 'Autres actions', e => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); popMenu(r.left - 200, r.bottom + 4, [
             // The guided sign-in runs here and yields an account token: a Claude Code on a linked device uses it too.

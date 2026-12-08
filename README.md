@@ -27,7 +27,7 @@ Claude Code and Codex are tied to a terminal on one machine. MuxAI puts them beh
 - **Projects and agents** — shared instructions, context and working directory per project; reusable AI profiles.
 - **Linked devices** — one short command links a Mac, Linux or Windows machine so MuxAI can run Claude Code or Codex there, with its files and tools.
 - **MCP tools** — a ready-made catalogue (Blender, Fusion, Canva, Figma, Notion, GitHub…) with a hosted install command that checks what is already there and only installs what is missing. Tools started by a command (`npx`, `uvx`…) run on a linked device: the Docker image ships without npm or npx.
-- **GitHub access** — one token, then the organizations and repositories open to the AIs, ticked one by one.
+- **GitHub access** — sign in with GitHub, then tick the organizations and repositories the AIs may publish to. No AI ever holds the token or pushes: `muxai-push` asks, you approve above the message field (with the Telegram code when it is sensitive), and the MuxAI server pushes.
 - **Telegram** — MuxAI as a bot: its button opens a mini app listing your conversations; pick one and keep talking in the Telegram chat, with the answer written live. Same conversations as the web. A Telegram account is linked only from the mini app, with a MuxAI session open.
 - **Multi-account**, full-text search, archives, Markdown export, responsive interface.
 - **Rich answers**: Markdown (nested lists, task lists, tables, code blocks with a copy button) and math formulas drawn natively as MathML, no external library.
@@ -56,7 +56,8 @@ When MuxAI listens beyond the local machine, creating the first account requires
 ## Security
 
 - Put MuxAI behind HTTPS as soon as it leaves `127.0.0.1`.
-- A CLI connector **runs commands** on the server or on the linked device. CLI connectors are reserved for administrators by default.
+- A CLI connector **runs commands** on the linked device. On the MuxAI server itself, Claude Code only does internal tasks (conversation titles) with no tools at all, and never works on a repository. CLI connectors are reserved for administrators by default.
+- The AI and machine chosen are kept per conversation and per project. When that machine is offline, MuxAI says so and waits: it never sends the work to another machine.
 - Passwords are hashed with scrypt; sessions use an `HttpOnly`, `SameSite=Strict` cookie; strict CSP. Keys and tokens are stored in the data directory and never sent back to the browser.
 
 The interface is in French. Details, limits and what has not been tested yet are in the [full documentation](README.fr.md).

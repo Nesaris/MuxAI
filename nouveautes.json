@@ -3,9 +3,11 @@
     "version": "0.24.0",
     "date": "2026-12-08",
     "points": [
-      "Publishing to GitHub is now one command for the AIs: muxai-push \"message\" stages, commits and pushes, and answers with a single line (instead of status, diff, add, commit and push, each with its long output). Far fewer tokens per release. It only pushes to repositories you opened to the AIs, and refuses files that look like secrets (.env, keys…).",
-      "A project linked to a GitHub repository tells the AI about it in one short sentence.",
-      "Choosing the AI at the top: first Claude Code, Codex or Ollama, then the machine it runs on (this server or a linked device such as a VM or a laptop), shown next to the AI's name. A machine that is offline is marked."
+      "No AI pushes to GitHub without your approval. To publish, an AI runs muxai-push \"message\" on its linked machine: it commits, sends its commits to MuxAI and waits. The request appears above the message field with the repository, version, commits, changed files, machine and conversation. Normal: Approve / Refuse. Sensitive (deleted files, new repository, CI workflows changed, large code removal): the 6-digit code sent on Telegram. Once approved, the MuxAI server pushes (fast-forward only, never forced). The AI gets a single line back.",
+      "The GitHub token never reaches an AI: no copy on disk, no variable, no credential helper, so an AI cannot run git push with your account. AIs started by the server no longer inherit any of MuxAI's secrets.",
+      "Choosing the AI at the top: first Claude Code, Codex or Ollama, then the machine it runs on. The choice is kept per conversation and per project: the next conversation of a project starts on the same machine.",
+      "When the chosen machine is offline, MuxAI says so above the message field and keeps your message waiting. It goes as soon as the machine is back, and is never sent to another machine.",
+      "Claude Code on the MuxAI server now only does small internal tasks (conversation titles, connector test), with no tools at all. It cannot work on a repository or publish, and is no longer offered in conversations; remote control on the server is gone. Projects are worked on by the linked machines (device agent version 7 adds muxai-push)."
     ]
   },  {
     "version": "0.23.0",
