@@ -115,3 +115,7 @@ No control changes status. Files chosen or pasted in the web composer are kept i
 ## Follow-up 2026-12-08 (0.22.1): side panel scrolling
 
 No control changes status. Layout change only (CSS and the structure of the side panel); no server, route or permission change.
+
+## Follow-up 2026-12-08 (0.23.0): GitHub sign-in and validations, reviewed
+
+No control changes status. Review of the 0.21 base: the OAuth `state` is random, single-use (also consumed by a failed exchange), valid 10 minutes and bound to the administrator who clicked; the callback refuses anything else, never sends a malformed `code` to GitHub and never shows the token. The token is in no response to the browser (tests check `/api/github`, `/api/boot`, the owner and repository lists) and leaves the server only through `POST /api/hub/github/jeton`, which needs the Hub's token and is logged. A validation's code is stored only as a hash, is deleted as soon as the request is decided, refused after 3 wrong codes or expired, and a request that has ended can no longer be approved, with or without the code. A sensitive request cannot be approved from Telegram, only refused. Only the account the request is addressed to can see or decide it. Tests run against a fake GitHub and cover approval, wrong and right codes, expiry, another account, an invalid OAuth state, a refused exchange and disconnection. `MUXAI_VALIDATION_SECONDS` can only shorten the 30-minute validity (used by the tests).
