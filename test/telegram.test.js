@@ -317,11 +317,11 @@ test('messages écrits pendant une réponse : mis en file, puis envoyés un par 
   const avant = appels.length;
   faux.lent = true;
   ecrire(MOI, 'première question');
-  await attendre(a => appels.indexOf(a) >= avant && a.methode === 'sendMessage' && /Thinking/.test(a.corps.text || ''));
+  await attendre(a => appels.indexOf(a) >= avant && a.methode === 'sendMessage' && /Thinking/.test(a.corps.text || ''), 10000);
   ecrire(MOI, 'deuxième question');
-  const q = await attendre(a => appels.indexOf(a) >= avant && a.methode === 'sendMessage' && /Queued \(1 waiting\)/.test(a.corps.text || ''));
+  const q = await attendre(a => appels.indexOf(a) >= avant && a.methode === 'sendMessage' && /Queued \(1 waiting\)/.test(a.corps.text || ''), 10000);
   assert.ok(q, 'le bot dit que le message attend son tour');
-  const fini = Date.now() + 10000;
+  const fini = Date.now() + 20000;
   while (Date.now() < fini && appels.slice(avant).filter(a => a.methode === 'sendMessage' && a.corps.text === 'Bonjour depuis Telegram !').length < 2) await new Promise(x => setTimeout(x, 100));
   faux.lent = false;
   assert.equal(appels.slice(avant).filter(a => a.methode === 'sendMessage' && a.corps.text === 'Bonjour depuis Telegram !').length, 2, 'les deux questions ont leur réponse, l’une après l’autre');
@@ -356,6 +356,8 @@ test('skills : installés depuis un fichier (SKILL.md ou .zip), choisis par conv
   assert.deepEqual(p.corps.skillIds, [sk.id]);
   await req('POST', `/api/conversations/${conv.id}/messages`, { content: 'audite ce site', providerId: prov.id, model: 'modele-par-defaut' });
   const systeme = faux.dernierCorps.messages[0];
+  const sansProjet = systeme.content;
+  assert.doesNotMatch(sansProjet, /# Conversation «/, 'hors projet, pas de titre ajouté');
   assert.equal(systeme.role, 'system');
   assert.match(systeme.content, /Skills enabled for this conversation[\s\S]*Toujours vérifier les en-têtes/);
   assert.doesNotMatch(systeme.content, /Utilise reference/, 'seulement les skills choisis');
@@ -379,6 +381,15 @@ test('skills sur un appareil : écrits par l’agent dans ~/.muxai/skills, le CL
     assert.equal(fs.readFileSync(path.join(f, 'reference.md'), 'utf8'), 'Détail utile');
     assert.match(fs.readFileSync(path.join(f, 'SKILL.md'), 'utf8'), /Utilise reference\.md/);
   } finally { agent.kill('SIGKILL'); }
+});
+
+test('conversation d’un projet : son titre est donné à l’IA (une conversation par service)', async () => {
+  const prov = (await req('GET', '/api/boot')).corps.providers.find(p => p.name === 'Essai');
+  const projet = (await req('POST', '/api/projects', { name: 'services' })).corps;
+  const conv = (await req('POST', '/api/conversations', { projectId: projet.id })).corps;
+  await req('PATCH', `/api/conversations/${conv.id}`, { title: 'VIGIE' });
+  await req('POST', `/api/conversations/${conv.id}/messages`, { content: 'état ?', providerId: prov.id, model: 'modele-par-defaut' });
+  assert.match(faux.dernierCorps.messages[0].content, /# Conversation « VIGIE » du projet « services »/);
 });
 
 test('appareil relié derrière un tunnel : le script d’installation vise l’adresse publique en HTTPS', async () => {

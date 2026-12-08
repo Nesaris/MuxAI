@@ -792,6 +792,7 @@ function startRun(conv, msgs, agent, provider, model, regenerate) {
   const project = db.projects.find(p => p.id === conv.projectId);
   const system = [
     agent && agent.system,
+    project && conv.title && `# Conversation « ${conv.title} » du projet « ${project.name} »\nThis conversation is about « ${conv.title} »: unless told otherwise, the work here concerns it.`,
     project && project.instructions && `# Instructions du projet « ${project.name} »\n${project.instructions}`,
     project && project.context && `# Contexte du projet « ${project.name} »\n${project.context}`,
   ].filter(Boolean).join('\n\n');
