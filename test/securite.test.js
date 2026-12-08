@@ -177,7 +177,7 @@ test('scripts d’installation : rien d’injectable par un libellé ou par l’
   assert.equal((await req(s, 'GET', '/i/' + d.code)).code, 200);
   assert.equal((await req(s, 'POST', '/api/device/poll', { corps: { info: {} }, entetes: { Authorization: 'Bearer ' + d.token }, })).code >= 200, true);
   assert.equal((await req(s, 'GET', '/i/' + d.code)).code, 404, 'code de liaison encore valable après la première connexion');
-  assert.equal((await req(s, 'POST', '/api/device/poll', { corps: {}, entetes: { Authorization: 'Bearer ' + d.token.slice(0, -1) + 'x' } })).code, 401);
+  assert.equal((await req(s, 'POST', '/api/device/poll', { corps: {}, entetes: { Authorization: 'Bearer ' + d.token.slice(0, -1) + (d.token.endsWith('x') ? 'y' : 'x') } })).code, 401);
 });
 
 test('en-têtes de sécurité et page servie', async () => {
