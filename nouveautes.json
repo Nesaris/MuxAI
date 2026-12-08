@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.19.2",
+    "date": "2026-12-08",
+    "points": [
+      "Projects: in a conversation that belongs to a project, the AI is told the conversation's title, so a project with one conversation per subject (one per service, for example) needs no reminder of what each conversation is about."
+    ]
+  },
+  {
     "version": "0.19.1",
     "date": "2026-12-08",
     "points": [
