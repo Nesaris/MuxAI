@@ -1,6 +1,6 @@
 {
   "name": "muxai",
-  "version": "0.17.3",
+  "version": "0.17.4",
   "description": "Interface web auto-hébergée pour agents IA : Claude Code, Codex, Ollama, API compatibles OpenAI. Zéro dépendance.",
   "main": "server.js",
   "scripts": { "start": "node server.js", "test": "node --test test/*.test.js" },

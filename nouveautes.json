@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.17.4",
+    "date": "2026-12-08",
+    "points": [
+      "Telegram: new /ai command. The bot lists your connectors as buttons (for example Claude Code on your machine, or the Hub AI); the one you pick answers the current conversation and the next ones you open from Telegram."
+    ]
+  },
+  {
     "version": "0.17.3",
     "date": "2026-12-08",
     "points": [
