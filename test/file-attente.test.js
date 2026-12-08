@@ -39,7 +39,7 @@ function appareil(jeton) {
       try {
         const j = await (await poster('/api/device/poll', { info: { hostname: 'essai', platform: 'linux x64', version: '7', clis: ['claude 2.0'] } })).json();
         for (const id of j.cancel || []) poster('/api/device/done', { id, code: 143 });
-        for (const job of j.jobs || []) { a.jobs.push(job); if (job.cmd) poster('/api/device/out', { id: job.id, data: '' }); }
+        for (const job of j.jobs || []) { a.jobs.push(job); if (job.cmd) poster('/api/device/out', { id: job.id, data: JSON.stringify({ type: 'system', subtype: 'init', session_id: 'session-' + job.id }) + '\n' }); }
       } catch { await new Promise(r => setTimeout(r, 100)); }
     }
   })();
@@ -76,7 +76,9 @@ async function enCours(...attente) {
 test('arrêt d’une réponse : le premier message en attente part aussitôt', async () => {
   const { conv } = await enCours('suite A1', 'suite A2');
   assert.equal((await req('POST', `/api/conversations/${conv.id}/stop`)).code, 200);
-  assert.ok(await attendre(() => jobDe('suite A1')), 'le message suivant démarre après l’arrêt');
+  const a1 = await attendre(() => jobDe('suite A1'));
+  assert.ok(a1, 'le message suivant démarre après l’arrêt');
+  assert.equal(a1.input, 'suite A1', 'un simple arrêt : pas de consigne de reprise');
   const v = (await req('GET', `/api/conversations/${conv.id}`)).corps;
   assert.equal(v.conv.running, true);
   assert.deepEqual(v.conv.attente.map(q => q.texte), ['suite A2'], 'le deuxième attend toujours');
@@ -87,8 +89,15 @@ test('« Envoyer maintenant » : la réponse en cours s’arrête et ce message-
   const { conv, ids } = await enCours('suite B1', 'suite B2');
   const r = await req('POST', `/api/conversations/${conv.id}/attente/${ids[1]}/maintenant`);
   assert.equal(r.code, 200);
-  assert.ok(await attendre(() => jobDe('suite B2')), 'B2 part tout de suite');
+  const b2 = await attendre(() => jobDe('suite B2'));
+  assert.ok(b2, 'B2 part tout de suite');
   assert.ok(!jobDe('suite B1'));
+  // Not a fresh start: the same CLI session, with everything done so far, and the AI carries on with its task after.
+  const premier = poste.jobs.find(j => j.cmd === 'claude' && (j.input || '').startsWith('premier ' + conv.id));
+  assert.equal(b2.args[b2.args.indexOf('--resume') + 1], 'session-' + premier.id, 'la session interrompue est reprise');
+  assert.match(b2.input, /^\[MuxAI: the user sent this while you were working[^\]]*carry on with the task you were doing[^\]]*\]\n\nsuite B2$/);
+  const hist = (await req('GET', `/api/conversations/${conv.id}`)).corps.messages.filter(m => m.role === 'user').map(m => m.content);
+  assert.ok(hist.includes('suite B2') && !hist.some(t => /MuxAI:/.test(t)), 'la consigne ne va qu’à l’IA, pas dans l’historique');
   assert.deepEqual((await req('GET', `/api/conversations/${conv.id}`)).corps.conv.attente.map(q => q.texte), ['suite B1']);
   assert.equal((await req('POST', `/api/conversations/${conv.id}/attente/0123456789abcdef/maintenant`)).code, 404);
 });

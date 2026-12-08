@@ -202,7 +202,7 @@ function envIa(extra = {}) { const env = {}; for (const [k, v] of Object.entries
 function machineDe(p) { const dv = p.deviceId && db.devices.find(x => x.id === p.deviceId); return dv ? { machine: dv.name, machineOn: online(dv) } : { machine: '', machineOn: true }; }
 function providerView(p, user) {
   const interne = surServeur(p) ? { interne: true } : {};
-  if (!isAdmin(user)) return { id: p.id, type: p.type, name: p.name, slash: p.slash || [], ...machineDe(p), ...(p.hub ? { hub: true } : {}), ...interne };
+  if (!isAdmin(user)) return { id: p.id, type: p.type, name: p.name, slash: p.slash || [], ...machineDe(p), ...(p.hub ? { hub: true } : {}), ...(p.ollama ? { ollama: true } : {}), ...interne };
   const { apiKey, env, seen, ...rest } = p;
   if (p.hub) rest.baseUrl = 'passerelle du Hub';
   return { ...rest, ...machineDe(p), hasKey: !!apiKey, env: envText(env), ...interne };
@@ -400,10 +400,13 @@ function runLocal(spec, signal, onChunk) {
     child.on('close', code => { if (signal) signal.removeEventListener('abort', kill); resolve({ code, err: err.trim() }); });
   });
 }
+/* Ollama acting on a machine: Claude Code on a linked device, pointed at an Ollama server (its Anthropic-compatible
+   API, Ollama 0.14 and later) instead of the Anthropic account. The model works with the machine's files and commands. */
+const ollamaEnv = p => (p.ollama && p.type === 'claude-code' ? { ANTHROPIC_BASE_URL: p.ollama, ANTHROPIC_AUTH_TOKEN: 'ollama', ANTHROPIC_API_KEY: '', CLAUDE_CODE_OAUTH_TOKEN: '' } : {});
 const INTERNE_DIR = path.join(DATA, 'interne');
 fs.mkdirSync(INTERNE_DIR, { recursive: true, mode: 0o700 });
 function exec(provider, spec, signal, onChunk) {
-  spec = { ...spec, env: { ...(provider.env || {}), ...(spec.env || {}) } };
+  spec = { ...spec, env: { ...(provider.env || {}), ...ollamaEnv(provider), ...(spec.env || {}) } };
   if (!provider.deviceId) {
     // On this server a CLI never works: only an internal task without tools, its version, or its update.
     if (CLI.has(provider.type) && !spec.interne && !['--version', 'update'].includes((spec.args || [])[0])) return Promise.reject(new Error('Claude Code and Codex on the MuxAI server only do internal tasks: pick a linked machine'));
@@ -534,12 +537,13 @@ const drivers = {
     }
   },
 
-  'claude-code'(job) {
+  async 'claude-code'(job) {
     const p = job.provider;
+    if (p.ollama && !job.model) job.model = (await modeleParDefaut(p)) || bad('Pick an Ollama model for this connector');
     return withResume(job, async resume => {
       const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
       if (job.model) args.push('--model', job.model);
-      if (job.effort && !job.interne && !job.sansEffort) args.push('--effort', job.effort);
+      if (job.effort && !job.interne && !job.sansEffort && !p.ollama) args.push('--effort', job.effort);
       if (job.system) args.push('--append-system-prompt', job.system);
       // An internal task: text only, no built-in tool, no MCP server, nothing the connector adds.
       if (job.interne) args.push('--tools', '', '--strict-mcp-config');
@@ -550,7 +554,7 @@ const drivers = {
       }
       let session = null, result = null, sawDelta = false, any = false;
       const { code, err } = await runCli(job, args, cliPrompt(job, !!resume), j => {
-        if (j.session_id) session = j.session_id;
+        if (j.session_id && j.session_id !== session) { session = j.session_id; if (job.onSession) job.onSession(session); }
         if (j.type === 'system' && j.model && job.onModel) job.onModel(String(j.model));
         if (j.type === 'system' && Array.isArray(j.slash_commands) && job.onCommands) job.onCommands(j.slash_commands);
         if (j.type === 'result') { result = j; return; }
@@ -587,7 +591,7 @@ const drivers = {
       if (job.system && !resume) prompt = `${job.system}\n\n---\n\n${prompt}`;
       let session = null, fail = null, any = false;
       const { code, err } = await runCli(job, args, prompt, j => {
-        if (j.type === 'thread.started') session = j.thread_id;
+        if (j.type === 'thread.started') { session = j.thread_id; if (job.onSession && session) job.onSession(session); }
         else if (j.type === 'turn.failed') fail = (j.error && j.error.message) || 'Le tour a échoué';
         else if (j.type === 'error') fail = j.message || 'Erreur Codex';
         else if (j.type === 'item.completed' && j.item) {
@@ -674,7 +678,7 @@ function lierIaDuHub() {
 lierIaDuHub();
 /** The first chat model of an Ollama or OpenAI-style connector (embedding models skipped); '' for CLIs, which have their own default. */
 async function modeleParDefaut(p) {
-  if (p.type !== 'ollama' && p.type !== 'openai') return '';
+  if (p.type !== 'ollama' && p.type !== 'openai' && !p.ollama) return '';
   try { return ((await probe(p)).models || []).map(m => m.id).find(id => id && !/embed|bge|minilm|rerank/i.test(id)) || ''; } catch { return ''; }
 }
 async function probe(p) {
@@ -687,6 +691,15 @@ async function probe(p) {
     if (!r.ok) throw await failText(r, 'Ollama');
     models = ((await r.json()).models || []).map(m => ({ id: m.name }));
     info = `${models.length} modèle(s) installé(s)`;
+  } else if (p.ollama) {
+    // The models of the Ollama server it points at; written by hand when this server cannot reach it.
+    try {
+      const r = await fetch(p.ollama + '/api/tags', { signal });
+      if (!r.ok) throw await failText(r, 'Ollama');
+      models = ((await r.json()).models || []).map(m => ({ id: m.name, label: m.name }));
+      info = `Ollama : ${models.length} modèle(s)`;
+    } catch (e) { models = (p.models ? manualModels(p) : []).map(m => ({ ...m, label: m.label || m.id })); info = 'Ollama injoignable depuis le serveur : liste manuelle'; }
+    return (modelCache.set(p.id, { at: Date.now(), data: { models, info } }), { models, info });
   } else if (p.type === 'openai') {
     const r = await fetch(baseUrl(p) + '/models', { headers: authHeaders(p), signal });
     if (!r.ok) throw await failText(r, p.name);
@@ -848,7 +861,7 @@ function suivant(conv) {
     ajouterPieces(messageUtilisateur(msgs, f.texte), f.pieces);
     Object.assign(conv, { agentId: agent ? agent.id : null, providerId: provider.id, model, modelLabel: modelLabel(provider, model), updatedAt: Date.now() });
     saveMsgs(conv.id, msgs); save();
-    startRun(conv, msgs, agent, provider, model, false);
+    startRun(conv, msgs, agent, provider, model, false, !!f.reprise);
   } catch (e) { console.log('[file]', e.message); }
 }
 /* Titles found by an AI from the first exchange. A light connector the account may use answers first (the
@@ -869,7 +882,8 @@ async function titreParIa(conv, user) {
   const essais = [];
   if (propre && legers.includes(propre)) essais.push([propre, conv.model || '']);
   for (const p of legers) if (p !== propre) essais.push([p, '']);
-  if (propre && propre.type === 'claude-code') essais.push([propre, 'haiku'], [propre, '']);
+  if (propre && propre.type === 'claude-code' && propre.ollama) essais.push([propre, conv.model || '']);
+  else if (propre && propre.type === 'claude-code') essais.push([propre, 'haiku'], [propre, '']);
   else if (propre && CLI.has(propre.type) && !surServeur(propre)) essais.push([propre, conv.model || '']);
   let derniere = null;
   for (const [provider, m] of essais) {
@@ -901,7 +915,10 @@ const PUSH_NOTE = '# Publishing\nTo publish to GitHub run `muxai-push "commit me
 const CONCIS = '# Replies\nBe brief: short, direct answers in the user\'s language. No preamble, no recap of the steps you took, no restating the question; details only when asked or truly needed.';
 // The device agent (version 7 and later) puts muxai-push in the CLI's PATH.
 const pousseSurAppareil = p => { const d = p.deviceId && db.devices.find(x => x.id === p.deviceId); return !!d && Number((d.info || {}).version) >= 7; };
-function startRun(conv, msgs, agent, provider, model, regenerate) {
+/* « Send now » during a reply: the reply stops, the AI gets the new message in the same session (all it did so far
+   is kept), and is told to carry on with its task afterwards. The note goes to the AI only, never into the history. */
+const REPRISE = '[MuxAI: the user sent this while you were working, which interrupted your previous turn. Take it into account, then carry on with the task you were doing, from where you stopped (do not start over), unless this message changes or cancels it.]';
+function startRun(conv, msgs, agent, provider, model, regenerate, reprise = false) {
   const ac = new AbortController();
   const head = { agentName: agent ? agent.name : '', providerType: provider.type, providerName: provider.name, model, modelLabel: modelLabel(provider, model) };
   const run = { msgId: newId(), text: '', tools: [], files: [], subs: new Set(), ac, head };
@@ -920,7 +937,7 @@ function startRun(conv, msgs, agent, provider, model, regenerate) {
   // A CLI on a linked machine gets a publish ticket that lives as long as this run: muxai-push can only ASK with it.
   const ticket = CLI.has(provider.type) && provider.deviceId ? ticketPour(conv, provider) : null;
   const job = {
-    provider, conv, msgs, regenerate, system: avecSkills, model, effort: effortDe(conv.effort), cwd: (project && project.cwd) || null, signal: ac.signal,
+    provider, conv, msgs: reprise && typeof msgs.at(-1)?.content === 'string' ? [...msgs.slice(0, -1), { ...msgs.at(-1), content: REPRISE + '\n\n' + msgs.at(-1).content }] : msgs, regenerate, system: avecSkills, model, effort: effortDe(conv.effort), cwd: (project && project.cwd) || null, signal: ac.signal,
     env: ticket ? { MUXAI_PUSH_TICKET: ticket, ...(/^https:\/\//.test(PUBLIC_URL) ? { MUXAI_PUSH_URL: PUBLIC_URL } : {}) } : undefined,
     onModel: real => {
       const label = claudeLabel(real.replace(/\[.*$/, ''));
@@ -935,6 +952,7 @@ function startRun(conv, msgs, agent, provider, model, regenerate) {
       emit({ t: 'commands', providerId: provider.id, list: slash });
     },
     onText: t => { run.text += t; emit({ t: 'delta', text: t }); },
+    onSession: id => { run.session = String(id).slice(0, 200); },
     onTool: (name, detail) => { const tool = { name: String(name).slice(0, 80), detail: String(detail || '').slice(0, 300) }; run.tools.push(tool); emit({ t: 'tool', tool }); },
     onFile: p => { p = String(p || '').slice(0, 1000); if (p && !run.files.includes(p) && run.files.length < FICHIERS_MAX) run.files.push(p); },
   };
@@ -958,7 +976,9 @@ function startRun(conv, msgs, agent, provider, model, regenerate) {
     if (db.convs.includes(conv)) {
       const cur = loadMsgs(conv.id); cur.push(message); saveMsgs(conv.id, cur);
       conv.updatedAt = Date.now();
-      if (meta && meta.session) conv.cli = { providerId: provider.id, session: meta.session };
+      // A stopped reply keeps its session too: the next message resumes it with everything done so far.
+      const session = (meta && meta.session) || (ac.signal.aborted && run.session);
+      if (session) conv.cli = { providerId: provider.id, session };
       save();
     }
     runs.delete(conv.id);
@@ -1245,6 +1265,12 @@ function providerFields(b, p) {
     if (absent && ('mcpIds' in b || 'deviceId' in b)) bad('"{name}" runs with "{command}", which is not on this server: attach it to a connector on a linked device', 400, { name: absent.name, command: absent.command });
     if ('env' in b) p.env = parseEnv(b.env, p.env);
     if ('models' in b) p.models = str(b.models, 4000);
+    if ('ollama' in b) {
+      const v = str(b.ollama, 300).replace(/\/+$/, '');
+      if (v) { let u; try { u = new URL(v); } catch { bad('Invalid URL'); } if (!/^https?:$/.test(u.protocol) || u.username || u.password) bad('Invalid URL (http or https)'); }
+      p.ollama = p.type === 'claude-code' ? v : '';
+    }
+    if (p.ollama && !p.deviceId) bad('Ollama acting on a machine needs a linked device');
   } else if ('baseUrl' in b) {
     p.baseUrl = str(b.baseUrl, 300);
     let u; try { u = new URL(p.baseUrl); } catch { bad('Invalid URL'); }
@@ -2306,11 +2332,12 @@ R('PATCH', '/api/conversations/:id/attente/:qid', c => {
   return convView(conv);
 });
 R('POST', '/api/conversations/:id/stop', c => { runs.get(own(db.convs, c).id)?.ac.abort(); return { ok: true }; });
-// « Send now »: this waiting message goes first, and the reply in progress stops for it.
+// « Send now »: this waiting message goes first; the reply in progress stops for it, and the AI resumes its task after it.
 R('POST', '/api/conversations/:id/attente/:qid/maintenant', c => {
   const conv = own(db.convs, c), f = (conv.file || []).find(x => x.id === String(c.p.qid || '')) || bad('Not found', 404);
-  conv.file = [f, ...conv.file.filter(x => x !== f)]; save();
   const run = runs.get(conv.id);
+  if (run) f.reprise = true;
+  conv.file = [f, ...conv.file.filter(x => x !== f)]; save();
   if (run) run.ac.abort(); else suivant(conv);
   return convView(conv);
 });

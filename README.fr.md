@@ -68,6 +68,10 @@ Le serveur MuxAI tourne en production. Claude Code y fait seulement les petites 
 
 En haut d'une conversation, on choisit l'IA (Claude Code, Codex, Ollama…), puis la machine où elle tourne. Le choix est retenu par la conversation et par son projet : la conversation suivante du projet démarre sur la même machine. Si cette machine est hors ligne, MuxAI le dit au-dessus de la zone de saisie et garde le message en attente. Il part dès que la machine revient. MuxAI ne bascule jamais vers une autre machine.
 
+Chaque appareil relié où Claude Code ou Codex est détecté apparaît dans ce menu, même sans connecteur : le choisir crée le connecteur (administrateurs).
+
+**Ollama sur un appareil** : Ollama → « Agir sur un appareil… » lance Claude Code sur la machine choisie avec un modèle Ollama à la place du compte Anthropic. Le modèle local travaille alors avec les fichiers et les commandes de cette machine. Il faut Ollama 0.14 ou plus, joignable depuis cette machine (par exemple `OLLAMA_HOST=0.0.0.0`), et son adresse vue depuis la machine (`http://192.0.2.10:11434`). Les petits modèles utilisent moins bien les outils.
+
 ## Messages en attente
 
 Pendant une réponse, on peut écrire et envoyer : le message attend sous la réponse, avec « Envoyer maintenant », « Modifier » et « Retirer ». Arrêter la réponse envoie aussitôt le premier message en attente. « Envoyer maintenant » arrête la réponse en cours et envoie ce message-là. Six chiffres seuls, envoyés alors qu'une demande sensible attend son code, ne partent pas vers l'IA : MuxAI propose de les mettre dans la zone de validation, ou de les envoyer quand même.

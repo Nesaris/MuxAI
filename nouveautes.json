@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.26.0",
+    "date": "2026-12-08",
+    "points": [
+      "Choosing the machine: every linked machine where Claude Code or Codex is detected now appears in the AI menu, even without a connector (admins). Pick it and MuxAI creates the connector.",
+      "Ollama acting on a machine: Ollama → « Agir sur un appareil… » runs Claude Code on the chosen machine with an Ollama model instead of the Anthropic account, so the local model works with that machine's files and commands. Give the Ollama address as seen from that machine (Ollama 0.14 or later, listening on the network).",
+      "Connectors in the + menu: the tools of the current AI (Figma, Notion…) ticked per conversation, and the whole catalogue (Blender, Canva, Adobe, Google Workspace, Microsoft 365…) one tap away: an added tool is turned on for this AI from there, a new one opens its setup page (admins).",
+      "« Envoyer maintenant » no longer throws away the work in progress: the reply stops, the AI gets your new message in the same session (everything it did so far is kept), takes it into account and carries on with its task from where it was. A plain stop also keeps the session now.",
+      "The MCP tools icon is now a proper open-end wrench."
+    ]
+  },  {
     "version": "0.25.0",
     "date": "2026-12-08",
     "points": [

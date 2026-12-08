@@ -135,6 +135,14 @@ The pending requests are also shown above the message field; the decision goes t
 
 No control changes status. The gitleaks check of 0.24.0 stopped on `test/publication.test.js`: the fake `MUXAI_KEY` of the test server (`cle-maitresse-des-essais-…`), not a real secret. History is never rewritten: that single finding (commit, file, rule, line) is listed in `.gitleaksignore`, and every other value is still scanned. Checked locally with gitleaks 8.30.1: no leaks found.
 
+## Follow-up 2026-12-08 (0.26.0): machines in the AI menu, Ollama acting on a machine
+- Machines without a connector are listed to admins only; the connector is created on first pick through the usual admin-only route, with `adminOnly` set.
+- The Ollama address of a "Claude Code + Ollama" connector must be an http(s) URL without credentials; it is only accepted on a connector linked to a device, never on the server. It reaches the CLI as `ANTHROPIC_BASE_URL` in the job environment of that device only, with the Anthropic credentials blanked, so the subscription is not used or sent to Ollama.
+- The server reads the model list from `<address>/api/tags` (admin-set address, like an Ollama connector); when it cannot reach it, the manually typed list is used. Non-admins only see that the connector is Ollama, not its address.
+- Effort is not passed to Claude Code when it runs on Ollama.
+- « Send now »: the interrupted run's CLI session id is kept (it was only kept after a finished reply) and the next message resumes it. The resume note is a fixed text added to the prompt sent to the AI only; it is never stored in the history and carries no user data. A resume that fails falls back to a fresh run with the history, as before.
+- Not verified: a real Ollama server driving Claude Code on a Mac (no LAN from the test sandbox); covered by tests on the job sent to the device.
+
 ## Follow-up 2026-12-08 (0.25.0): effort, short replies, network errors in the interface
 - Effort is a fixed list (low, medium, high, xhigh, max, or empty); anything else is stored as empty, so no user value reaches the CLI arguments. Claude Code gets `--effort <level>`, Codex `-c model_reasoning_effort="<level>"` (max becomes xhigh). Never added to internal server tasks. An older CLI that rejects the option gets the same turn again without it.
 - muxai-push waits 60 s at most, then exits 0 with "sent for the owner's approval". The approval itself is unchanged: the server still pushes only after the owner decides, and the request still expires after 30 minutes.

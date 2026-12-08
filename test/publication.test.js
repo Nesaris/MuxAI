@@ -25,7 +25,7 @@ const req = (m, chemin, corps, extra = {}) => fetch(base + chemin, { method: m, 
 const git = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8', env: { ...process.env, ...AUTEUR } }).trim();
 // Run asynchronously: the test's own connections to the server keep being served meanwhile.
 const pousser = (...args) => new Promise(ok => {
-  const ch = spawn(process.execPath, [PUSH, ...args], { cwd: travail, env: { ...process.env, ...AUTEUR, MUXAI_SERVER: base, MUXAI_PUSH_TICKET: ticket, MUXAI_PUSH_WAIT: '1' } });
+  const ch = spawn(process.execPath, [PUSH, ...args], { cwd: travail, env: { ...process.env, ...AUTEUR, MUXAI_SERVER: base, MUXAI_PUSH_URL: base, MUXAI_PUSH_TICKET: ticket, MUXAI_PUSH_WAIT: '1' } });
   let out = ''; ch.stdout.on('data', d => { out += d; }); ch.stderr.on('data', d => { out += d; });
   ch.on('close', code => ok({ code, out: out.trim() }));
 });
@@ -252,4 +252,22 @@ test('effort : gardé par conversation et par projet, passé à Claude Code, val
   assert.equal(job.args[job.args.indexOf('--effort') + 1], 'max');
   await req('PATCH', `/api/conversations/${c.id}`, { effort: '' });
   await req('PATCH', `/api/projects/${projet.id}`, { effort: '' });
+});
+
+test('Ollama qui agit sur une machine : Claude Code de l’appareil pointé sur Ollama, avec son modèle', async () => {
+  const d1 = (await req('GET', '/api/devices')).corps.find(x => x.name === 'Poste-A');
+  assert.equal((await req('POST', '/api/providers', { type: 'claude-code', name: 'Ollama', ollama: 'http://192.0.2.10:11434' })).code, 400, 'il faut une machine');
+  assert.equal((await req('POST', '/api/providers', { type: 'claude-code', name: 'Ollama', deviceId: d1.id, ollama: 'file:///etc/passwd' })).code, 400);
+  assert.equal((await req('POST', '/api/providers', { type: 'claude-code', name: 'Ollama', deviceId: d1.id, ollama: 'http://u:p@192.0.2.10:11434' })).code, 400, 'pas d’identifiants dans l’adresse');
+  const p = (await req('POST', '/api/providers', { type: 'claude-code', name: 'Ollama', deviceId: d1.id, ollama: 'http://192.0.2.10:11434/', models: 'qwen3.8:9b', adminOnly: true })).corps;
+  assert.equal(p.ollama, 'http://192.0.2.10:11434');
+  const c = (await req('POST', '/api/conversations', {})).corps;
+  await req('PATCH', `/api/conversations/${c.id}`, { effort: 'high' });
+  fetch(base + `/api/conversations/${c.id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json', cookie }, body: JSON.stringify({ content: 'Liste les fichiers', providerId: p.id }) }).catch(() => {});
+  const job = await attendre(() => vm.appareil.jobs.find(j => j.cmd === 'claude' && /Liste les fichiers/.test(j.input || '')));
+  assert.ok(job, 'la tâche part sur la machine');
+  assert.equal(job.env.ANTHROPIC_BASE_URL, 'http://192.0.2.10:11434');
+  assert.equal(job.env.ANTHROPIC_AUTH_TOKEN, 'ollama');
+  assert.equal(job.args[job.args.indexOf('--model') + 1], 'qwen3.8:9b', 'le modèle Ollama, jamais un alias Anthropic');
+  assert.ok(!job.args.includes('--effort'), 'pas d’effort pour un modèle Ollama');
 });
