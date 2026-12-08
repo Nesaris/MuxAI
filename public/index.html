@@ -81,7 +81,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 .pc .d{flex:none;font-size:12.5px;color:var(--muted)}
 .pc .run{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none}
 .pill{display:flex;align-items:flex-end;gap:6px;background:var(--pill);border-radius:28px;padding:8px 8px 8px 10px}
-.pill{flex-wrap:wrap}.chips{flex:0 0 100%;display:flex;flex-wrap:wrap;gap:8px;padding:2px 2px 6px}.chip{position:relative;display:flex;align-items:center;gap:8px;max-width:100%;background:var(--bg,#212121);border:1px solid var(--line);border-radius:12px;padding:6px 30px 6px 8px;font-size:13px}.chip img{width:44px;height:44px;object-fit:cover;border-radius:8px}.chip .cn{display:flex;flex-direction:column;min-width:0}.chip .cx{position:absolute;top:4px;right:4px;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;color:var(--muted)}.chip .cx:hover{background:rgba(127,127,127,.25)}.chip .cx svg{width:12px;height:12px}.pill textarea{flex:1;min-width:0;height:36px;max-height:200px;padding:6px 4px;border:0;background:none;outline:0;resize:none;font-size:16px}
+.pill{flex-wrap:wrap}.chips{flex:0 0 100%;display:flex;flex-wrap:wrap;gap:8px;padding:2px 2px 6px}.chip{position:relative;display:flex;align-items:center;gap:8px;max-width:100%;background:var(--bg,#212121);border:1px solid var(--line);border-radius:12px;padding:6px 30px 6px 8px;font-size:13px}.chip img{width:44px;height:44px;object-fit:cover;border-radius:8px}.chip .cn{display:flex;flex-direction:column;min-width:0}.chip .cx{position:absolute;top:4px;right:4px;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;color:var(--muted)}.chip .cx:hover{background:rgba(127,127,127,.25)}.chip .cx svg{width:12px;height:12px}.modeles{max-height:320px;overflow:auto}#menu small{display:block;color:var(--muted);font-size:12px}.pill textarea{flex:1;min-width:0;height:36px;max-height:200px;padding:6px 4px;border:0;background:none;outline:0;resize:none;font-size:16px}
 .pill textarea::placeholder{color:#8e8e8e}
 .rb{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;flex:none}
 .rb:hover{background:#2f2f2f}
@@ -650,7 +650,7 @@ async function loadModels(pid, fresh) {
   catch (e) { data = { ok: false, models: [], info: e.message }; }
   S.models[pid] = data;
   if ($('#menu.show[data-kind=model]')) drawModelMenu();
-  $$('[data-label]').forEach(x => { x.textContent = pickLabel(); });
+  $$('[data-label]').forEach(x => { x.textContent = modelBtnLabel(); });
   return data;
 }
 
@@ -831,38 +831,51 @@ function sub(lead, label, fly, on, key) {
   if (on) { const s = mi.querySelector('.item svg:last-of-type'); s.setAttribute('class', 'chev'); s.style.marginLeft = '8px'; }
   return mi;
 }
+/* The AI (connector: Ollama, Claude Code, Codex…) is chosen at the top of the conversation; the model, next to the text
+   being typed: "Auto" (the connector's own choice) or one of the models it lists, loaded by itself. */
+const effModel = k => {
+  if (k.model) return k.model;
+  const p = providerById(k.providerId), d = S.models[k.providerId];
+  return p && !isCli(p.type) && d && d.models && d.models.length ? d.models[0].id : '';
+};
+function providerLabel() { const k = pick(), p = k && providerById(k.providerId); return p ? p.name : 'Aucun connecteur'; }
+function modelBtnLabel() { const k = pick(); return k && k.model ? pickLabel() : 'Auto'; }
 function drawModelMenu() {
-  const k = pick() || {};
-  const leafItem = (p, m) => h('button', { class: 'item', type: 'button', title: m.id || 'Modèle par défaut du CLI', onclick: () => { setPick(p.id, m.id, m.label); closeMenu(); renderMain(); } }, h('span', {}, m.label), k.providerId === p.id && k.model === m.id && icon('check', 'check'));
-  const leaf = (p, models) => {
-    const f = h('div', { class: 'fly leaf' });
-    if (models.length > 10) f.append(h('input', { class: 'filter', type: 'search', placeholder: `Filtrer ${models.length} modèles`, 'aria-label': 'Filtrer les modèles', onclick: e => e.stopPropagation(),
-      oninput: e => { const q = e.target.value.toLowerCase(); $$('.item', f).forEach(b => { b.style.display = (b.textContent + b.title).toLowerCase().includes(q) ? '' : 'none'; }); } }));
-    f.append(...models.map(m => leafItem(p, m)));
-    return f;
-  };
-  const provider = p => {
-    const d = S.models[p.id];
-    let fly;
-    if (!d || d.loading) fly = h('div', { class: 'fly' }, h('div', { class: 'wait' }, 'Chargement des modèles…'));
-    else if (!d.models.length) fly = h('div', { class: 'fly' }, h('div', { class: 'wait' }, d.ok ? 'Aucun modèle disponible.' : 'Injoignable : ' + d.info));
-    else {
-      const fams = [...new Set(d.models.map(m => m.family).filter(Boolean))];
-      const rank = f => (FAMILIES.indexOf(f) + 99) % 99;
-      if (!fams.length || fams.length > 14) fly = leaf(p, d.models);
-      else fly = h('div', { class: 'fly' }, d.models.filter(m => !m.family).map(m => leafItem(p, m)),
-        fams.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)).map(fam => { const ms = d.models.filter(m => m.family === fam); return sub(null, h('span', {}, fam), leaf(p, ms), k.providerId === p.id && ms.some(m => m.id === k.model), 'f:' + p.id + ':' + fam); }));
-    }
-    return sub(dot(TYPEC[p.type]), h('span', {}, p.name, h('small', {}, TYPES[p.type])), fly, false, 'p:' + p.id);
-  };
-  put($('#menu'), ...S.providers.map(provider),
-    ...(S.providers.length ? [] : [h('div', { class: 'wait' }, isAdmin() ? 'Aucun connecteur configuré.' : 'Aucun connecteur disponible pour ton compte.')]),
-    ...(isAdmin() ? [h('hr'), h('button', { class: 'item', type: 'button', onclick: () => go('connectors') }, 'Configurer un connecteur…')] : []));
+  const k = pick() || {}, p = providerById(k.providerId);
+  if (!p) return put($('#menu'), h('div', { class: 'wait' }, isAdmin() ? 'Aucun connecteur configuré.' : 'Aucun connecteur disponible pour ton compte.'));
+  const leafItem = m => h('button', { class: 'item', type: 'button', title: m.id, onclick: () => { setPick(p.id, m.id, m.label); closeMenu(); renderMain(); } }, h('span', {}, m.label), k.model === m.id && icon('check', 'check'));
+  const auto = h('button', { class: 'item', type: 'button', onclick: () => { setPick(p.id, '', ''); closeMenu(); renderMain(); } }, h('span', {}, 'Auto', h('small', {}, isCli(p.type) ? 'modèle par défaut du CLI' : 'premier modèle disponible')), !k.model && icon('check', 'check'));
+  const d = S.models[p.id];
+  let rest;
+  if (!d || d.loading) rest = [h('div', { class: 'wait' }, 'Chargement des modèles…')];
+  else if (!d.models.length) rest = [h('div', { class: 'wait' }, d.ok ? 'Aucun modèle disponible.' : 'Injoignable : ' + d.info)];
+  else {
+    const fams = [...new Set(d.models.map(m => m.family).filter(Boolean))];
+    const rank = f => (FAMILIES.indexOf(f) + 99) % 99;
+    const ms = d.models.filter(m => m.id);
+    if (!fams.length || fams.length > 14) {
+      const box = h('div', { class: 'modeles' }, ms.map(leafItem));
+      rest = [ms.length > 10 && h('input', { class: 'filter', type: 'search', placeholder: `Filtrer ${ms.length} modèles`, 'aria-label': 'Filtrer les modèles', onclick: e => e.stopPropagation(),
+        oninput: e => { const q = e.target.value.toLowerCase(); $$('.item', box).forEach(b => { b.style.display = (b.textContent + b.title).toLowerCase().includes(q) ? '' : 'none'; }); } }), box];
+    } else rest = [...ms.filter(m => !m.family).map(leafItem),
+      ...fams.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)).map(fam => { const fm = ms.filter(m => m.family === fam); return sub(null, h('span', {}, fam), h('div', { class: 'fly leaf' }, fm.map(leafItem)), fm.some(m => m.id === k.model), 'f:' + p.id + ':' + fam); })];
+  }
+  put($('#menu'), auto, h('hr'), ...rest);
 }
 function openModelMenu(anchor, above) {
   const m = $('#menu'); if (m.classList.contains('show') && m.dataset.kind === 'model' && m.anchor === anchor) return closeMenu();
-  m.dataset.kind = 'model'; m.anchor = anchor; openKeys.clear(); drawModelMenu(); m.classList.add('show'); placeMenu(anchor, above, 270 + 230 + 230);
-  S.providers.forEach(p => loadModels(p.id));
+  const k = pick(); if (!k) return;
+  m.dataset.kind = 'model'; m.anchor = anchor; openKeys.clear(); drawModelMenu(); m.classList.add('show'); placeMenu(anchor, above, 270 + 230);
+  loadModels(k.providerId);
+}
+function openProviderMenu(anchor) {
+  const m = $('#menu'); if (m.classList.contains('show') && m.dataset.kind === 'provider' && m.anchor === anchor) return closeMenu();
+  const k = pick() || {};
+  m.dataset.kind = 'provider'; m.anchor = anchor;
+  put(m, ...S.providers.map(p => h('button', { class: 'item', type: 'button', onclick: () => { if (p.id !== k.providerId) setPick(p.id, '', ''); closeMenu(); renderMain(); loadModels(p.id).then(() => renderMain()); } }, dot(TYPEC[p.type]), h('span', {}, p.name, h('small', {}, TYPES[p.type])), k.providerId === p.id && icon('check', 'check'))),
+    ...(S.providers.length ? [] : [h('div', { class: 'wait' }, isAdmin() ? 'Aucun connecteur configuré.' : 'Aucun connecteur disponible pour ton compte.')]),
+    ...(isAdmin() ? [h('hr'), h('button', { class: 'item', type: 'button', onclick: () => { closeMenu(); go('connectors'); } }, 'Configurer un connecteur…')] : []));
+  m.classList.add('show'); placeMenu(anchor, false, 270);
 }
 /* Skills and MCP tools of the conversation, ticked from the + menu (before the first message: kept as a draft). */
 const skillsDuFil = () => (S.cur ? S.cur.conv.skillIds || [] : S.draftSkills);
@@ -1073,6 +1086,7 @@ function renderMain() {
   if (S.view !== 'chat') return renderPage(main);
   const prev = $('#input'), draft = prev ? prev.value : '';
   const conv = S.cur && S.cur.conv, busy = !!S.live, k = pick(), prov = k && providerById(k.providerId), agent = currentAgent();
+  if (k && prov && !S.models[k.providerId]) loadModels(k.providerId);
   const input = h('textarea', { id: 'input', rows: 1, placeholder: prov ? (busy ? 'Écrire la suite (envoyée après la réponse)' : 'Demander à ' + prov.name) : 'Ajoute d’abord un connecteur', 'aria-label': 'Message', disabled: !prov, value: draft,
     oninput: e => { e.target.style.height = 'auto'; e.target.style.height = e.target.scrollHeight + 'px'; slashIdx = 0; slashUpdate(e.target); },
     onblur: () => setTimeout(() => { if (document.activeElement === $('#input')) return; const b = $('#slash'); if (b) b.classList.remove('show'); slashList = []; }, 120),
@@ -1084,7 +1098,7 @@ function renderMain() {
     S.pj.length > 0 && h('div', { class: 'chips' }, S.pj.map(f => chipNode(f))),
     h('button', { class: 'rb', type: 'button', 'data-plus': true, title: 'Joindre un fichier, choisir un agent', 'aria-label': 'Joindre un fichier ou choisir un agent', onclick: e => openAgentMenu(e.currentTarget) }, icon('plus')),
     input,
-    prov && h('button', { class: 'agent', type: 'button', 'data-pick': true, onclick: e => openModelMenu(e.currentTarget, true) }, dot(TYPEC[prov.type]), h('span', { 'data-label': true }, pickLabel())),
+    prov && h('button', { class: 'agent', type: 'button', 'data-pick': true, title: 'Choisir le modèle', onclick: e => openModelMenu(e.currentTarget, true) }, h('span', { 'data-label': true }, modelBtnLabel()), icon('down', 'chev')),
     busy && h('button', { class: 'rb send', type: 'button', title: 'Arrêter la réponse', 'aria-label': 'Arrêter la réponse', onclick: () => api('POST', `/api/conversations/${S.live.convId}/stop`).catch(e => toast(e.message)) }, icon('stop')),
     h('button', { class: 'rb send', type: 'button', title: busy ? 'Envoyer (en attente)' : 'Envoyer', 'aria-label': 'Envoyer', disabled: !prov, onclick: submit }, icon('up')));
   const proj = S.projects.find(p => p.id === S.project);
@@ -1092,7 +1106,7 @@ function renderMain() {
   put(main, 
     h('div', { class: 'bar' },
       (S.folded !== mobile()) && ib('panel', 'Ouvrir le panneau', fold),
-      h('button', { class: 'model', id: 'modelBtn', type: 'button', onclick: e => openModelMenu(e.currentTarget, false) }, dot(prov ? TYPEC[prov.type] : '#555'), h('span', { 'data-label': true }, pickLabel()), icon('down', 'chev')),
+      h('button', { class: 'model', id: 'modelBtn', type: 'button', title: 'Choisir l’IA', onclick: e => openProviderMenu(e.currentTarget) }, dot(prov ? TYPEC[prov.type] : '#555'), h('span', {}, providerLabel()), icon('down', 'chev')),
       agent && h('span', { class: 'tag' }, dot(COLORS[agent.color]), agent.name, h('button', { type: 'button', title: 'Retirer l’agent', 'aria-label': 'Retirer l’agent', onclick: () => { S.draftAgent = null; renderMain(); } }, icon('x'))),
       h('span', { class: 'sp' }),
       conv && S.projects.length > 0 && h('select', { 'aria-label': 'Projet de la conversation', onchange: async e => { try { Object.assign(conv, await api('PATCH', '/api/conversations/' + conv.id, { projectId: e.target.value || null })); await refreshConvs(); } catch (ex) { toast(ex.message); } } },
@@ -1205,7 +1219,7 @@ async function enFile(text, pj) {
   const k = pick(), agent = currentAgent();
   try {
     const files = await Promise.all((pj || []).map(async f => ({ name: f.name || 'fichier', data: await enBase64(f) })));
-    const conv = await api('POST', `/api/conversations/${S.cur.conv.id}/messages`, { content: text, files, providerId: k.providerId, model: k.model, agentId: agent ? agent.id : null });
+    const conv = await api('POST', `/api/conversations/${S.cur.conv.id}/messages`, { content: text, files, providerId: k.providerId, model: effModel(k), agentId: agent ? agent.id : null });
     S.cur.conv.attente = conv.attente || []; renderMain();
   } catch (e) { S.pj = [...(pj || []), ...S.pj]; if (text && $('#input')) $('#input').value = text; renderMain(); toast(e.message); }
 }
@@ -1269,7 +1283,7 @@ async function send(text, regenerate, pj) {
     stopListening();
     const files = await Promise.all((pj || []).map(async f => ({ name: f.name || 'fichier', data: await enBase64(f) })));
     listen(fetch(`/api/conversations/${id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...(regenerate ? { regenerate: true } : { content: text, files }), providerId: k.providerId, model: k.model, agentId: agent ? agent.id : null }), signal: (S.ac = new AbortController()).signal }), id);
+      body: JSON.stringify({ ...(regenerate ? { regenerate: true } : { content: text, files }), providerId: k.providerId, model: effModel(k), agentId: agent ? agent.id : null }), signal: (S.ac = new AbortController()).signal }), id);
   } catch (e) { toast(e.message); }
 }
 async function exportConv(id) {
