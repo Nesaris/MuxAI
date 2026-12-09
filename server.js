@@ -1387,9 +1387,24 @@ function installSh(S, T) {
 # MuxAI — relie cet appareil au serveur ${S}
 set -e
 S=${shq1(S)}; T=${shq1(T)}; D="$HOME/.muxai"
-command -v node >/dev/null 2>&1 || { echo "Node.js 20 ou plus est requis (macOS : brew install node — sinon https://nodejs.org)."; exit 1; }
-[ "$(node -p 'process.versions.node.split(".")[0]')" -ge 20 ] || { echo "Node.js 20 ou plus est requis (version actuelle : $(node -v))."; exit 1; }
 mkdir -p "$D"; chmod 700 "$D"
+nodeok() { command -v node >/dev/null 2>&1 && [ "$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)" -ge 20 ]; }
+if ! nodeok; then
+  echo "Node.js 20 ou plus manque : installation automatique…"
+  if [ "$(uname -s)" = Darwin ] && command -v brew >/dev/null 2>&1; then brew install node >/dev/null 2>&1 || true; fi
+  if ! nodeok; then   # sans droits administrateur : Node.js officiel dans ~/.muxai/node
+    command -v curl >/dev/null 2>&1 && command -v tar >/dev/null 2>&1 || { echo "curl et tar sont nécessaires pour installer Node.js (ou installe-le depuis https://nodejs.org)."; exit 1; }
+    case "$(uname -s)" in Darwin) NO=darwin;; *) NO=linux;; esac
+    case "$(uname -m)" in x86_64|amd64) NA=x64;; aarch64|arm64) NA=arm64;; armv7l) NA=armv7l;; *) echo "Architecture non gérée : installe Node.js depuis https://nodejs.org."; exit 1;; esac
+    NB="https://nodejs.org/dist/latest-v22.x"
+    NF="$(curl -fsSL "$NB/SHASUMS256.txt" | grep -o "node-v[0-9.]*-$NO-$NA\\.tar\\.gz" | head -1)"
+    [ -n "$NF" ] || { echo "Téléchargement de Node.js impossible : installe-le depuis https://nodejs.org."; exit 1; }
+    mkdir -p "$D/node"; curl -fsSL "$NB/$NF" | tar -xz -C "$D/node" --strip-components=1 || { echo "Installation de Node.js échouée."; exit 1; }
+    PATH="$D/node/bin:$PATH"; export PATH
+  fi
+  nodeok || { echo "Node.js 20 ou plus n'a pas pu être installé : https://nodejs.org"; exit 1; }
+  echo "Node.js installé."
+fi
 curl -fsSL "$S/agent.js" -o "$D/muxai-agent.js"
 printf '{"server":"%s","token":"%s"}\\n' "$S" "$T" > "$D/config.json"; chmod 600 "$D/config.json"
 NODE="$(command -v node)"
@@ -1468,10 +1483,33 @@ function installPs1(S, T) {
   return `# MuxAI — relie cet appareil au serveur ${S}
 $ErrorActionPreference = 'Stop'
 $S = ${q(S)}; $T = ${q(T)}; $D = Join-Path $env:USERPROFILE '.muxai'
-$node = Get-Command node -ErrorAction SilentlyContinue
-if (-not $node) { Write-Host 'Node.js 20 ou plus est requis : winget install OpenJS.NodeJS.LTS'; return }
-if ([int](& node -p 'process.versions.node.split(\".\")[0]') -lt 20) { Write-Host 'Node.js 20 ou plus est requis.'; return }
+function NodeOk { $n = Get-Command node -ErrorAction SilentlyContinue; if (-not $n) { return $false }; try { return ([int](& $n.Source -p 'process.versions.node.split(".")[0]') -ge 20) } catch { return $false } }
+function RefreshPath { $env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User') }
 New-Item -ItemType Directory -Force $D | Out-Null
+if (-not (NodeOk)) {
+  Write-Host 'Node.js 20 ou plus manque : installation automatique...'
+  if (Get-Command winget -ErrorAction SilentlyContinue) {
+    try { winget install --id OpenJS.NodeJS.LTS -e --silent --accept-package-agreements --accept-source-agreements | Out-Null } catch {}
+    RefreshPath
+    if (-not (NodeOk)) { foreach ($p in "$env:ProgramFiles\\nodejs", "\${env:ProgramFiles(x86)}\\nodejs") { if (Test-Path "$p\\node.exe") { $env:Path += ";$p" } } }
+  }
+  if (-not (NodeOk)) {   # sans winget ni droits administrateur : Node.js officiel dans ~\\.muxai\\node
+    $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'x64' }
+    $base = 'https://nodejs.org/dist/latest-v22.x'
+    $sums = (Invoke-WebRequest "$base/SHASUMS256.txt" -UseBasicParsing).Content
+    $f = [regex]::Match($sums, "node-v[0-9.]+-win-$arch\\.zip").Value
+    if (-not $f) { Write-Host 'Telechargement de Node.js impossible : https://nodejs.org'; return }
+    $zip = Join-Path $env:TEMP $f
+    Invoke-WebRequest "$base/$f" -OutFile $zip -UseBasicParsing
+    $dest = Join-Path $D 'node'; Remove-Item $dest -Recurse -Force -ErrorAction SilentlyContinue
+    Expand-Archive $zip -DestinationPath $D -Force; Remove-Item $zip -ErrorAction SilentlyContinue
+    Move-Item (Join-Path $D $f.Replace('.zip','')) $dest -Force
+    $env:Path += ";$dest"
+  }
+  if (-not (NodeOk)) { Write-Host 'Node.js 20 ou plus n a pas pu etre installe : https://nodejs.org'; return }
+  Write-Host 'Node.js installe.'
+}
+$node = Get-Command node
 Invoke-WebRequest "$S/agent.js" -OutFile (Join-Path $D 'muxai-agent.js') -UseBasicParsing
 [IO.File]::WriteAllText((Join-Path $D 'config.json'), (@{ server = $S; token = $T } | ConvertTo-Json))
 $cmd = "& '" + $node.Source + "' '" + (Join-Path $D 'muxai-agent.js') + "' *>> '" + (Join-Path $D 'agent.log') + "'"

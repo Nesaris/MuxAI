@@ -168,3 +168,7 @@ No control changes status. The gitleaks check of 0.24.0 stopped on `test/publica
 - Interface only, no server change. Read requests (GET) are retried twice after a network failure; requests that change something (POST, PATCH, DELETE) are never retried automatically, so a decision is never sent twice. After a cut while approving, the interface reads the list of pending requests to tell whether the decision arrived.
 - Messages (toasts) moved to the top of the screen with `pointer-events: none`: they can no longer cover or intercept the Approve / Refuse buttons.
 - Not verified: behaviour on every mobile browser; checked in headless Chromium at phone width with simulated network cuts.
+
+## Follow-up 2026-12-09 (0.26.5): the device command installs Node.js by itself
+- When Node.js 20+ is missing, the install command (sh and PowerShell) installs it instead of stopping: winget or Homebrew first, otherwise the official build from nodejs.org (HTTPS, latest v22 LTS) unpacked in the user's own `~/.muxai/node`. No administrator rights, no `sudo`, nothing outside the user's folder.
+- Known gap: the archive is fetched over TLS from nodejs.org but its SHA-256 is not verified against the signed SHASUMS file yet.

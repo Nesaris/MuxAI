@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.26.5",
+    "date": "2026-12-09",
+    "points": [
+      "Adding a device no longer stops when Node.js is missing: the command installs it by itself (Windows: winget, or the official Node.js in your user folder; macOS/Linux: Homebrew, or the official Node.js in ~/.muxai/node), without administrator rights, then goes on."
+    ]
+  },
+  {
     "version": "0.26.4",
     "date": "2026-12-09",
     "points": [
@@ -21,13 +28,15 @@
       "Approvals stay in their conversation: a publish request shows above the message field of the conversation that asked, not in the others, and that conversation gets an orange dot in the list until you decide. The Telegram « Open MuxAI » button opens it directly.",
       "Requests from the publishing machine go to the conversation whose AI is working on a linked machine (or finished there in the last 15 minutes); one that matches no conversation still shows everywhere."
     ]
-  },  {
+  },
+  {
     "version": "0.26.1",
     "date": "2026-12-08",
     "points": [
       "Ollama acting on a machine: a model typed by hand in the connector is used at once. MuxAI no longer waits up to 10 seconds trying to reach an Ollama that only the machine can see."
     ]
-  },  {
+  },
+  {
     "version": "0.26.0",
     "date": "2026-12-08",
     "points": [
@@ -37,7 +46,8 @@
       "« Envoyer maintenant » no longer throws away the work in progress: the reply stops, the AI gets your new message in the same session (everything it did so far is kept), takes it into account and carries on with its task from where it was. A plain stop also keeps the session now.",
       "The MCP tools icon is now a proper open-end wrench."
     ]
-  },  {
+  },
+  {
     "version": "0.25.0",
     "date": "2026-12-08",
     "points": [
@@ -46,13 +56,15 @@
       "Fewer tokens, same work: short replies by default (Settings → Réponses courtes; no preamble, no recap); muxai-push waits one minute at most, then the AI ends its turn instead of polling, and MuxAI pushes whenever you approve, even an hour later; shorter publishing instructions in every prompt.",
       "A dropped connection (phone back from the background, network switching) no longer shows a bare « Load failed » over the validation buttons: reads are tried again quietly, a cut reply stream is picked up without a message, and messages now appear at the top of the screen and never block a tap."
     ]
-  },  {
+  },
+  {
     "version": "0.24.1",
     "date": "2026-12-08",
     "points": [
       "Maintenance: the secret scan of the checks no longer stops on a test value (the fake key of a test server). Nothing changes in MuxAI itself."
     ]
-  },  {
+  },
+  {
     "version": "0.24.0",
     "date": "2026-12-08",
     "points": [
@@ -64,20 +76,23 @@
       "Waiting messages: stopping a reply now sends the first waiting message right away, and each waiting message has \"Envoyer maintenant\" (stops the reply in progress and sends that one). Six digits alone typed while a sensitive request waits for its code are not sent to the AI: MuxAI offers to put them in the validation box (or to send them anyway). The Telegram bot does the same.",
       "Back on the page (phone unlocked, tab shown again, network back), the open conversation reloads and picks up the reply in progress: a reply stream cut in the background no longer leaves a finished answer hidden and the next message stuck as « En attente »."
     ]
-  },  {
+  },
+  {
     "version": "0.23.0",
     "date": "2026-12-08",
     "points": [
       "GitHub in one click: Settings now has a GitHub card with the \"Se connecter avec GitHub\" button (OAuth app set in the Hub: GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, return address <MuxAI address>/github/callback). Once connected it shows the account and a Disconnect button; the token is never shown or sent to the browser. It is the account used to push releases.",
       "Validations before each push: every request shows its repository, version, commits, changes and, when sensitive, why. Normal: Approve / Refuse. Sensitive: the 6-digit code sent on Telegram, typed in MuxAI (3 wrong codes refuse it, 30 minutes then it expires). The request appears right above the message field, in any conversation: you decide without leaving the chat, so there is no Validations page in the menu any more. Cleaner cards on desktop and phone."
     ]
-  },  {
+  },
+  {
     "version": "0.22.1",
     "date": "2026-12-08",
     "points": [
       "Side panel: the whole panel now scrolls (menu, projects and conversations together) instead of only the conversation list, so many more conversations are visible at once."
     ]
-  },  {
+  },
+  {
     "version": "0.22.0",
     "date": "2026-12-08",
     "points": [
