@@ -172,3 +172,6 @@ No control changes status. The gitleaks check of 0.24.0 stopped on `test/publica
 ## Follow-up 2026-12-09 (0.26.5): the device command installs Node.js by itself
 - When Node.js 20+ is missing, the install command (sh and PowerShell) installs it instead of stopping: winget or Homebrew first, otherwise the official build from nodejs.org (HTTPS, latest v22 LTS) unpacked in the user's own `~/.muxai/node`. No administrator rights, no `sudo`, nothing outside the user's folder.
 - Known gap: the archive is fetched over TLS from nodejs.org but its SHA-256 is not verified against the signed SHASUMS file yet.
+
+## Follow-up 2026-12-09 (0.26.6): file kind shown on attachments
+- Display only: the kind is derived in the browser from the file extension or MIME type and written with text nodes. No new request, no change to uploads, previews or downloads.

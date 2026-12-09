@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.26.6",
+    "date": "2026-12-09",
+    "points": [
+      "Attached files now show what they are, like Claude: under the name, the kind of file (PDF, Word document, Spreadsheet · XLSX, Code · Python, Image · PNG, Archive ZIP…) and its size, both in the message field and in the conversation."
+    ]
+  },
+  {
     "version": "0.26.5",
     "date": "2026-12-09",
     "points": [

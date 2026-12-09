@@ -113,7 +113,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 .apercu .ab pre,.apercu .ab .md{width:100%;height:100%;overflow:auto;margin:0;background:var(--bg,#111);color:var(--ink,#eee);border-radius:10px;padding:16px;font:13px/1.5 var(--mono);white-space:pre-wrap}
 .apercu .ab .md{font:15px/1.6 inherit;white-space:normal}
 .apercu .ab p{color:#fff}
-.files{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}.file{display:flex;align-items:center;gap:8px;max-width:100%;border:1px solid var(--line);border-radius:10px;padding:6px 10px;color:inherit;text-decoration:none;font-size:13px}.file:hover{background:var(--hover,rgba(127,127,127,.08))}.file img{width:44px;height:44px;object-fit:cover;border-radius:6px}.ficon{font:600 10px var(--mono);border:1px solid var(--line);border-radius:6px;padding:8px 6px;color:var(--muted)}.fname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px}.fsize{color:var(--muted)}
+.files{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}.file{display:flex;align-items:center;gap:8px;max-width:100%;border:1px solid var(--line);border-radius:10px;padding:6px 10px;color:inherit;text-decoration:none;font-size:13px}.file:hover{background:var(--hover,rgba(127,127,127,.08))}.file img{width:44px;height:44px;object-fit:cover;border-radius:6px}.ficon{font:600 10px var(--mono);border:1px solid var(--line);border-radius:6px;padding:8px 6px;color:var(--muted)}.fname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px}.fsize{color:var(--muted);font-size:11.5px}.ftile{flex:none;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;color:#6aa3f5;background:rgba(106,163,245,.14)}.ftile svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.file{gap:12px;padding:10px 14px;border-radius:14px}.file .fname{font-weight:600;font-size:14px}
 .tools summary{cursor:pointer;width:fit-content;max-width:100%;border:1px solid var(--line);border-radius:10px;padding:5px 10px;list-style:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tools summary::-webkit-details-marker{display:none}
 .tools ol{margin:6px 0 0;padding:8px 10px 8px 30px;border:1px solid var(--line);border-radius:10px;max-height:220px;overflow:auto;font:12px/1.5 var(--mono)}
@@ -358,6 +358,7 @@ const P = {
   folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', out: 'M10 5H5v14h5M14 8l4 4-4 4M18 12H9',
   plus: 'M12 5v14M5 12h14', clip: 'M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8', up: 'M12 19V5M6 11l6-6 6 6', stop: 'M7 7h10v10H7z', down: 'M6 9l6 6 6-6', right: 'M9 6l6 6-6 6', left: 'M15 6l-6 6 6 6', gauge: 'M4 16a8 8 0 1 1 16 0M12 16l4-5', check: 'M5 12l5 5 9-10',
   x: 'M6 6l12 12M18 6L6 18', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', pen: 'M4 20h4L19 9l-4-4L4 16z', copy: 'M9 9h11v11H9zM5 15V5a1 1 0 0 1 1-1h9',
+  doc: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5',
   redo: 'M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6', box: 'M4 6h16v4H4zM6 10v9h12v-9M10 14h4', save: 'M12 4v11M7 11l5 5 5-5M5 20h14',
 };
 const icon = (n, cls) => h('span', { style: 'display:contents', html: `<svg ${cls ? `class="${cls}" ` : ''}viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>` });
@@ -1217,13 +1218,27 @@ function toolsNode(tools) {
   return h('details', { class: 'tools' }, h('summary', {}, tools.length > 1 ? `${tools.length} actions — ${last.name}` : `${last.name}${last.detail ? ' · ' + last.detail.slice(0, 60) : ''}`),
     h('ol', {}, tools.map(t => h('li', {}, h('b', {}, t.name), t.detail ? ' ' + t.detail : ''))));
 }
+/* The kind of a file, in words (like Claude): « PDF », « Tableur · XLSX », « Code · Python »… */
+const GENRES = { pdf: 'PDF', doc: 'Document Word', docx: 'Document Word', odt: 'Document', rtf: 'Document', txt: 'Texte', md: 'Markdown', xls: 'Tableur', xlsx: 'Tableur', ods: 'Tableur', csv: 'Tableur CSV', ppt: 'Présentation', pptx: 'Présentation', odp: 'Présentation',
+  png: 'Image', jpg: 'Image', jpeg: 'Image', gif: 'Image', webp: 'Image', svg: 'Image vectorielle', bmp: 'Image', heic: 'Image', ico: 'Icône', mp3: 'Audio', wav: 'Audio', m4a: 'Audio', ogg: 'Audio', flac: 'Audio', mp4: 'Vidéo', mov: 'Vidéo', mkv: 'Vidéo', webm: 'Vidéo', avi: 'Vidéo',
+  zip: 'Archive ZIP', rar: 'Archive', '7z': 'Archive', tar: 'Archive', gz: 'Archive', tgz: 'Archive', json: 'Données JSON', xml: 'Données XML', yml: 'Configuration', yaml: 'Configuration', toml: 'Configuration', ini: 'Configuration', env: 'Configuration', conf: 'Configuration', log: 'Journal', html: 'Page web', htm: 'Page web', css: 'Feuille de style',
+  js: 'Code · JavaScript', mjs: 'Code · JavaScript', ts: 'Code · TypeScript', tsx: 'Code · TypeScript', jsx: 'Code · JavaScript', py: 'Code · Python', sh: 'Code · Shell', bash: 'Code · Shell', ps1: 'Code · PowerShell', bat: 'Code · Batch', java: 'Code · Java', c: 'Code · C', h: 'Code · C', cpp: 'Code · C++', cs: 'Code · C#', go: 'Code · Go', rs: 'Code · Rust', php: 'Code · PHP', rb: 'Code · Ruby', sql: 'Code · SQL', lua: 'Code · Lua', swift: 'Code · Swift', kt: 'Code · Kotlin',
+  exe: 'Programme', msi: 'Installeur', dmg: 'Image disque', iso: 'Image disque', apk: 'Application', pcap: 'Capture réseau', pcapng: 'Capture réseau', key: 'Clé', pem: 'Certificat', crt: 'Certificat', stl: 'Modèle 3D', obj: 'Modèle 3D', blend: 'Modèle 3D', dwg: 'Plan CAO', ttf: 'Police', otf: 'Police', woff2: 'Police' };
+const extDe = nom => { const m = /\.([A-Za-z0-9]{1,8})$/.exec(nom || ''); return m ? m[1].toLowerCase() : ''; };
+function genreFichier(f) {
+  const e = extDe(f.name), g = GENRES[e];
+  if (g) return /^(Image|Audio|Vidéo|Tableur|Présentation|Document)$/.test(g) ? g + ' · ' + e.toUpperCase() : g;
+  const t = String(f.type || '');
+  if (/^image\//.test(t)) return 'Image'; if (/^audio\//.test(t)) return 'Audio'; if (/^video\//.test(t)) return 'Vidéo'; if (/^text\//.test(t)) return 'Texte';
+  return e ? 'Fichier ' + e.toUpperCase() : 'Fichier';
+}
 function filesNode(m) {
   if (!m.files || !m.files.length || !S.cur) return null;
   const url = (f, voir) => `/api/conversations/${encodeURIComponent(S.cur.conv.id)}/fichiers/${encodeURIComponent(f.id)}${voir ? '?voir=1' : ''}`;
   const taille = n => n < 1024 ? n + ' o' : n < 1048576 ? Math.round(n / 1024) + ' Ko' : (n / 1048576).toFixed(1) + ' Mo';
   return h('div', { class: 'files' }, m.files.map(f => h('a', { class: 'file', href: f.id === 'local' ? '#' : url(f), download: f.name, onclick: e => { e.preventDefault(); if (f.id !== 'local') apercu(f, url); } },
-    /^image\/(png|jpeg|gif|webp)$/.test(f.type) ? h('img', { src: f.vue || url(f, true), alt: '' }) : h('span', { class: 'ficon' }, (f.name.split('.').pop() || '').slice(0, 4).toUpperCase()),
-    h('span', { class: 'fname' }, f.name), f.size ? h('span', { class: 'fsize' }, taille(f.size)) : null)));
+    /^image\/(png|jpeg|gif|webp)$/.test(f.type) ? h('img', { src: f.vue || url(f, true), alt: '' }) : h('span', { class: 'ftile' }, icon('doc')),
+    h('span', { class: 'cn' }, h('span', { class: 'fname' }, f.name), h('span', { class: 'fsize' }, genreFichier(f) + (f.size ? ' · ' + taille(f.size) : ''))))));
 }
 /* Preview of a conversation file (like Claude): images shown, HTML pages run in a sandboxed frame, text and code
    displayed; download from the preview. */
@@ -1491,8 +1506,8 @@ function chipNode(f) {
   const taille = n => n < 1024 ? n + ' o' : n < 1048576 ? Math.round(n / 1024) + ' Ko' : (n / 1048576).toFixed(1) + ' Mo';
   const im = img ? h('img', { alt: '', ...(f.vue ? { src: f.vue } : {}) }) : null;
   if (img && !f.vue) enBase64(f).then(b => { f.vue = `data:${f.type};base64,${b}`; im.src = f.vue; }).catch(() => {});
-  return h('div', { class: 'chip' }, img ? im : h('span', { class: 'ficon' }, ((f.name || '').split('.').pop() || '').slice(0, 4).toUpperCase()),
-    h('span', { class: 'cn' }, h('span', { class: 'fname' }, f.name), h('span', { class: 'fsize' }, taille(f.size))),
+  return h('div', { class: 'chip' }, img ? im : h('span', { class: 'ftile' }, icon('doc')),
+    h('span', { class: 'cn' }, h('span', { class: 'fname' }, f.name), h('span', { class: 'fsize' }, genreFichier(f) + ' · ' + taille(f.size))),
     h('button', { type: 'button', class: 'cx', title: 'Retirer le fichier', 'aria-label': 'Retirer ' + f.name, onclick: () => { S.pj = S.pj.filter(x => x !== f); renderMain(); } }, icon('x')));
 }
 async function nouvelleConv() {
