@@ -135,6 +135,11 @@ The pending requests are also shown above the message field; the decision goes t
 
 No control changes status. The gitleaks check of 0.24.0 stopped on `test/publication.test.js`: the fake `MUXAI_KEY` of the test server (`cle-maitresse-des-essais-…`), not a real secret. History is never rewritten: that single finding (commit, file, rule, line) is listed in `.gitleaksignore`, and every other value is still scanned. Checked locally with gitleaks 8.30.1: no leaks found.
 
+## Follow-up 2026-12-09 (0.26.3): the conversation resumes after a decision
+- Once the owner approves or refuses a request tied to a conversation, MuxAI queues one message there (« Approved/Refused: <title>. Continue. », plus the push error if the push failed), as if the owner had typed « Continue ». It goes through the normal queue: same account, same connector access checks, waits for a running reply or an offline machine.
+- The decision itself is unchanged: only the owner decides (MuxAI or Telegram, code for sensitive requests); the AI gets the answer, never a way to approve. Expired requests resume nothing. A request resumes its conversation once (flag kept with it).
+- Requests from the publishing machine resume 45 s after it has read the answer (time to push), 3 minutes after the decision at the latest.
+
 ## Follow-up 2026-12-08 (0.26.2): approvals in their own conversation
 - A request records the conversation it belongs to: the run's ticket for muxai-push; for the Hub route, the account's conversation working on a linked machine (else the last one finished there within 15 minutes). Display only: deciding still needs the owner's session (and the Telegram code when sensitive), and the request list is still filtered by account.
 - The Telegram button opens `/?c=<conversation id>`; the id is only usable with a signed-in session that owns it.

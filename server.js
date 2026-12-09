@@ -1180,9 +1180,26 @@ function decider(v, user, decision, code, canal) {
   v.decide = Date.now(); v.canal = canal; delete v.codeHash;
   finirMessages(v); save();
   audit('validation.' + v.statut, { titre: v.titre.slice(0, 80), par: user.name, canal });
-  if (v.action) setImmediate(() => (v.statut === 'validee' ? executerPush(v) : finPush(v)));
+  if (v.action) setImmediate(async () => { if (v.statut === 'validee') await executerPush(v); else finPush(v); relancer(v); });
+  else if (v.convId) v.relanceA = Date.now() + RELANCE_HUB;   // the publishing machine still has to see the answer and push
   return vView(v);
 }
+/* Once the owner has decided, the conversation that asked goes on by itself, as « Continue » would: a message is
+   queued there with the answer. A push asked from MuxAI resumes after the push; a request from the publishing
+   machine once it has read the answer (plus the time to push), at the latest after RELANCE_HUB. A reply still
+   running keeps it queued until it ends. Expired requests resume nothing. */
+const RELANCE_HUB = Number(process.env.MUXAI_RELANCE_HUB_MS) || 3 * 60000, RELANCE_LU = Number(process.env.MUXAI_RELANCE_LU_MS) || 45000;
+function relancer(v) {
+  if (v.relance || !v.convId || !['validee', 'refusee'].includes(v.statut)) return;
+  v.relance = Date.now(); delete v.relanceA; save();
+  const conv = db.convs.find(c => c.id === v.convId && c.userId === v.userId);
+  if (!conv) return;
+  const lien = Object.values(db.telegram.liens).find(l => l.userId === v.userId), lang = v.lang || I18N.pick(lien && lien.langue);
+  const echec = v.resultat && !v.resultat.ok ? '\n' + I18N.t(lang, 'The push failed: {error}', { error: v.resultat.erreur }) : '';
+  const texte = I18N.t(lang, v.statut === 'validee' ? 'Approved: {title}. Continue.' : 'Refused: {title}. Continue.', { title: v.titre }) + echec;
+  try { mettreEnFile(conv, { source: 'web', texte, relance: true }); suivant(conv); } catch (e) { console.log('[relance]', e.message); }
+}
+setInterval(() => { for (const v of db.validations) if (v.relanceA && Date.now() >= v.relanceA) relancer(v); }, 5000).unref();
 // Opens a request for the owner: Approve/Refuse, or the code sent on Telegram when it is sensitive.
 async function creerValidation(user, b, action) {
   const titre = str(b.titre, 200) || bad('Name required');
@@ -1227,7 +1244,11 @@ R('POST', '/api/hub/validations', async c => {
   const v = await creerValidation(user, { ...c.body, convId: convRecente(user) });
   return { id: v.id, statut: v.statut, telegram: v.messages.length };
 }, { hub: true });
-R('GET', '/api/hub/validations/:id', c => { const v = any(db.validations, c); return { id: v.id, statut: statutDe(v) }; }, { hub: true });
+R('GET', '/api/hub/validations/:id', c => {
+  const v = any(db.validations, c), statut = statutDe(v);
+  if (v.relanceA) v.relanceA = Math.min(v.relanceA, Date.now() + RELANCE_LU);   // read: resumed once the push has had time
+  return { id: v.id, statut };
+}, { hub: true });
 // The owner, in MuxAI.
 R('GET', '/api/validations', c => db.validations.filter(v => v.userId === c.user.id).map(vView).sort((a, b) => (a.statut === 'attente') - (b.statut === 'attente') || a.cree - b.cree).reverse().slice(0, 50));
 R('POST', '/api/validations/:id', c => decider(own(db.validations, c), c.user, c.body.decision === 'ok' ? 'ok' : 'non', str(c.body.code, 12).trim(), 'muxai'));

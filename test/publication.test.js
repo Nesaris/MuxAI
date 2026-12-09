@@ -65,7 +65,7 @@ before(async () => {
 
   const port = await new Promise(r => { const x = require('node:net').createServer().listen(0, '127.0.0.1', () => { const n = x.address().port; x.close(() => r(n)); }); });
   proc = spawn(process.execPath, [path.join(racine, 'server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', MUXAI_DATA: data, MUXAI_KEY: 'cle-maitresse-des-essais-0123456789',
-    MUXAI_HUB_TOKEN: 'jeton-du-hub-pour-les-essais-0123456789', MUXAI_GITHUB_API: `http://127.0.0.1:${ghApi.address().port}`, MUXAI_GITHUB_GIT: gh, MUXAI_GITHUB_CLIENT_SECRET: 'secret-oauth-essai' }, stdio: ['ignore', 'pipe', 'inherit'] });
+    MUXAI_HUB_TOKEN: 'jeton-du-hub-pour-les-essais-0123456789', MUXAI_GITHUB_API: `http://127.0.0.1:${ghApi.address().port}`, MUXAI_GITHUB_GIT: gh, MUXAI_GITHUB_CLIENT_SECRET: 'secret-oauth-essai', MUXAI_RELANCE_LU_MS: '300' }, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise((ok, ko) => { let s = ''; proc.stdout.on('data', d => { s += d; if (s.includes('écoute')) setTimeout(ok, 150); }); proc.on('exit', c => ko(new Error('arrêt ' + c))); });
   base = 'http://127.0.0.1:' + port;
   const r = await fetch(base + '/api/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'admin', password: MOT }) });
@@ -106,7 +106,14 @@ test('demande de la machine de publication : rattachée à la conversation dont 
   const r = await hub({ compte: 'admin', titre: 'Publish Demo v1.2.3', details: '1 commit' });
   const v = (await req('GET', '/api/validations')).corps.find(x => x.id === r.id);
   assert.equal(v.convId, conv.id, 'affichée dans cette conversation seulement, avec le point orange dans la liste');
-  await req('POST', '/api/validations/' + r.id, { decision: 'non' });
+  await req('POST', '/api/validations/' + r.id, { decision: 'ok' });
+  const enFile = async () => (await req('GET', `/api/conversations/${conv.id}`)).corps.conv.attente;
+  assert.deepEqual(await enFile(), [], 'pas tout de suite : la machine de publication doit d’abord lire la réponse et pousser');
+  const lu = await fetch(base + '/api/hub/validations/' + r.id, { headers: { Authorization: 'Bearer jeton-du-hub-pour-les-essais-0123456789' } }).then(x => x.json());
+  assert.equal(lu.statut, 'validee');
+  const f = await attendre(async () => (await enFile()).find(x => x.texte === 'Approved: Publish Demo v1.2.3. Continue.'), 10000);
+  assert.ok(f, 'la conversation reprend seule, comme « Continuer » (en file tant que la réponse tourne)');
+  await req('DELETE', `/api/conversations/${conv.id}/attente/${f.id}`);
 });
 
 test('push refusé sans validation : rien ne part tant que le propriétaire n’a pas répondu, ni après un refus', async () => {

@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.26.3",
+    "date": "2026-12-09",
+    "points": [
+      "After you approve or refuse a request, its conversation goes on by itself, as if you had typed « Continue »: the AI gets your answer and resumes its task, without spending anything while it waits."
+    ]
+  },
+  {
     "version": "0.26.2",
     "date": "2026-12-08",
     "points": [
