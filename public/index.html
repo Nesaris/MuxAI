@@ -222,8 +222,9 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 .vbt{display:flex;justify-content:space-between;gap:10px;align-items:baseline}.vbt b{font-weight:600;font-size:14.5px;overflow-wrap:anywhere}
 .vbd,.vbr{font-size:13px;color:var(--muted);overflow-wrap:anywhere}.vbr{color:var(--bad)}
 .vb .act{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.vb .act input{width:9.5em;letter-spacing:.2em;text-align:center;font-variant-numeric:tabular-nums}
-.vb .btn{height:34px;padding:0 16px}.vb .etat{font-size:13px;color:var(--muted)}
-@media(max-width:600px){.vb .act input{width:100%}.vb .act .btn{flex:1}}
+.vb .btn{height:34px;padding:0 16px}.vb .btn.go{position:relative;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.vb .btn.go::after{content:'';position:absolute;inset:0;background:currentColor;opacity:.22;transform:scaleX(0);transform-origin:left;pointer-events:none}.vb .btn.go.tient::after{transform:scaleX(1);transition:transform var(--maintien,1.5s) linear}.vb .etat{font-size:13px;color:var(--muted)}
+@media(max-width:600px){.vb .act input{width:100%}.vb .act .btn{flex:1;padding:0 10px;white-space:nowrap}}
 .vcard .etat{font-size:13px;color:var(--muted)}
 .badge{margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--bad);color:#fff;font-size:12px;line-height:20px;text-align:center}
 .row .st{font-size:13px;color:var(--muted);white-space:nowrap}.row .st.ok{color:var(--ok)}.row .st.ko{color:var(--bad)}
@@ -806,11 +807,31 @@ function valAct(v, apres) {
   if (v.statut !== 'attente') return h('div', { class: 'etat' }, ETATS[v.statut] || v.statut, v.canal === 'telegram' ? ' depuis Telegram' : '');
   const ok = h('button', { class: 'btn go', type: 'button' }, 'Valider'), non = h('button', { class: 'btn', type: 'button' }, 'Refuser');
   non.onclick = () => valDecider(v, 'non', '', [ok, non], apres);
-  if (!v.sensible) { ok.onclick = () => valDecider(v, 'ok', '', [ok, non], apres); return h('div', { class: 'act' }, ok, non); }
+  if (!v.sensible) { ok.textContent = 'Maintenir pour valider'; maintenir(ok, () => valDecider(v, 'ok', '', [ok, non], apres)); return h('div', { class: 'act' }, ok, non); }
   const code = h('input', { inputmode: 'numeric', maxlength: 6, autocomplete: 'one-time-code', placeholder: '000000', 'aria-label': 'Code reçu sur Telegram' });
   ok.onclick = () => { if (!/^\d{6}$/.test(code.value.trim())) return toast('Recopie les 6 chiffres reçus sur Telegram'); valDecider(v, 'ok', code.value.trim(), [ok, non], apres); };
   code.onkeydown = e => { if (e.key === 'Enter') ok.click(); };
   return h('div', { class: 'act' }, code, ok, non);
+}
+/* « Valider » is pressed and held (1.5 s, the button fills up): a stray tap never approves. Mouse, touch and
+   keyboard (Enter or Space held); letting go early cancels. */
+const MAINTIEN = 1500;
+function maintenir(btn, faire) {
+  let t = null;
+  const fin = () => { clearTimeout(t); t = null; btn.classList.remove('tient'); };
+  const debut = e => {
+    if (t || btn.disabled) return; e.preventDefault();
+    btn.classList.add('tient');
+    t = setTimeout(() => { fin(); faire(); }, MAINTIEN);
+  };
+  const lache = () => { if (t) { fin(); toast('Maintiens appuyé pour valider'); } };
+  btn.title = 'Maintenir appuyé pour valider';
+  btn.style.setProperty('--maintien', MAINTIEN + 'ms');
+  btn.addEventListener('pointerdown', debut);
+  btn.addEventListener('pointerup', lache); btn.addEventListener('pointerleave', () => t && fin()); btn.addEventListener('pointercancel', () => t && fin());
+  btn.addEventListener('contextmenu', e => e.preventDefault());
+  btn.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) debut(e); else if (e.key === 'Enter' || e.key === ' ') e.preventDefault(); });
+  btn.addEventListener('keyup', e => { if (e.key === 'Enter' || e.key === ' ') lache(); });
 }
 /* The pending requests stay above the message field, in every conversation: decide without leaving the chat. */
 async function majValidations() {

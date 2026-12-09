@@ -35,7 +35,7 @@ const attendre = async (f, ms = 8000) => { const fin = Date.now() + ms; for (;;)
 // A linked machine played by the test: it long-polls the server and keeps the jobs it is given (never answering them,
 // so the run of the conversation, and its publish ticket, stay alive).
 function appareil(jeton) {
-  const a = { jobs: [], stop: false };
+  const a = { jobs: [], stop: false, jeton };
   (async () => {
     while (!a.stop) {
       try {
@@ -106,6 +106,19 @@ test('demande de la machine de publication : rattachée à la conversation dont 
   const r = await hub({ compte: 'admin', titre: 'Publish Demo v1.2.3', details: '1 commit' });
   const v = (await req('GET', '/api/validations')).corps.find(x => x.id === r.id);
   assert.equal(v.convId, conv.id, 'affichée dans cette conversation seulement, avec le point orange dans la liste');
+  // Another conversation starts on the machine afterwards: the request still goes to the one whose AI ran hub-agent publish.
+  const autre = (await req('POST', '/api/conversations', {})).corps;
+  fetch(base + `/api/conversations/${autre.id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json', cookie }, body: JSON.stringify({ content: 'Autre tâche', providerId: vm.prov.id }) }).catch(() => {});
+  assert.ok(await attendre(() => vm.appareil.jobs.find(j => j.cmd === 'claude' && /Autre tâche/.test(j.input || ''))), 'la deuxième conversation tourne aussi sur Poste-A');
+  const ligne = JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Bash', input: { command: 'cd ~/projets/demo && sudo hub-agent publish ~/projets/demo' } }] } }) + '\n';
+  await fetch(base + '/api/device/out', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + vm.appareil.jeton }, body: JSON.stringify({ id: vm.job.id, data: ligne }) });
+  await new Promise(x => setTimeout(x, 200));
+  const r2 = await hub({ compte: 'admin', titre: 'Publish Demo v1.2.4', details: '1 commit' });
+  assert.equal((await req('GET', '/api/validations')).corps.find(x => x.id === r2.id).convId, conv.id, 'la conversation qui a lancé la publication, pas la dernière démarrée');
+  const r3 = await hub({ compte: 'admin', titre: 'Publish Demo v1.2.5', details: '1 commit' });
+  assert.equal((await req('GET', '/api/validations')).corps.find(x => x.id === r3.id).convId, autre.id, 'sans commande vue : la dernière démarrée sur une machine');
+  for (const x of [r2, r3]) await req('POST', '/api/validations/' + x.id, { decision: 'non' });
+  await req('POST', `/api/conversations/${autre.id}/stop`);
   await req('POST', '/api/validations/' + r.id, { decision: 'ok' });
   const enFile = async () => (await req('GET', `/api/conversations/${conv.id}`)).corps.conv.attente;
   assert.deepEqual(await enFile(), [], 'pas tout de suite : la machine de publication doit d’abord lire la réponse et pousser');

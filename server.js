@@ -954,7 +954,7 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
     },
     onText: t => { run.text += t; emit({ t: 'delta', text: t }); },
     onSession: id => { run.session = String(id).slice(0, 200); },
-    onTool: (name, detail) => { const tool = { name: String(name).slice(0, 80), detail: String(detail || '').slice(0, 300) }; run.tools.push(tool); emit({ t: 'tool', tool }); },
+    onTool: (name, detail) => { notePublication(conv, detail); const tool = { name: String(name).slice(0, 80), detail: String(detail || '').slice(0, 300) }; run.tools.push(tool); emit({ t: 'tool', tool }); },
     onFile: p => { p = String(p || '').slice(0, 1000); if (p && !run.files.includes(p) && run.files.length < FICHIERS_MAX) run.files.push(p); },
   };
   (async () => {
@@ -1228,11 +1228,21 @@ async function creerValidation(user, b, action) {
   code = ''; save();
   return v;
 }
-/* The conversation a request from the publishing machine belongs to: it carries none, so the one of this account
-   whose AI is working on a linked machine (the latest started), else the one whose machine run ended last, in the
+/* The conversation a request from the publishing machine belongs to: it carries none, so the one that asked for it
+   (below), else the one of this account whose AI is working on a linked machine (the latest started), else the one whose machine run ended last, in the
    last 15 minutes. None found: the request shows in every conversation, as before. */
-function convRecente(user) {
+function notePublication(conv, commande) {
+  const m = /hub-agent\s+publish\s+(?!--)(\S+)(?![^\n;&|]*--status)/.exec(String(commande || ''));
+  if (m) { conv.publication = { ts: Date.now(), dossier: path.basename(m[1].replace(/\/+$/, '')).toLowerCase().slice(0, 100) }; save(); }
+}
+function convRecente(user, titre = '') {
   const mes = db.convs.filter(c => c.userId === user.id);
+  /* First the conversation whose AI just ran « hub-agent publish » (seen in its tool calls), the one for this
+     repository if several did: right even when other conversations work on machines at the same time. */
+  const depot = (/^publish\s+(\S+)/i.exec(String(titre)) || [])[1]?.toLowerCase();
+  const pub = mes.filter(c => c.publication && c.publication.ts > Date.now() - 15 * 60000)
+    .sort((a, b) => ((b.publication.dossier === depot) - (a.publication.dossier === depot)) || b.publication.ts - a.publication.ts)[0];
+  if (pub) { pub.publication = null; save(); return pub.id; }
   const actives = mes.filter(c => runs.get(c.id)?.appareil).sort((a, b) => runs.get(b.id).debut - runs.get(a.id).debut);
   if (actives.length) return actives[0].id;
   const fin = mes.filter(c => c.finAppareil > Date.now() - 15 * 60000).sort((a, b) => b.finAppareil - a.finAppareil)[0];
@@ -1241,7 +1251,7 @@ function convRecente(user) {
 // Asked by the Hub's token holder (the publishing machine): the owner decides, the asker polls.
 R('POST', '/api/hub/validations', async c => {
   const user = db.users.find(u => u.name.toLowerCase() === str(c.body.compte, 40).toLowerCase()) || bad('Not found', 404);
-  const v = await creerValidation(user, { ...c.body, convId: convRecente(user) });
+  const v = await creerValidation(user, { ...c.body, convId: convRecente(user, str(c.body.titre, 200)) });
   return { id: v.id, statut: v.statut, telegram: v.messages.length };
 }, { hub: true });
 R('GET', '/api/hub/validations/:id', c => {

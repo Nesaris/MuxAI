@@ -135,6 +135,11 @@ The pending requests are also shown above the message field; the decision goes t
 
 No control changes status. The gitleaks check of 0.24.0 stopped on `test/publication.test.js`: the fake `MUXAI_KEY` of the test server (`cle-maitresse-des-essais-…`), not a real secret. History is never rewritten: that single finding (commit, file, rule, line) is listed in `.gitleaksignore`, and every other value is still scanned. Checked locally with gitleaks 8.30.1: no leaks found.
 
+## Follow-up 2026-12-09 (0.26.4): a publish request goes to the conversation that asked
+- A request from the publishing machine carries no conversation. MuxAI now notes, from the tool calls it already streams, the conversation whose AI ran `hub-agent publish <dir>` (not `--status`), and gives the next request (the one for that repository first) to it, within 15 minutes, once. Before, several conversations working on machines at the same time could receive another one's request. The old rule (running conversation, then recently finished) stays as the fallback.
+- Only the folder name is kept (lowercase, 100 characters), never the command; nothing new is sent anywhere.
+- Interface only: « Approve » must be held 1.5 s (mouse, touch, or Enter/Space held); releasing early cancels. The server-side decision and the code for sensitive requests are unchanged; Telegram keeps its buttons.
+
 ## Follow-up 2026-12-09 (0.26.3): the conversation resumes after a decision
 - Once the owner approves or refuses a request tied to a conversation, MuxAI queues one message there (« Approved/Refused: <title>. Continue. », plus the push error if the push failed), as if the owner had typed « Continue ». It goes through the normal queue: same account, same connector access checks, waits for a running reply or an offline machine.
 - The decision itself is unchanged: only the owner decides (MuxAI or Telegram, code for sensitive requests); the AI gets the answer, never a way to approve. Expired requests resume nothing. A request resumes its conversation once (flag kept with it).

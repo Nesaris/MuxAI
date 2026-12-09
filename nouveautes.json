@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.26.4",
+    "date": "2026-12-09",
+    "points": [
+      "A publish request now shows in the conversation whose AI asked for it, even when other conversations work on a machine at the same time (it could land in another one before).",
+      "« Approve » is now pressed and held for 1.5 seconds (the button fills up): a stray tap never approves. Refusing stays one tap."
+    ]
+  },
+  {
     "version": "0.26.3",
     "date": "2026-12-09",
     "points": [
