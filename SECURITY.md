@@ -173,5 +173,6 @@ No control changes status. The gitleaks check of 0.24.0 stopped on `test/publica
 - When Node.js 20+ is missing, the install command (sh and PowerShell) installs it instead of stopping: winget or Homebrew first, otherwise the official build from nodejs.org (HTTPS, latest v22 LTS) unpacked in the user's own `~/.muxai/node`. No administrator rights, no `sudo`, nothing outside the user's folder.
 - Known gap: the archive is fetched over TLS from nodejs.org but its SHA-256 is not verified against the signed SHASUMS file yet.
 
-## Follow-up 2026-12-09 (0.26.6): file kind shown on attachments
+## Follow-up 2026-12-09 (0.26.6): file kind on attachments, GitHub sign-in button
 - Display only: the kind is derived in the browser from the file extension or MIME type and written with text nodes. No new request, no change to uploads, previews or downloads.
+- GitHub without an OAuth app: the button only opens github.com on a pre-filled token page (scopes repo, workflow, read:org, the same as the OAuth flow). The token is pasted by the user (clipboard read only on their tap) and sent to the existing admin-only `POST /api/github`; it stays on the server and is never shown to the AIs or returned to the browser.

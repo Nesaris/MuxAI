@@ -2020,11 +2020,24 @@ const pages = {
     if (!g.connected && g.oauth) return [head('GitHub'), h('p', {}, 'Connecte ton compte GitHub, puis choisis les organisations et les dépôts sur lesquels les IA peuvent travailler. Rien n’est ouvert par défaut.'),
       h('div', { class: 'form' }, h('div', { class: 'actions' }, viaGithub)),
       h('p', { style: 'margin-top:14px' }, 'Sur la page de GitHub, accorde aussi l’accès à tes organisations (bouton « Grant » à côté de chacune) pour que l’agent puisse publier dans leurs dépôts.')];
-    if (!g.connected) return [head('GitHub'), h('p', {}, 'Connecte ton compte GitHub, puis choisis les organisations et les dépôts sur lesquels les IA peuvent travailler. Rien n’est ouvert par défaut.'),
-      h('p', { class: 'ghhint' }, 'Pour un bouton « Se connecter avec GitHub » : crée une application OAuth sur GitHub (adresse de retour ' + (g.callback || '<adresse de MuxAI>/github/callback') + '), puis renseigne GITHUB_CLIENT_ID et GITHUB_CLIENT_SECRET dans la configuration de MuxAI au Hub.'),
-      form([{ k: 'token', label: 'Jeton d’accès GitHub', type: 'password', ac: 'new-password', hint: 'Jeton « classic » avec la case « repo » (et « read:org » pour voir tes organisations). Il reste sur ce serveur et n’est jamais donné aux IA.' }], {},
-        { submit: 'Connecter', extra: h('a', { class: 'btn', href: 'https://github.com/settings/tokens/new?scopes=repo,read:org&description=MuxAI', target: '_blank', rel: 'noopener noreferrer' }, 'Créer un jeton'),
-          onSubmit: async v => { if (!v.token.trim()) throw new Error('Colle le jeton'); S.github = await api('POST', '/api/github', v); S.ghAllowed = undefined; renderMain(); } })];
+    if (!g.connected) {
+      /* Without an OAuth app: one button opens GitHub on a token page already filled in (name, boxes ticked);
+         the user only presses « Generate token », copies it and pastes it here. */
+      const ouvrir = () => { window.open(GH_JETON_URL, '_blank', 'noopener'); S.ghEtape = 2; renderMain(); };
+      const envoyer = async jeton => { jeton = String(jeton || '').trim(); if (!jeton) throw new Error('Colle le jeton copié sur GitHub'); S.github = await api('POST', '/api/github', { token: jeton }); S.ghAllowed = undefined; S.ghEtape = 0; renderMain(); renderSide(); };
+      const intro = h('p', {}, 'Connecte ton compte GitHub, puis choisis les organisations et les dépôts sur lesquels les IA peuvent travailler. Rien n’est ouvert par défaut.');
+      if (S.ghEtape !== 2) return [head('GitHub'), intro, h('div', { class: 'form' }, h('div', { class: 'actions' }, h('button', { class: 'btn go', type: 'button', onclick: ouvrir }, icon('git'), ' Se connecter avec GitHub')))];
+      const champ = h('input', { type: 'password', autocomplete: 'off', placeholder: 'ghp_…', 'aria-label': 'Jeton GitHub' });
+      const coller = navigator.clipboard && navigator.clipboard.readText && h('button', { class: 'btn go', type: 'button', onclick: async () => { try { await envoyer(await navigator.clipboard.readText()); } catch (e) { champ.focus(); toast(e.message || 'Colle le jeton dans le champ'); } } }, 'Coller et connecter');
+      return [head('GitHub'), intro,
+        h('ol', { class: 'steps' },
+          h('li', {}, h('div', {}, 'Sur la page de GitHub qui vient de s’ouvrir, tout est déjà rempli : descends et appuie sur « Generate token ».')),
+          h('li', {}, h('div', {}, 'Copie le jeton affiché (il commence par ghp_), puis reviens ici.'))),
+        h('div', { class: 'form' }, h('label', {}, 'Jeton GitHub', champ),
+          h('div', { class: 'actions' }, coller, h('button', { class: coller ? 'btn' : 'btn go', type: 'button', onclick: async () => { try { await envoyer(champ.value); } catch (e) { toast(e.message); } } }, 'Connecter'),
+            h('button', { class: 'btn', type: 'button', onclick: () => window.open(GH_JETON_URL, '_blank', 'noopener') }, 'Rouvrir GitHub'))),
+        h('p', { class: 'ghhint' }, 'Le jeton reste sur ce serveur et n’est jamais donné aux IA.')];
+    }
     const allow = { orgs: new Set(g.orgs), repos: new Set(g.repos) }, list = h('div', {}, h('div', { class: 'none' }, 'Chargement…'));
     const push = async () => { try { S.github = await api('PATCH', '/api/github', { orgs: [...allow.orgs], repos: [...allow.repos] }); S.ghAllowed = undefined; } catch (e) { toast(e.message); } };
     api('GET', '/api/github/owners').then(owners => put(list, owners.map(o => {
@@ -2063,6 +2076,7 @@ const pages = {
 };
 /* GitHub in the settings: one button to sign in, the account shown once connected, one button to disconnect. The token
    itself never reaches the browser; it serves the repositories the AIs work on and the releases the Hub publishes. */
+const GH_JETON_URL = 'https://github.com/settings/tokens/new?scopes=repo,workflow,read:org&description=MuxAI';
 function githubCarte() {
   const g = S.github || {};
   const connecter = async e => { const b = e.currentTarget; b.disabled = true; try { location.href = (await api('POST', '/api/github/oauth')).url; } catch (ex) { toast(ex.message); b.disabled = false; } };
@@ -2070,11 +2084,11 @@ function githubCarte() {
   return h('div', { class: 'ghcard' },
     h('span', { class: 'gi' }, icon('git')),
     h('div', { class: 'gt' }, h('b', {}, 'GitHub'),
-      h('small', {}, g.connected ? `Connecté : ${g.login}. Ce compte sert à publier les versions (le jeton reste sur le serveur).` : g.oauth ? 'Non connecté. Un clic, puis tu autorises MuxAI sur la page de GitHub.' : 'Non connecté. Pour le bouton, ajoute l’application OAuth dans la configuration de MuxAI au Hub (GITHUB_CLIENT_ID et GITHUB_CLIENT_SECRET, adresse de retour ' + (g.callback || '<adresse de MuxAI>/github/callback') + ').')),
+      h('small', {}, g.connected ? `Connecté : ${g.login}. Ce compte sert à publier les versions (le jeton reste sur le serveur).` : g.oauth ? 'Non connecté. Un clic, puis tu autorises MuxAI sur la page de GitHub.' : 'Non connecté. Un clic ouvre GitHub, tu copies le jeton et tu le colles ici.')),
     h('div', { class: 'ga' },
       g.connected ? [h('button', { class: 'btn', type: 'button', onclick: () => go('github') }, 'Dépôts'), h('button', { class: 'btn', type: 'button', onclick: deconnecter }, 'Déconnecter')]
         : g.oauth ? h('button', { class: 'btn go', type: 'button', onclick: connecter }, icon('git'), ' Se connecter avec GitHub')
-        : h('button', { class: 'btn', type: 'button', onclick: () => go('github') }, 'Utiliser un jeton')));
+        : h('button', { class: 'btn go', type: 'button', onclick: () => { window.open(GH_JETON_URL, '_blank', 'noopener'); S.ghEtape = 2; go('github'); } }, icon('git'), ' Se connecter avec GitHub')));
 }
 function renderPage(main) {
   if (!pages[S.view] || (['connectors', 'devices', 'mcp', 'github'].includes(S.view) && !isAdmin())) { S.view = 'chat'; return renderMain(); }
