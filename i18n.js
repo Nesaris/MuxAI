@@ -184,6 +184,11 @@ const ENTRIES = [
   ['The Telegram bot is not connected yet: set its token in the MuxAI settings, in the Hub.', 'Le bot Telegram n’est pas encore branché : pose son jeton dans les réglages de MuxAI, au Hub.', 'El bot de Telegram aún no está conectado: pon su token en los ajustes de MuxAI, en el Hub.', 'Der Telegram-Bot ist noch nicht verbunden: trage sein Token in den MuxAI-Einstellungen im Hub ein.', 'O bot do Telegram ainda não está ligado: coloca o token dele nas definições do MuxAI, no Hub.', 'Il bot Telegram non è ancora collegato: inserisci il suo token nelle impostazioni di MuxAI, nel Hub.'],
   ['Another program is already reading this bot: MuxAI does not see its messages.', 'Un autre programme lit déjà ce bot : MuxAI ne voit pas ses messages.', 'Otro programa ya está leyendo este bot: MuxAI no ve sus mensajes.', 'Ein anderes Programm liest diesen Bot bereits: MuxAI sieht seine Nachrichten nicht.', 'Outro programa já está a ler este bot: o MuxAI não vê as mensagens dele.', 'Un altro programma sta già leggendo questo bot: MuxAI non vede i suoi messaggi.'],
   ['Language', 'Langue', 'Idioma', 'Sprache', 'Idioma', 'Lingua'],
+  ['Invalid page', 'Page non valide', 'Página no válida', 'Ungültige Seite', 'Página inválida', 'Pagina non valida'],
+  ['Page too large', 'Page trop volumineuse', 'Página demasiado grande', 'Seite zu groß', 'Página demasiado grande', 'Pagina troppo grande'],
+  ['The last version was edited by hand: send a message instead', 'La dernière version a été modifiée à la main : envoie plutôt un message', 'La última versión se editó a mano: envía un mensaje en su lugar', 'Die letzte Version wurde von Hand bearbeitet: sende stattdessen eine Nachricht', 'A última versão foi editada à mão: envia antes uma mensagem', 'L’ultima versione è stata modificata a mano: invia invece un messaggio'],
+  ['Too many shared links', 'Trop de liens de partage', 'Demasiados enlaces compartidos', 'Zu viele geteilte Links', 'Demasiadas ligações partilhadas', 'Troppi link condivisi'],
+  ['Nothing to present in this page', 'Rien à présenter dans cette page', 'Nada que presentar en esta página', 'Nichts auf dieser Seite zu präsentieren', 'Nada para apresentar nesta página', 'Niente da presentare in questa pagina'],
 ];
 
 const T = {};

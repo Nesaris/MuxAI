@@ -289,6 +289,24 @@ code.inl{font:13px var(--mono);background:#1a1a1a;border-radius:5px;padding:2px 
 .dver .cn{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.dver b{font-weight:500;font-size:14px}.dver small{color:var(--muted);font-size:12.5px}.dver .chev{width:16px;height:16px;color:var(--muted)}
 .canvas .ch .pk{height:32px;padding:0 12px;font-size:13px;gap:6px}.canvas .ch .pk svg{width:15px;height:15px}.canvas .ch .pk.on{background:var(--text);color:var(--main);border-color:var(--text)}
 .canvas.pick .cb iframe{box-shadow:0 0 0 2px var(--text)}
+.canvas .ch .vt{font-weight:500;font-size:14px}.canvas .ch .btn{height:32px;padding:0 12px;font-size:13px;gap:6px}.canvas .ch .btn svg{width:15px;height:15px}.canvas .ch .ib.on{background:var(--on)}
+.canvas .cb{position:relative}.canvas.edit .cb iframe{box-shadow:0 0 0 2px #0a84ff}.canvas .cb.grille{padding:12px}
+.pistes{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px;width:100%;height:100%;min-height:0}
+.piste{display:flex;flex-direction:column;min-width:0;min-height:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--main)}
+.piste .ph{display:flex;align-items:center;gap:4px;height:44px;padding:0 6px 0 12px;border-bottom:1px solid var(--line);flex:none}.piste .ph b{font-weight:500;font-size:13.5px}.piste .btn{height:30px;padding:0 12px;font-size:13px}
+.piste .pv{flex:1;position:relative;overflow:hidden;background:#fff}.piste .pv iframe{position:absolute;left:0;top:0;width:200%;height:200%;border:0;transform:scale(.5);transform-origin:0 0}
+.reg{position:absolute;top:12px;right:12px;width:260px;max-height:calc(100% - 24px);overflow:auto;background:var(--main);border:1px solid var(--line);border-radius:14px;padding:12px 14px 14px;box-shadow:0 12px 32px rgba(0,0,0,.3);display:flex;flex-direction:column;gap:14px}
+.reg .rh{display:flex;align-items:center;justify-content:space-between;margin-right:-6px}.reg .rh b{font-weight:500;font-size:14px}
+.reg .rl{display:flex;flex-direction:column;gap:6px;font-size:13px}.reg .rn{display:flex;justify-content:space-between;color:var(--muted)}.reg .rv{color:var(--text);font-variant-numeric:tabular-nums}
+.reg input[type=range]{width:100%;accent-color:var(--text);margin:0}.reg input[type=color]{width:100%;height:32px;border:1px solid var(--line);border-radius:8px;background:none;padding:2px;cursor:pointer}
+.reg .ra{display:flex;gap:8px;justify-content:flex-end}.reg .btn{height:32px;padding:0 12px;font-size:13px}
+.pres{position:fixed;inset:0;z-index:70;background:#111;display:flex}.pres iframe{flex:1;border:0;width:100%;height:100%}
+.pres .pbar{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;align-items:center;gap:2px;padding:4px;border-radius:999px;background:rgba(28,28,28,.9);color:#fff;opacity:.4;transition:opacity .2s}
+.pres .pbar:hover,.pres .pbar:focus-within{opacity:1}.pres .pbar .ib{color:#fff}.pres .cpt{min-width:52px;text-align:center;font-size:13px;font-variant-numeric:tabular-nums}
+.pdlg{align-items:center;justify-content:center}.pdlg .pbox{width:min(460px,100%);background:var(--main);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:14px 16px 16px}
+.pdlg .phead{display:flex;align-items:center;justify-content:space-between;margin:0 -6px 6px 0}.pdlg .phead b{font-weight:500;font-size:16px}
+.pdlg p{color:var(--muted);font-size:14px;line-height:1.5;margin:0 0 14px}.pdlg .plien{width:100%;height:38px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--side);color:var(--text);font:13px var(--mono);margin-bottom:14px}
+.pdlg .pacts{display:flex;flex-wrap:wrap;gap:8px}.btn.danger{color:var(--bad)}
 .seg.txt button{width:auto;padding:0 10px;font-size:13px}
 .dzspin{display:block;width:22px;height:22px;margin:0 auto 12px;border:2px solid var(--line);border-top-color:var(--text);border-radius:50%;animation:dzt .8s linear infinite}@keyframes dzt{to{transform:rotate(360deg)}}
 .dzlab{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;color:var(--muted);font-size:13px}
@@ -350,7 +368,7 @@ code.inl{font:13px var(--mono);background:#1a1a1a;border-radius:5px;padding:2px 
   .u{max-width:88%}
   .dock{padding:0 10px calc(10px + env(safe-area-inset-bottom))}
   .split{flex-direction:column}.split .left{flex:1;border-right:0}.split .canvas{display:none}.split.voir .canvas{display:flex;flex:1}.split.voir .left{flex:none;order:2}.split.voir .left>.chat{display:none}.canvas .ch{padding:0 8px;gap:4px}
-  .canvas .cb{padding:8px}.galerie{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .canvas .cb{padding:8px}.canvas .ch .pk .lab{display:none}.canvas .ch .btn.pk{padding:0 9px}.canvas .ch .ib{width:32px;height:32px}.pistes{grid-auto-flow:row;grid-auto-rows:72vh;height:auto}.canvas .cb.grille{display:block;padding:8px}.piste .pv iframe{width:100%;height:100%;transform:none}.reg{left:8px;right:8px;top:8px;width:auto}.galerie{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
   .hint{display:none}
   .agent{max-width:38%;padding:0 8px}
   .md pre{padding:30px 12px 10px}
@@ -414,7 +432,7 @@ const P = {
   doc: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5',
   image: 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM4 16l5-5 4 4 2-2 5 5M15.5 8.5h.01', design: 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM4 9h16M10 9v11',
   phone: 'M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2', tablet: 'M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2', expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
-  redo: 'M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6', box: 'M4 6h16v4H4zM6 10v9h12v-9M10 14h4', save: 'M12 4v11M7 11l5 5 5-5M5 20h14',
+  redo: 'M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6', play: 'M8 5.5v13a.6.6 0 0 0 .9.5l10.4-6.5a.6.6 0 0 0 0-1L8.9 5a.6.6 0 0 0-.9.5z', sliders: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', share: 'M12 15V4M8 8l4-4 4 4M5 12v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6', text: 'M5 6V5h14v1M12 5v14M9 19h6', box: 'M4 6h16v4H4zM6 10v9h12v-9M10 14h4', save: 'M12 4v11M7 11l5 5 5-5M5 20h14',
 };
 const icon = (n, cls) => h('span', { style: 'display:contents', html: `<svg ${cls ? `class="${cls}" ` : ''}viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>` });
 const ib = (name, label, onclick, cls = '') => h('button', { class: 'ib ' + cls, type: 'button', title: label, 'aria-label': label, onclick }, icon(name));
@@ -1314,16 +1332,25 @@ function genreFichier(f) {
   return e ? 'Fichier ' + e.toUpperCase() : 'Fichier';
 }
 /* The versions of a design: the html pages of the conversation, in order. */
-const versionsDesign = () => S.cur ? S.cur.messages.flatMap(m => (m.files || []).filter(f => f.type === 'text/html' && f.id !== 'local')) : [];
+/* Design versions: one per answer that made pages (or per page edited by hand); an answer with two or three pages is
+   a set of directions, shown side by side. */
+const groupesDesign = () => S.cur ? S.cur.messages.map(m => (m.files || []).filter(f => f.type === 'text/html' && f.id !== 'local')).filter(l => l.length) : [];
+const PISTES = 'ABC';
+function vueDesign(conv) {
+  const dz = dzDe(conv), gs = groupesDesign();
+  const g = gs.find(x => x.some(f => f.id === dz.grp)) || gs.at(-1) || [];
+  return { dz, gs, g, n: gs.indexOf(g) + 1, f: g.find(x => x.id === dz.fid) || (g.length === 1 ? g[0] : null) };
+}
 function filesNode(m) {
   if (!m.files || !m.files.length || !S.cur) return null;
   // A design conversation shows its pages as versions (like Claude Design): a card that opens the canvas, not a file.
   if (S.cur.conv.design && m.files.some(f => f.type === 'text/html')) {
-    const l = versionsDesign(), dz = dzDe(S.cur.conv), vue = l.find(x => x.id === dz.fid) || l.at(-1);
+    const { dz, gs, g } = vueDesign(S.cur.conv), mien = m.files.filter(f => f.type === 'text/html' && f.id !== 'local');
+    const n = gs.findIndex(x => x[0] === mien[0]) + 1, on = g[0] === mien[0];
     const autres = m.files.filter(f => f.type !== 'text/html');
-    return [m.files.filter(f => f.type === 'text/html').map(f => { const n = l.indexOf(f) + 1;
-      return h('button', { class: 'dver' + (f === vue ? ' on' : ''), type: 'button', onclick: () => { dz.fid = f.id; dz.voir = true; renderMain(); } },
-        h('span', { class: 'ftile' }, icon('design')), h('span', { class: 'cn' }, h('b', {}, 'Version ' + n), h('small', {}, f === vue ? 'Affichée dans l’aperçu' : 'Afficher cette version')), icon('right', 'chev')); }),
+    return [mien.length > 0 && h('button', { class: 'dver' + (on ? ' on' : ''), type: 'button', onclick: () => { Object.assign(dz, { grp: mien[0].id, fid: null, voir: true, edit: false }); renderMain(); } },
+        h('span', { class: 'ftile' }, icon(mien.length > 1 ? 'panel' : 'design')),
+        h('span', { class: 'cn' }, h('b', {}, 'Version ' + n + (mien.length > 1 ? ` · ${mien.length} pistes` : m.manuel ? ' · modifiée à la main' : '')), h('small', {}, on ? 'Affichée dans l’aperçu' : 'Afficher cette version')), icon('right', 'chev')),
       autres.length ? filesNode({ ...m, files: autres }) : null];
   }
   const url = (f, voir) => `/api/conversations/${encodeURIComponent(S.cur.conv.id)}/fichiers/${encodeURIComponent(f.id)}${voir ? '?voir=1' : ''}`;
@@ -1357,7 +1384,7 @@ async function apercu(f, url) {
 function lisible(t, design, enCours) {
   t = String(t || '').replace(/```image[^\n]*\n([\s\S]*?)(?:```|$)/g, (_, j) => { let q = ''; try { q = JSON.parse(j).prompt || ''; } catch { q = enCours ? '' : j.trim(); } return `\n\n*Image demandée${q ? ' : ' + q.replace(/[*_`]/g, '') : '…'}*\n\n`; });
   t = t.replace(/```questions[^\n]*\n[\s\S]*?(```|$)/g, (_, fin) => (fin ? '' : '\n\n*Préparation des questions…*\n\n'));
-  if (design) t = t.replace(/```html[^\n]*\n[\s\S]*?(```|$)/gi, (_, fin) => (fin ? '\n\n*Design mis à jour : voir l’aperçu.*\n\n' : '\n\n*Écriture du design…*\n\n'));
+  if (design) t = t.replace(/```html[^\n]*\n[\s\S]*?(```|$)/gi, (_, fin) => (fin ? '\n\n*Design mis à jour : voir l’aperçu.*\n\n' : '\n\n*Écriture du design…*\n\n')).replace(/(\*Design mis à jour : voir l’aperçu\.\*\s*)+/g, '$1');
   return t;
 }
 /* Questions asked by the AI (a ```questions block): a step-by-step form, one question at a time, with the suggested
@@ -1401,6 +1428,8 @@ function questionnaireNode(qs, cle) {
       dernier && h('button', { class: 'btn go', type: 'button', onclick: envoyer }, qs.length > 1 ? 'Envoyer les réponses' : 'Envoyer')));
 }
 function messageNode(m, last) {
+  // A design version made by hand in the canvas: no AI wrote it.
+  if (m.manuel) return h('div', { class: 'a' }, h('div', { class: 'dzlab' }, icon('pen'), 'Modifié dans l’aperçu'), filesNode(m));
   // Files sent from Telegram: shown as files; the note the AI reads stays out of the bubble.
   if (m.role === 'user') return h('div', { class: 'u' }, m.files && m.files.length ? String(m.content).replace(/(^|\n\n)\[Attached file: [\s\S]*$/, '').replace(SANS_TEXTE, '') : m.content, filesNode(m));
   return h('div', { class: 'a' }, who(m), toolsNode(m.tools),
@@ -1433,50 +1462,171 @@ function paintLive() {
    width of a computer, a tablet or a phone. */
 const LARGEURS = { bureau: ['screen', 'Ordinateur', '100%'], tablette: ['tablet', 'Tablette', '820px'], tel: ['phone', 'Téléphone', '390px'] };
 /* The canvas state of a design conversation. On a phone the page is what one wants to see: it opens on the preview
-   as soon as there is a version. */
+   as soon as there is a version. grp: the version shown (its first page), fid: the page of that version (a direction). */
 function dzDe(conv) {
-  if (!S.dz || S.dz.conv !== conv.id) S.dz = { conv: conv.id, fid: null, larg: 'bureau', voir: mobile() && versionsDesign().length > 0, pick: false };
+  if (!S.dz || S.dz.conv !== conv.id) S.dz = { conv: conv.id, grp: null, fid: null, larg: 'bureau', voir: mobile() && groupesDesign().length > 0, pick: false, edit: false, reg: false, tw: null };
   return S.dz;
 }
-/* « Commenter »: tap an element of the page, its text comes into the message field (« Sur « Titre » (h2) : … »). The
-   page runs sandboxed in an opaque origin; it only sends back the tag and text of what was tapped, put in the field
-   as plain text, from that frame only. */
+/* The version picked in the canvas goes with the next message: the AI starts from it (not from its own last page). */
+function baseDesign() {
+  if (!S.cur || !S.cur.conv.design || !S.dz || S.dz.conv !== S.cur.conv.id || (!S.dz.grp && !S.dz.fid)) return {};
+  const { f } = vueDesign(S.cur.conv);
+  return f ? { designFid: f.id } : {};
+}
+const urlFichier = (conv, f, q = '') => `/api/conversations/${encodeURIComponent(conv.id)}/fichiers/${encodeURIComponent(f.id)}${q}`;
+const versCadre = m => { const fr = $('#dzframe'); if (fr && fr.contentWindow) fr.contentWindow.postMessage(m, '*'); };
+/* Messages of the page shown in the canvas (its own sandboxed frame only): the element tapped (« Commenter »), the page
+   edited by hand (« Modifier le texte »), the tweaks it offers. Everything it sends is checked and used as plain data. */
+const num = (v, d) => (Number.isFinite(+v) ? +v : d);
+function reglagesPropres(l) {
+  return (Array.isArray(l) ? l : []).filter(t => t && typeof t.var === 'string' && /^--[\w-]{1,40}$/.test(t.var)).slice(0, 12).map(t => {
+    const r = { var: t.var, label: String(t.label || t.var.slice(2)).slice(0, 40) };
+    if (t.type === 'color') return { ...r, type: 'color', value: /^#[0-9a-f]{6}$/i.test(t.value) ? t.value : '#000000' };
+    const min = num(t.min, 0), max = Math.max(num(t.max, 100), min + 1e-9), step = num(t.step, 1) > 0 ? num(t.step, 1) : 1;
+    return { ...r, min, max, step, unit: /^[a-z%]{0,4}$/i.test(t.unit || '') ? t.unit || '' : '', value: Math.min(max, Math.max(min, num(t.value, min))) };
+  });
+}
 addEventListener('message', e => {
   const fr = $('#dzframe'), d = e.data;
-  if (!fr || e.source !== fr.contentWindow || !d || d.muxai !== 'picked' || !S.dz || !S.dz.pick) return;
+  if (!fr || e.source !== fr.contentWindow || !d || typeof d !== 'object' || !S.dz || !S.cur || S.dz.conv !== S.cur.conv.id) return;
+  if (d.muxai === 'tweaks') {
+    const list = reglagesPropres(d.list), avant = S.dz.tw;
+    S.dz.tw = { src: fr.dataset.src, list, vals: {} };
+    if ((avant ? avant.list.length : 0) !== list.length || (avant && avant.src !== fr.dataset.src)) renderMain();
+    return;
+  }
+  if (d.muxai === 'html' && S.dz.attente) {
+    S.dz.attente = false;
+    if (typeof d.html === 'string') enregistrerDesign(d.html);
+    return;
+  }
+  if (d.muxai !== 'picked' || !S.dz.pick) return;
   S.dz.pick = false;
   const tag = String(d.tag || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12), txt = String(d.text || '').replace(/\s+/g, ' ').trim().slice(0, 80);
-  const i = $('#input');
   if (mobile()) S.dz.voir = true;
   renderMain();
-  const j = $('#input') || i; if (!j) return;
-  j.value = (j.value ? j.value.replace(/\s*$/, '\n') : '') + `Sur ${txt ? '« ' + txt + ' »' : 'l’élément'}${tag ? ' (' + tag + ')' : ''} : `;
-  j.focus(); j.setSelectionRange(j.value.length, j.value.length); j.dispatchEvent(new Event('input'));
+  remplir((j => (j ? j.replace(/\s*$/, '\n') : ''))(($('#input') || {}).value) + `Sur ${txt ? '« ' + txt + ' »' : 'l’élément'}${tag ? ' (' + tag + ')' : ''} : `, true);
 });
+function remplir(texte, remplace) {
+  const j = $('#input'); if (!j) return;
+  j.value = remplace ? texte : (j.value ? j.value.replace(/\s*$/, ' ') : '') + texte;
+  j.focus(); j.setSelectionRange(j.value.length, j.value.length); j.dispatchEvent(new Event('input'));
+}
+/* « Enregistrer »: the page as edited (text, tweaks) becomes the next version, and the AI starts from it. */
+async function enregistrerDesign(html) {
+  const conv = S.cur.conv;
+  try {
+    const r = await api('POST', `/api/conversations/${conv.id}/design`, { html });
+    if (!S.cur || S.cur.conv.id !== conv.id) return;
+    S.cur.messages.push(r.message); Object.assign(S.cur.conv, r.conv);
+    Object.assign(S.dz, { grp: null, fid: null, edit: false, reg: false });
+    toast('Version ' + groupesDesign().length + ' enregistrée');
+    renderMain();
+  } catch (e) { toast(e.message); }
+}
+function sauver() { S.dz.attente = true; versCadre({ muxai: 'save' }); setTimeout(() => { if (S.dz && S.dz.attente) { S.dz.attente = false; toast('La page n’a pas répondu : réessaie'); } }, 4000); }
+/* Presentation: the page full screen; its .slide sections one at a time (arrows, space, a tap), Esc to leave. */
+function presenter(conv, f) {
+  const fr = h('iframe', { src: urlFichier(conv, f, '?voir=1&present=1'), title: 'Présentation', sandbox: 'allow-scripts allow-forms allow-popups allow-modals', onload: () => fr.focus() });
+  const cpt = h('span', { class: 'cpt' });
+  const nav = d => fr.contentWindow && fr.contentWindow.postMessage({ muxai: 'go', d }, '*');
+  const kd = e => { const k = { ArrowRight: 1, ArrowDown: 1, PageDown: 1, ' ': 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1 }[e.key]; if (e.key === 'Escape') fermer(); else if (k) { e.preventDefault(); nav(k); } };
+  const msg = e => { if (e.source !== fr.contentWindow || !e.data) return; if (e.data.muxai === 'slide') cpt.textContent = e.data.n ? `${e.data.i + 1} / ${e.data.n}` : ''; if (e.data.muxai === 'fin') fermer(); };
+  let plein = false;
+  const fs = () => { if (document.fullscreenElement) plein = true; else if (plein) fermer(); };
+  const fermer = () => { removeEventListener('keydown', kd); removeEventListener('message', msg); document.removeEventListener('fullscreenchange', fs); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); boite.remove(); };
+  const boite = h('div', { class: 'pres', role: 'dialog', 'aria-label': 'Présentation' }, fr,
+    h('div', { class: 'pbar' }, ib('left', 'Précédente', () => nav(-1)), cpt, ib('right', 'Suivante', () => nav(1)), ib('x', 'Quitter la présentation', fermer)));
+  document.body.append(boite);
+  addEventListener('keydown', kd); addEventListener('message', msg); document.addEventListener('fullscreenchange', fs);
+  if (!mobile() && boite.requestFullscreen) boite.requestFullscreen().catch(() => {});
+}
+/* « Partager »: a read-only link to this version only, that anyone with it can open; revocable at any time. */
+function partager(conv, f, n) {
+  const fermer = () => { boite.remove(); document.removeEventListener('keydown', echap); };
+  const echap = e => { if (e.key === 'Escape') fermer(); };
+  const corps = h('div', { class: 'pcorps' });
+  const peindre = () => {
+    const p = (S.cur.partages || []).find(x => x.fid === f.id), lien = p && location.origin + '/p/' + p.token;
+    const act = fn => async () => { try { const r = await fn(); S.cur.partages = r.partages; peindre(); } catch (e) { toast(e.message); } };
+    put(corps,
+      h('p', {}, p ? 'Toute personne qui a ce lien voit cette version, en lecture seule : rien d’autre de la conversation ni de MuxAI.' : 'Crée un lien en lecture seule vers cette version. Toute personne qui l’a pourra la voir, sans compte ; tu peux l’arrêter à tout moment.'),
+      p && h('input', { class: 'plien', readonly: true, value: lien, 'aria-label': 'Lien de partage', onfocus: e => e.target.select() }),
+      h('div', { class: 'pacts' },
+        p ? [h('button', { class: 'btn go', type: 'button', onclick: () => { copyText(lien); toast('Lien copié'); } }, icon('copy'), 'Copier le lien'),
+          h('a', { class: 'btn', href: lien, target: '_blank', rel: 'noopener noreferrer' }, 'Ouvrir'),
+          h('button', { class: 'btn danger', type: 'button', onclick: act(() => api('DELETE', urlFichier(conv, f, '/partage'))) }, 'Arrêter le partage')]
+          : h('button', { class: 'btn go', type: 'button', onclick: act(() => api('POST', urlFichier(conv, f, '/partage'))) }, icon('share'), 'Créer le lien')));
+  };
+  const boite = h('div', { class: 'apercu pdlg', role: 'dialog', 'aria-label': 'Partager', onclick: e => { if (e.target === boite) fermer(); } },
+    h('div', { class: 'pbox' }, h('div', { class: 'phead' }, h('b', {}, 'Partager la version ' + n), ib('x', 'Fermer', fermer)), corps));
+  peindre(); document.body.append(boite); document.addEventListener('keydown', echap);
+}
+/* Exports: PDF (the browser's print, one slide per page), PowerPoint (editable text), the HTML file. */
+function exporter(conv, f, n, x, y) {
+  popMenu(x, y, [
+    ['doc', 'PDF', () => { window.open(urlFichier(conv, f, '?voir=1&print=1'), '_blank', 'noopener'); }],
+    ['box', 'PowerPoint (.pptx)', () => { location.href = urlFichier(conv, f, '/pptx'); }],
+    ['save', 'Fichier HTML', () => { const a = h('a', { href: urlFichier(conv, f), download: `design-v${n}.html` }); document.body.append(a); a.click(); a.remove(); }],
+    ['expand', 'Plein écran', () => apercu({ ...f, name: `design-v${n}.html` }, (x, voir) => urlFichier(conv, x, voir ? '?voir=1' : ''))],
+  ]);
+}
+function reglagesNode(dz) {
+  const tw = dz.tw;
+  return h('div', { class: 'reg', role: 'group', 'aria-label': 'Réglages du design' },
+    h('div', { class: 'rh' }, h('b', {}, 'Réglages'), ib('x', 'Fermer les réglages', () => { dz.reg = false; renderMain(); }, 'sm')),
+    tw.list.map(t => {
+      const v = t.var in tw.vals ? tw.vals[t.var] : t.value, val = h('span', { class: 'rv' }, t.type === 'color' ? '' : v + t.unit);
+      const maj = e => { const x = t.type === 'color' ? e.target.value : +e.target.value; tw.vals[t.var] = x; val.textContent = t.type === 'color' ? '' : x + t.unit; versCadre({ muxai: 'tweak', var: t.var, value: x }); };
+      return h('label', { class: 'rl' }, h('span', { class: 'rn' }, t.label, val),
+        t.type === 'color' ? h('input', { type: 'color', value: v, oninput: maj }) : h('input', { type: 'range', min: t.min, max: t.max, step: t.step, value: v, oninput: maj }));
+    }),
+    h('div', { class: 'ra' },
+      h('button', { class: 'btn', type: 'button', disabled: !Object.keys(tw.vals).length, onclick: () => { tw.vals = {}; const fr = $('#dzframe'); if (fr) fr.src = fr.dataset.src; renderMain(); } }, 'Réinitialiser'),
+      h('button', { class: 'btn go', type: 'button', disabled: !Object.keys(tw.vals).length, onclick: sauver }, 'Enregistrer')));
+}
 function canvasNode(conv) {
-  const dz = dzDe(conv), l = versionsDesign();
-  const f = l.find(x => x.id === dz.fid) || l.at(-1), n = f ? l.indexOf(f) + 1 : 0;
-  const url = (x, voir) => `/api/conversations/${encodeURIComponent(conv.id)}/fichiers/${encodeURIComponent(x.id)}${voir ? '?voir=1' : ''}`;
+  const { dz, gs, g, n, f } = vueDesign(conv);
   const enCours = S.live && S.live.convId === conv.id;
-  const pick = on => { dz.pick = on; const fr = $('#dzframe'); if (fr && fr.contentWindow) fr.contentWindow.postMessage({ muxai: 'pick', on }, '*'); renderMain(); };
+  const pick = on => { dz.pick = on; if (on) { dz.edit = false; versCadre({ muxai: 'edit', on: false }); } versCadre({ muxai: 'pick', on }); renderMain(); };
+  const edit = on => { dz.edit = on; dz.pick = false; versCadre({ muxai: 'pick', on: false }); versCadre({ muxai: 'edit', on }); renderMain(); };
+  const annuler = () => { dz.edit = false; const fr = $('#dzframe'); if (fr) fr.src = fr.dataset.src; renderMain(); };
   // The same page keeps its frame between two redraws: no reload, no flash, the scroll stays.
-  const src = f && url(f, true) + '&pick=1', deja = $('#dzframe');
+  const src = f && urlFichier(conv, f, '?voir=1&pick=1'), deja = $('#dzframe');
   const frame = !f ? null : deja && deja.dataset.src === src ? deja
-    : h('iframe', { id: 'dzframe', src, 'data-src': src, title: 'Design', sandbox: 'allow-scripts allow-forms allow-popups allow-modals', onload: e => { if (S.dz && S.dz.pick) e.target.contentWindow.postMessage({ muxai: 'pick', on: true }, '*'); } });
+    : h('iframe', { id: 'dzframe', src, 'data-src': src, title: 'Design', sandbox: 'allow-scripts allow-forms allow-popups allow-modals', onload: e => { if (!S.dz) return; if (S.dz.pick) e.target.contentWindow.postMessage({ muxai: 'pick', on: true }, '*'); if (S.dz.edit) e.target.contentWindow.postMessage({ muxai: 'edit', on: true }, '*'); } });
   if (frame) frame.style.cssText = `width:${mobile() ? '100%' : LARGEURS[dz.larg][2]};max-width:100%;flex:none`;
-  return h('section', { class: 'canvas' + (dz.pick ? ' pick' : ''), 'aria-label': 'Aperçu du design' },
+  if (!f || (dz.tw && dz.tw.src !== src)) dz.tw = null;
+  const tw = dz.tw && dz.tw.list.length ? dz.tw : null;
+  const lettre = f && g.length > 1 ? PISTES[g.indexOf(f)] : '';
+  const outils = f && !dz.edit && [
+    h('button', { class: 'btn pk' + (dz.pick ? ' on' : ''), type: 'button', 'aria-pressed': String(!!dz.pick), title: 'Touche un élément de la page pour demander un changement', 'aria-label': 'Commenter', onclick: () => pick(!dz.pick) }, icon('pen'), h('span', { class: 'lab' }, dz.pick ? 'Touche un élément' : 'Commenter')),
+    h('button', { class: 'btn pk', type: 'button', title: 'Modifier le texte directement dans la page', 'aria-label': 'Modifier le texte', onclick: () => edit(true) }, icon('text'), h('span', { class: 'lab' }, 'Modifier')),
+    tw && ib('sliders', 'Réglages', () => { dz.reg = !dz.reg; renderMain(); }, dz.reg ? 'on' : ''),
+    !mobile() && h('div', { class: 'seg', role: 'group', 'aria-label': 'Largeur' }, Object.entries(LARGEURS).map(([k, [ic, nom]]) => h('button', { type: 'button', class: dz.larg === k ? 'on' : '', title: nom, 'aria-label': nom, 'aria-pressed': String(dz.larg === k), onclick: () => { dz.larg = k; renderMain(); } }, icon(ic)))),
+    ib('play', 'Présenter', () => presenter(conv, f)),
+    ib('share', 'Partager', () => partager(conv, f, n + lettre)),
+    ib('dots', 'Exporter', e => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); exporter(conv, f, n + lettre, r.right - 250, r.bottom + 4); })];
+  // Directions side by side (like Claude Design): each one can be enlarged, or kept to go on from it.
+  const pistes = !f && g.length > 1 && h('div', { class: 'pistes' }, g.map((x, i) => h('div', { class: 'piste' },
+    h('div', { class: 'ph' }, h('b', {}, 'Piste ' + PISTES[i]), h('span', { style: 'flex:1' }),
+      ib('expand', 'Agrandir la piste ' + PISTES[i], () => { Object.assign(dz, { grp: g[0].id, fid: x.id }); renderMain(); }, 'sm'),
+      h('button', { class: 'btn', type: 'button', onclick: () => { Object.assign(dz, { grp: g[0].id, fid: x.id }); renderMain(); remplir(`On garde la piste ${PISTES[i]}. `); } }, 'Garder')),
+    h('div', { class: 'pv' }, h('iframe', { src: urlFichier(conv, x, '?voir=1'), title: 'Piste ' + PISTES[i], sandbox: 'allow-scripts allow-forms allow-popups allow-modals', loading: 'lazy', tabindex: '-1' })))));
+  return h('section', { class: 'canvas' + (dz.pick ? ' pick' : '') + (dz.edit ? ' edit' : ''), 'aria-label': 'Aperçu du design' },
     h('div', { class: 'ch' },
-      l.length > 1 ? h('select', { 'aria-label': 'Version', onchange: e => { dz.fid = e.target.value; renderMain(); } }, l.map((x, i) => h('option', { value: x.id, selected: x === f }, `Version ${i + 1}` + (i === l.length - 1 ? ' (dernière)' : ''))))
-        : h('b', { style: 'font-weight:500;font-size:14px' }, f ? 'Version 1' : 'Aperçu'),
-      enCours && h('span', { class: 'live' }, h('i'), mobile() ? '' : f ? 'Version ' + (l.length + 1) + '…' : 'En cours…'),
+      gs.length > 1 ? h('select', { 'aria-label': 'Version', onchange: e => { Object.assign(dz, { grp: e.target.value, fid: null, edit: false }); renderMain(); } }, gs.map((x, i) => h('option', { value: x[0].id, selected: x === g }, `Version ${i + 1}` + (x.length > 1 ? ` · ${x.length} pistes` : '') + (i === gs.length - 1 ? ' (dernière)' : ''))))
+        : h('b', { class: 'vt' }, g.length ? 'Version 1' + (g.length > 1 ? ` · ${g.length} pistes` : '') : 'Aperçu'),
+      lettre && h('button', { class: 'btn pk', type: 'button', title: 'Revoir les pistes côte à côte', onclick: () => { dz.fid = null; dz.edit = false; renderMain(); } }, icon('left'), h('span', {}, 'Piste ' + lettre)),
+      enCours && h('span', { class: 'live' }, h('i'), mobile() ? '' : g.length ? 'Version ' + (gs.length + 1) + '…' : 'En cours…'),
       h('span', { style: 'flex:1' }),
-      f && h('button', { class: 'btn pk' + (dz.pick ? ' on' : ''), type: 'button', 'aria-pressed': String(!!dz.pick), title: 'Touche un élément de la page pour demander un changement', onclick: () => pick(!dz.pick) }, icon('pen'), dz.pick ? 'Touche un élément' : 'Commenter'),
-      !mobile() && h('div', { class: 'seg', role: 'group', 'aria-label': 'Largeur' }, Object.entries(LARGEURS).map(([k, [ic, nom]]) => h('button', { type: 'button', class: dz.larg === k ? 'on' : '', title: nom, 'aria-label': nom, 'aria-pressed': String(dz.larg === k), onclick: () => { dz.larg = k; renderMain(); } }, icon(ic)))),
-      f && ib('expand', 'Plein écran', () => apercu({ ...f, name: `design-v${n}.html` }, url)),
-      f && h('a', { class: 'ib', href: url(f), download: `design-v${n}.html`, title: 'Télécharger', 'aria-label': 'Télécharger' }, icon('save'))),
-    h('div', { class: 'cb' }, frame
+      dz.edit ? [h('span', { class: 'live' }, mobile() ? '' : 'Touche un texte pour le changer'),
+        h('button', { class: 'btn', type: 'button', onclick: annuler }, 'Annuler'),
+        h('button', { class: 'btn go', type: 'button', onclick: sauver }, 'Enregistrer')] : outils),
+    h('div', { class: 'cb' + (pistes ? ' grille' : '') }, frame || pistes
       || (enCours ? h('div', { class: 'vide' }, h('span', { class: 'dzspin' }), h('b', {}, 'L’IA dessine la première version…'), 'Elle apparaîtra ici dès qu’elle est prête.')
-        : h('div', { class: 'vide' }, h('b', {}, 'Le design apparaîtra ici'), 'Décris la page, l’écran ou le composant voulu ; chaque réponse en fait une nouvelle version. Touche « Commenter » puis un élément de la page pour demander un changement précis.'))));
+        : h('div', { class: 'vide' }, h('b', {}, 'Le design apparaîtra ici'), 'Décris la page, l’écran ou le composant voulu ; chaque réponse en fait une nouvelle version. Ensuite : « Commenter » un élément, « Modifier » le texte, les réglages, présenter, partager ou exporter en PDF et PowerPoint.')),
+      tw && dz.reg && !dz.edit && reglagesNode(dz)));
 }
 function renderMain() {
   const main = $('#main'); if (!main) return;
@@ -1569,7 +1719,7 @@ async function openConv(id) {
   stopListening();
   try {
     const j = await api('GET', '/api/conversations/' + id);
-    if (!S.cur || S.cur.conv.id !== id) S.pj = []; S.cur = { conv: j.conv, messages: j.messages }; S.draftAgent = undefined;
+    if (!S.cur || S.cur.conv.id !== id) S.pj = []; S.cur = { conv: j.conv, messages: j.messages, partages: j.partages || [] }; S.draftAgent = undefined;
     if (providerById(j.conv.providerId)) S.pick = { providerId: j.conv.providerId, model: j.conv.model, label: j.conv.modelLabel };
     S.live = j.conv.running ? { convId: id, text: '', tools: [], head: {} } : null;
     go('chat');
@@ -1591,7 +1741,7 @@ function onEvent(ev, id) {
   else if (ev.t === 'commands') { const p = providerById(ev.providerId); if (p) p.slash = ev.list; }
   else if (ev.t === 'delta') { S.live.text += ev.text; paintLive(); }
   else if (ev.t === 'tool') { S.live.tools.push(ev.tool); paintLive(); }
-  else if (ev.t === 'done') { S.cur.messages.push(ev.message); if (S.dz) { S.dz.fid = null; if ((ev.message.files || []).some(f => f.type === 'text/html') && mobile()) S.dz.voir = true; } S.live = null; S.ac = null; if (S.view === 'chat') renderMain(); refreshConvs().catch(() => {}); setTimeout(() => { if (S.cur && S.cur.conv.id === id && !S.live) openConv(id); }, 400); }
+  else if (ev.t === 'done') { S.cur.messages.push(ev.message); if (S.dz && (ev.message.files || []).some(f => f.type === 'text/html')) { Object.assign(S.dz, { grp: null, fid: null, edit: false }); if (mobile()) S.dz.voir = true; } S.live = null; S.ac = null; if (S.view === 'chat') renderMain(); refreshConvs().catch(() => {}); setTimeout(() => { if (S.cur && S.cur.conv.id === id && !S.live) openConv(id); }, 400); }
 }
 async function listen(respPromise, id) {
   try {
@@ -1750,7 +1900,7 @@ async function send(text, regenerate, pj) {
     stopListening();
     const files = await Promise.all((pj || []).map(async f => ({ name: f.name || 'fichier', data: await enBase64(f) })));
     listen(fetch(`/api/conversations/${id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...(regenerate ? { regenerate: true } : { content: text, files }), providerId: k.providerId, model: effModel(k), agentId: agent ? agent.id : null, ...(S.forcer ? { forcer: true } : {}) }), signal: (S.ac = new AbortController()).signal }), id);
+      body: JSON.stringify({ ...(regenerate ? { regenerate: true } : { content: text, files }), ...baseDesign(), providerId: k.providerId, model: effModel(k), agentId: agent ? agent.id : null, ...(S.forcer ? { forcer: true } : {}) }), signal: (S.ac = new AbortController()).signal }), id);
     S.forcer = false;
   } catch (e) { toast(e.message); }
 }

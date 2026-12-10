@@ -12,11 +12,11 @@ const racine = path.join(__dirname, '..');
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
 // Fake Ollama: answers what the test put in `reponse`, and remembers the system prompt it got.
-let reponse = '', systeme = '';
+let reponse = '', systeme = '', echanges = [];
 const ollama = http.createServer((rq, rs) => {
   let b = ''; rq.on('data', d => { b += d; }); rq.on('end', () => {
     if (rq.url === '/api/tags') { rs.writeHead(200, { 'Content-Type': 'application/json' }); return rs.end(JSON.stringify({ models: [{ name: 'essai' }] })); }
-    const j = JSON.parse(b || '{}'); systeme = ((j.messages || []).find(m => m.role === 'system') || {}).content || '';
+    const j = JSON.parse(b || '{}'); echanges = (j.messages || []).filter(m => m.role !== 'system'); systeme = ((j.messages || []).find(m => m.role === 'system') || {}).content || '';
     rs.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
     rs.end(JSON.stringify({ message: { content: reponse } }) + '\n' + JSON.stringify({ done: true }) + '\n');
   });
@@ -96,6 +96,72 @@ test('design : l’IA sans outils de fichiers donne un bloc html, gardé comme v
   const m3 = await message(autre, 'un exemple de bouton');
   assert.doesNotMatch(systeme, /Design mode/); assert.equal(m3.files, undefined);
   assert.equal((await req('GET', '/api/conversations/' + autre.id)).corps.conv.design, false);
+});
+
+test('design : pistes côte à côte, version modifiée à la main, base de la réponse suivante', async () => {
+  const conv = (await req('POST', '/api/conversations', { design: true })).corps;
+  reponse = 'Trois pistes.\n```html\n<!doctype html><html><body><h1>A</h1></body></html>\n```\n```html\n<!doctype html><html><body><h1>B</h1></body></html>\n```\n```html\n<!doctype html><html><body><h1>C</h1></body></html>\n```';
+  const m1 = await message(conv, 'une page, propose des pistes');
+  assert.match(systeme, /Directions/); assert.match(systeme, /muxai-tweaks/); assert.match(systeme, /class="slide"/);
+  assert.deepEqual(m1.files.map(f => f.name), ['design-v1-a.html', 'design-v1-b.html', 'design-v1-c.html']);
+  // The person keeps direction B, edits its text by hand: a new version, never sent to the AI as one of its answers.
+  assert.equal((await req('POST', `/api/conversations/${conv.id}/design`, { html: '<h1>pas une page</h1>' })).code, 400);
+  assert.equal((await req('POST', `/api/conversations/${conv.id}/design`, { html: '<!doctype html><html><body><h1>B modifiée</h1></body></html>' }, cookieUser)).code, 404, 'seulement son auteur');
+  const r = (await req('POST', `/api/conversations/${conv.id}/design`, { html: '<!doctype html><html><body><h1>B modifiée</h1></body></html>' })).corps;
+  assert.equal(r.message.manuel, true); assert.equal(r.message.files[0].name, 'design-v2.html');
+  assert.equal((await req('POST', `/api/conversations/${conv.id}/messages`, { regenerate: true, providerId: prov.id, model: 'essai' })).code, 409, 'pas de « régénérer » sur une version faite à la main');
+  reponse = 'Bouton ajouté.\n```html\n<!doctype html><html><body><h1>B modifiée</h1><button>Go</button></body></html>\n```';
+  const m3 = await message(conv, 'ajoute un bouton');
+  assert.match(systeme, /# Current design[\s\S]*B modifiée/, 'l’IA repart de la version modifiée');
+  assert.ok(echanges.every(m => m.content !== ''), 'la version manuelle n’est pas envoyée comme une réponse');
+  assert.equal(echanges.at(-1).role, 'user');
+  assert.equal(m3.files[0].name, 'design-v3.html');
+  reponse = 'Ok.';
+  await message(conv, 'merci');
+  assert.doesNotMatch(systeme, /# Current design/, 'sa nouvelle page devient la base');
+  // An older version picked in the canvas before sending: the AI starts from it.
+  await fetch(base + `/api/conversations/${conv.id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json', cookie }, body: JSON.stringify({ content: 'reprends la piste C', designFid: m1.files[2].id, providerId: prov.id, model: 'essai' }) }).then(x => x.text());
+  assert.match(systeme, /# Current design[\s\S]*<h1>C<\/h1>/);
+});
+
+test('design : outils de la page (réglages, présentation, impression), export PowerPoint, lien de partage', async () => {
+  const conv = (await req('POST', '/api/conversations', { design: true })).corps;
+  reponse = '```html\n<!doctype html><html><head><style>:root{--gap:16px}</style><script type="application/json" id="muxai-tweaks">[{"var":"--gap","label":"Spacing","min":0,"max":48,"step":2,"unit":"px","value":16}]</script></head><body>'
+    + '<section class="slide"><h1>Plan &amp; objectifs</h1><p>Premier point</p><ul><li>Détail un</li><li>Détail &lt;deux&gt;</li></ul></section><section class="slide"><h2>Résultats</h2><p>Hausse de 12 %</p></section></body></html>\n```';
+  const m = await message(conv, 'un deck de deux slides');
+  const f = m.files[0], url = `/api/conversations/${conv.id}/fichiers/${f.id}`;
+  for (const q of ['present', 'print']) {
+    const r = await fetch(base + url + `?voir=1&${q}=1`, { headers: { cookie } });
+    assert.match(r.headers.get('content-security-policy'), /^sandbox /); assert.match(await r.text(), /id="muxai-js"/);
+  }
+  const x = await fetch(base + url + '/pptx', { headers: { cookie } });
+  assert.equal(x.status, 200); assert.match(x.headers.get('content-disposition'), /design-v1\.pptx/);
+  const zipb = Buffer.from(await x.arrayBuffer());
+  assert.equal(zipb.readUInt32LE(0), 0x04034b50, 'un vrai zip');
+  // Every part of the zip: its CRC and sizes match its content.
+  const zlib = require('node:zlib'), parts = {};
+  for (let o = 0; zipb.readUInt32LE(o) === 0x04034b50;) {
+    const nl = zipb.readUInt16LE(o + 26), cl = zipb.readUInt32LE(o + 18), nom = zipb.toString('utf8', o + 30, o + 30 + nl);
+    parts[nom] = zlib.inflateRawSync(zipb.subarray(o + 30 + nl, o + 30 + nl + cl)).toString('utf8'); o += 30 + nl + cl;
+  }
+  assert.ok(parts['ppt/slides/slide2.xml'] && !parts['ppt/slides/slide3.xml'], 'une diapositive par section');
+  assert.match(parts['ppt/slides/slide1.xml'], /<a:t>Plan &amp; objectifs<\/a:t>[\s\S]*<a:t>Détail &lt;deux&gt;<\/a:t>/);
+  if (process.env.MUXAI_PPTX_OUT) fs.writeFileSync(process.env.MUXAI_PPTX_OUT, zipb);
+  assert.equal((await fetch(base + url + '/pptx', { headers: { cookie: cookieUser } })).status, 404);
+  // Share: a read-only link, for this page only, sandboxed, revocable.
+  assert.equal((await req('POST', url + '/partage', null, cookieUser)).code, 404);
+  const p = (await req('POST', url + '/partage')).corps.partages;
+  assert.equal(p.length, 1); assert.match(p[0].token, /^[\w-]{43}$/);
+  assert.deepEqual((await req('POST', url + '/partage')).corps.partages, p, 'le même lien une deuxième fois');
+  assert.deepEqual((await req('GET', '/api/conversations/' + conv.id)).corps.partages, p);
+  const pub = await fetch(base + '/p/' + p[0].token);
+  assert.equal(pub.status, 200);
+  assert.match(pub.headers.get('content-security-policy'), /^sandbox [^;]*;[^;]*; frame-ancestors 'none'/);
+  assert.match(pub.headers.get('x-robots-tag'), /noindex/);
+  const corps = await pub.text(); assert.match(corps, /Plan &amp; objectifs/); assert.doesNotMatch(corps, /muxai-js/);
+  assert.equal((await fetch(base + '/p/' + 'x'.repeat(43))).status, 404);
+  await req('DELETE', url + '/partage');
+  assert.equal((await fetch(base + '/p/' + p[0].token)).status, 404, 'lien révoqué');
 });
 
 test('images : seul un administrateur règle un générateur ; la clé ne revient jamais', async () => {

@@ -6,6 +6,10 @@
       "Phone: « Hold to approve » works on the first try. The hold follows your finger even if it slides a little or the keyboard closes, the bar no longer refreshes under your finger, and the phone vibrates when it is approved.",
       "Design: no more « New design » in the side menu. Turn design on from the + menu (« Design »), or just ask for a page or a screen: the AI opens the canvas by itself.",
       "Design works like Claude Design: the page is the main view (on a phone it opens on the preview, with a Chat | Preview switch), each answer is a « Version N » card instead of a file, and « Comment » lets you tap any element of the page to ask for a precise change.",
+      "Design: « Edit » lets you change any text right in the preview; « Save » keeps it as a new version the AI continues from.",
+      "Design: « Tweaks » — the AI can add sliders and colour pickers (spacing, colours, sizes…) that change the page live.",
+      "Design: ask for directions and get two or three versions side by side (A, B, C); open one, or « Keep » it to continue from it.",
+      "Design: export to PDF or PowerPoint, present full screen (slides one at a time, arrow keys), and share a read-only link you can revoke at any time.",
       "Image generation is switched off for now (the Images page is gone); it will come back in a later version."
     ]
   },

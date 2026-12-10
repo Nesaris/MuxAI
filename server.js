@@ -46,7 +46,7 @@ function unseal(text) {
   try { return Buffer.concat([d.update(raw.subarray(28)), d.final()]).toString('utf8'); }
   catch { throw new Error('Déchiffrement impossible : MUXAI_KEY ne correspond pas aux données, ou le fichier a été modifié.'); }
 }
-let db = { users: [], sessions: {}, providers: [], agents: [], projects: [], convs: [], devices: [], mcps: [], skills: [], imagers: [], settings: { openSignup: false }, telegram: { liens: {} } };
+let db = { users: [], sessions: {}, providers: [], agents: [], projects: [], convs: [], devices: [], mcps: [], skills: [], imagers: [], partages: [], settings: { openSignup: false }, telegram: { liens: {} } };
 if (fs.existsSync(DB_FILE)) {
   try { db = Object.assign(db, JSON.parse(unseal(fs.readFileSync(DB_FILE, 'utf8')))); }
   catch (e) { console.error('MuxAI ne peut pas lire sa base : ' + e.message); process.exit(1); }
@@ -742,8 +742,11 @@ function attach(run, res) {
 /* ───────────── Design ─────────────
    A design conversation is a canvas next to the chat (like Claude Design), with any AI: a CLI writes design.html,
    which comes back as a file; an API or Ollama answers with one html block, which MuxAI keeps as design-vN.html. */
-const DESIGN_BASE = '# Design mode\nThis conversation is a design canvas: the page you make is shown live next to the chat. Every answer that creates or changes the design delivers the WHOLE page again, as one self-contained HTML file: inline CSS and JS, no external script, stylesheet, font or image (use system fonts, inline SVG and CSS). Make it look finished: a real layout, consistent spacing and type scale, coherent colours, readable at phone width. Keep the text of your answer to one or two lines saying what changed.';
-const DESIGN_CLI = 'Write the page to design.html in the working folder (create it, then overwrite it at each change): MuxAI shows that file. Do not paste the HTML in your answer.';
+const DESIGN_BASE = '# Design mode\nThis conversation is a design canvas: the page you make is shown live next to the chat. Every answer that creates or changes the design delivers the WHOLE page again, as one self-contained HTML file: inline CSS and JS, no external script, stylesheet, font or image (use system fonts, inline SVG and CSS). Make it look finished: a real layout, consistent spacing and type scale, coherent colours, readable at phone width. Keep the text of your answer to one or two lines saying what changed.\n' +
+  '- Directions: for a new design with an open brief, or when the user asks for options, give 2 or 3 clearly different directions (layout, type, colour), one whole page each: MuxAI shows them side by side and the user keeps one.\n' +
+  '- Tweaks: expose the 3 to 6 settings worth adjusting (spacing, corner radius, accent colour, font size…) as CSS custom properties on :root, and list them in <script type="application/json" id="muxai-tweaks">[{"var":"--gap","label":"Spacing","min":0,"max":48,"step":2,"unit":"px","value":16},{"var":"--accent","label":"Accent","type":"color","value":"#2563eb"}]</script>: MuxAI turns them into sliders and colour pickers next to the page.\n' +
+  '- Slides: for a presentation or a deck, make each slide a <section class="slide"> of 1280×720 px, one after the other: MuxAI presents them one at a time and exports them to PDF and PowerPoint.';
+const DESIGN_CLI = 'Write the page to design.html in the working folder (create it, then overwrite it at each change): MuxAI shows that file. Directions go to design-a.html, design-b.html and design-c.html instead. Do not paste the HTML in your answer.';
 /* Questions: any AI can ask the person a few questions as a step-by-step form (like Claude's), with suggested answers
    and a free field. The answers come back as the next message. */
 const QUESTIONS_NOTE = '# Asking questions\nWhen you need answers from the user before going on (a choice between options, missing details), do not list the questions in prose: write ONE fenced code block whose language is `questions`, holding JSON, then end your turn. MuxAI shows it as a step-by-step form, one question at a time, with your suggested answers and a free field; the answers come back as the next message. Format:\n```questions\n{"questions": [{"question": "Which layout?", "options": ["Sidebar", "Top bar"], "multiple": false}, {"question": "Anything else to know?"}]}\n```\nAt most 8 questions, at most 6 short options each (omit options for an open question; "multiple": true when several can be chosen). Ask only what you truly need. Do not use the AskUserQuestion tool: it cannot be shown here.';
@@ -762,16 +765,104 @@ function questionsEnTexte(t) {
 const DESIGN_AUTO = '# Design canvas\nWhen the user asks you to design or mock up a page, an app screen, an interface or a dashboard (not code for an existing project), open the design canvas: deliver the WHOLE page as one self-contained HTML file (inline CSS and JS, no external script, stylesheet, font or image). ';
 const DESIGN_AUTO_CLI = 'Write it to design.html in the working folder: MuxAI shows it live next to the chat and the conversation becomes a design.';
 const DESIGN_AUTO_API = 'Put it in a single ```html code block, complete from <!doctype html> to </html>: MuxAI shows it live next to the chat and the conversation becomes a design.';
-const DESIGN_API = 'Put the page in a single ```html code block, complete from <!doctype html> to </html>. MuxAI shows it.';
-function blocHtml(texte) {
-  const blocs = [...String(texte || '').matchAll(/```html[^\n]*\n([\s\S]*?)(?:\n```|$)/gi)].map(m => m[1]).filter(x => /<html[\s>]|<!doctype html/i.test(x));
-  return blocs.at(-1) || '';
-}
+const DESIGN_API = 'Put the page in a single ```html code block, complete from <!doctype html> to </html> (one block per direction when you give directions). MuxAI shows it.';
+const blocsHtml = texte => [...String(texte || '').matchAll(/```html[^\n]*\n([\s\S]*?)(?:\n```|$)/gi)].map(m => m[1]).filter(x => /<html[\s>]|<!doctype html/i.test(x));
+// A version is one answer: one page, or two or three directions shown side by side.
+const versionSuivante = conv => loadMsgs(conv.id).filter(m => (m.files || []).some(f => f.type === 'text/html')).length + 1;
 function fichierDesign(conv, texte) {
-  const html = blocHtml(texte);
-  if (!html || Buffer.byteLength(html) > FICHIER_OCTETS) return null;
-  const n = loadMsgs(conv.id).flatMap(m => m.files || []).filter(f => f.type === 'text/html').length + 1;
-  return stockerFichier(conv.id, `design-v${n}.html`, Buffer.from(html));
+  const blocs = blocsHtml(texte).filter(x => Buffer.byteLength(x) <= FICHIER_OCTETS).slice(-3);
+  if (!blocs.length) return [];
+  const n = versionSuivante(conv);
+  return blocs.map((x, i) => stockerFichier(conv.id, blocs.length > 1 ? `design-v${n}-${'abc'[i]}.html` : `design-v${n}.html`, Buffer.from(x)));
+}
+const pageDe = (conv, f) => { try { return Buffer.from(unseal(fs.readFileSync(path.join(FILE_DIR, conv.id, f.id), 'utf8')), 'base64'); } catch { return null; } };
+const fichierConv = (conv, fid) => /^[a-f0-9]{16}$/.test(String(fid || '')) && loadMsgs(conv.id).flatMap(m => m.files || []).find(x => x.id === fid) || null;
+/* The page the next answer starts from, when it is not the AI's own last one: a version edited by hand (text, tweaks),
+   a direction kept, or an older version picked in the canvas. */
+const BASE_MAX = 200 * 1024;
+function noteBase(conv, cli) {
+  const f = conv.design && conv.designBase && fichierConv(conv, conv.designBase);
+  const html = f && pageDe(conv, f);
+  if (!html || html.length > BASE_MAX) return '';
+  return `# Current design\nThe user edited this page by hand or picked it (${f.name}). Start from it, not from your previous version${cli ? ': first write it to design.html, then make the changes there' : ''}.\n\`\`\`html\n${html.toString('utf8')}\n\`\`\``;
+}
+/** The version the user picked before sending: kept as the base unless it is the AI's own last page. */
+function choisirBase(conv, fid) {
+  const msgs = loadMsgs(conv.id), f = fichierConv(conv, fid);
+  if (!f || f.type !== 'text/html') return;
+  const der = msgs.filter(m => (m.files || []).some(x => x.type === 'text/html')).at(-1);
+  const html = der ? der.files.filter(x => x.type === 'text/html') : [];
+  if (der && !der.manuel && html.length === 1 && html[0].id === fid) delete conv.designBase; else conv.designBase = fid;
+}
+
+/* PowerPoint export of a design: one slide per <section class="slide"> (or per h1/h2 part of a page), with its title
+   and its text as bullets, editable. Built here: a few XML parts in a zip, no library. */
+const CRC = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+const crc32 = b => { let c = 0xffffffff; for (const x of b) c = CRC[(c ^ x) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+function zip(entries) {
+  const loc = [], cen = []; let off = 0;
+  for (const [nom, contenu] of entries) {
+    const data = Buffer.from(contenu), comp = zlib.deflateRawSync(data), n = Buffer.from(nom), crc = crc32(data);
+    const h = Buffer.alloc(30); h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(0x0800, 6); h.writeUInt16LE(8, 8); h.writeUInt32LE(0x00210000, 10);
+    h.writeUInt32LE(crc, 14); h.writeUInt32LE(comp.length, 18); h.writeUInt32LE(data.length, 22); h.writeUInt16LE(n.length, 26);
+    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(0x0800, 8); c.writeUInt16LE(8, 10); c.writeUInt32LE(0x00210000, 12);
+    c.writeUInt32LE(crc, 16); c.writeUInt32LE(comp.length, 20); c.writeUInt32LE(data.length, 24); c.writeUInt16LE(n.length, 28); c.writeUInt32LE(off, 42);
+    loc.push(h, n, comp); cen.push(c, n); off += 30 + n.length + comp.length;
+  }
+  const cd = Buffer.concat(cen), e = Buffer.alloc(22);
+  e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(entries.length, 8); e.writeUInt16LE(entries.length, 10); e.writeUInt32LE(cd.length, 12); e.writeUInt32LE(off, 16);
+  return Buffer.concat([...loc, cd, e]);
+}
+const ENTITES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', mdash: '—', ndash: '–', hellip: '…', laquo: '«', raquo: '»', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', middot: '·', copy: '©', euro: '€', times: '×' };
+const texteHtml = s => String(s).replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]*>/g, ' ')
+  .replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (x, e) => { try { return e[0] === '#' ? String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : +e.slice(1)) : ENTITES[e.toLowerCase()] ?? x; } catch { return x; } })
+  .replace(/\s+/g, ' ').trim();
+function diapos(html) {
+  html = String(html).replace(/<(script|style|svg|template|noscript|head)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<!--[\s\S]*?-->/g, ' ');
+  const ouvre = /<(?:section|div|article)\b[^>]*\bclass\s*=\s*["'][^"']*\bslide\b[^"']*["'][^>]*>/gi;
+  const debuts = [...html.matchAll(ouvre)].map(m => m.index);
+  const parts = debuts.length ? debuts.map((d, i) => html.slice(d, debuts[i + 1])) : html.split(/(?=<h[12]\b)/i);
+  return parts.map(part => {
+    const blocs = [...part.matchAll(/<(h[1-6]|p|li|td|th|blockquote|figcaption|dt|dd|button|a)\b[^>]*>([\s\S]*?)<\/\1>/gi)].map(m => ({ tag: m[1].toLowerCase(), t: texteHtml(m[2]).slice(0, 300) })).filter(x => x.t);
+    const ti = blocs.findIndex(x => /^h[1-3]$/.test(x.tag));
+    const titre = ti >= 0 ? blocs[ti].t : '';
+    const vus = new Set([titre]), lignes = [];
+    for (const [i, x] of blocs.entries()) if (i !== ti && !vus.has(x.t)) { vus.add(x.t); lignes.push(x.t); }
+    return { titre, lignes: lignes.slice(0, 14) };
+  }).filter(d => d.titre || d.lignes.length).slice(0, 100);
+}
+const xmlEsc = s => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const NS = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"';
+const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/';
+const rels = l => XML + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + l.map(([id, type, cible]) => `<Relationship Id="${id}" Type="${type.startsWith('http') ? type : REL + type}" Target="${cible}"/>`).join('') + '</Relationships>';
+const ARBRE = '<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>';
+const boite = (id, nom, x, y, cx, cy, paras) => `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${nom}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${x}" y="${y}"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr><p:txBody><a:bodyPr wrap="square" rtlCol="0"><a:normAutofit/></a:bodyPr><a:lstStyle/>${paras}</p:txBody></p:sp>`;
+const THEME = XML + `<a:theme ${NS.split(' ')[0]} name="MuxAI"><a:themeElements><a:clrScheme name="MuxAI"><a:dk1><a:srgbClr val="111111"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1><a:dk2><a:srgbClr val="1F2937"/></a:dk2><a:lt2><a:srgbClr val="F3F4F6"/></a:lt2><a:accent1><a:srgbClr val="2563EB"/></a:accent1><a:accent2><a:srgbClr val="7C3AED"/></a:accent2><a:accent3><a:srgbClr val="059669"/></a:accent3><a:accent4><a:srgbClr val="D97706"/></a:accent4><a:accent5><a:srgbClr val="DC2626"/></a:accent5><a:accent6><a:srgbClr val="0891B2"/></a:accent6><a:hlink><a:srgbClr val="2563EB"/></a:hlink><a:folHlink><a:srgbClr val="7C3AED"/></a:folHlink></a:clrScheme><a:fontScheme name="MuxAI"><a:majorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont><a:minorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme><a:fmtScheme name="MuxAI"><a:fillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:fillStyleLst><a:lnStyleLst><a:ln w="6350"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="12700"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln><a:ln w="19050"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln></a:lnStyleLst><a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle><a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst><a:bgFillStyleLst><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:bgFillStyleLst></a:fmtScheme></a:themeElements><a:objectDefaults/><a:extraClrSchemeLst/></a:theme>`;
+function pptx(html) {
+  const l = diapos(html);
+  if (!l.length) bad('Nothing to present in this page');
+  const T = 'application/vnd.openxmlformats-officedocument.presentationml.';
+  const parts = [
+    ['[Content_Types].xml', XML + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+      + `<Override PartName="/ppt/presentation.xml" ContentType="${T}presentation.main+xml"/><Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="${T}slideMaster+xml"/><Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="${T}slideLayout+xml"/><Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>`
+      + l.map((d, i) => `<Override PartName="/ppt/slides/slide${i + 1}.xml" ContentType="${T}slide+xml"/>`).join('') + '</Types>'],
+    ['_rels/.rels', rels([['rId1', 'officeDocument', 'ppt/presentation.xml']])],
+    ['ppt/presentation.xml', XML + `<p:presentation ${NS}><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst>${l.map((d, i) => `<p:sldId id="${256 + i}" r:id="rId${i + 3}"/>`).join('')}</p:sldIdLst><p:sldSz cx="12192000" cy="6858000"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>`],
+    ['ppt/_rels/presentation.xml.rels', rels([['rId1', 'slideMaster', 'slideMasters/slideMaster1.xml'], ['rId2', 'theme', 'theme/theme1.xml'], ...l.map((d, i) => [`rId${i + 3}`, 'slide', `slides/slide${i + 1}.xml`])])],
+    ['ppt/slideMasters/slideMaster1.xml', XML + `<p:sldMaster ${NS}><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree>${ARBRE}</p:spTree></p:cSld><p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/><p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst></p:sldMaster>`],
+    ['ppt/slideMasters/_rels/slideMaster1.xml.rels', rels([['rId1', 'slideLayout', '../slideLayouts/slideLayout1.xml'], ['rId2', 'theme', '../theme/theme1.xml']])],
+    ['ppt/slideLayouts/slideLayout1.xml', XML + `<p:sldLayout ${NS} type="blank" preserve="1"><p:cSld name="Blank"><p:spTree>${ARBRE}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>`],
+    ['ppt/slideLayouts/_rels/slideLayout1.xml.rels', rels([['rId1', 'slideMaster', '../slideMasters/slideMaster1.xml']])],
+    ['ppt/theme/theme1.xml', THEME],
+  ];
+  l.forEach((d, i) => {
+    const titre = d.titre ? boite(2, 'Title', 609600, 457200, 10972800, 1143000, `<a:p><a:r><a:rPr lang="en-US" sz="3600" b="1" dirty="0"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill></a:rPr><a:t>${xmlEsc(d.titre)}</a:t></a:r></a:p>`) : '';
+    const corps = d.lignes.length ? boite(3, 'Text', 609600, 1752600, 10972800, 4572000, d.lignes.map(t => `<a:p><a:pPr marL="285750" indent="-285750"><a:buFont typeface="Arial"/><a:buChar char="•"/></a:pPr><a:r><a:rPr lang="en-US" sz="2000" dirty="0"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill></a:rPr><a:t>${xmlEsc(t)}</a:t></a:r></a:p>`).join('')) : '';
+    parts.push([`ppt/slides/slide${i + 1}.xml`, XML + `<p:sld ${NS}><p:cSld><p:spTree>${ARBRE}${titre}${corps}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`]);
+    parts.push([`ppt/slides/_rels/slide${i + 1}.xml.rels`, rels([['rId1', 'slideLayout', '../slideLayouts/slideLayout1.xml']])]);
+  });
+  return zip(parts);
 }
 
 /* ───────────── Images ─────────────
@@ -1131,6 +1222,8 @@ const pousseSurAppareil = p => { const d = p.deviceId && db.devices.find(x => x.
 const REPRISE = '[MuxAI: the user sent this while you were working, which interrupted your previous turn. Take it into account, then carry on with the task you were doing, from where you stopped (do not start over), unless this message changes or cancels it.]';
 function startRun(conv, msgs, agent, provider, model, regenerate, reprise = false) {
   const ac = new AbortController();
+  // Versions edited by hand are not answers of the AI: it gets them as « Current design » instead.
+  msgs = msgs.filter(m => !m.manuel);
   const head = { agentName: agent ? agent.name : '', providerType: provider.type, providerName: provider.name, model, modelLabel: modelLabel(provider, model) };
   const run = { msgId: newId(), text: '', tools: [], files: [], subs: new Set(), ac, head, debut: Date.now(), appareil: !!provider.deviceId };
   runs.set(conv.id, run);
@@ -1144,6 +1237,7 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
     project && project.context && `# Contexte du projet « ${project.name} »\n${project.context}`,
     project && project.repo && CLI.has(provider.type) && pousseSurAppareil(provider) && db.github.token && PUSH_NOTE,
     conv.design ? DESIGN_BASE + '\n' + (CLI.has(provider.type) ? DESIGN_CLI : DESIGN_API) : DESIGN_AUTO + (CLI.has(provider.type) ? DESIGN_AUTO_CLI : DESIGN_AUTO_API),
+    noteBase(conv, CLI.has(provider.type)),
     IMAGES && db.imagers.length > 0 && IMAGE_NOTE(db.imagers[0]),
     QUESTIONS_NOTE,
   ].filter(Boolean).join('\n\n');
@@ -1187,10 +1281,12 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
     // Design: an AI without file tools gives its page as an html block, kept as the next version of the design.
     if (!error && db.convs.includes(conv)) {
       // The AI opened the canvas by itself (design.html written, or a whole page given): the conversation becomes a design.
-      if (!conv.design && (message.files || []).some(f => /^design\.html$/i.test(f.name))) conv.design = true;
+      if (!conv.design && (message.files || []).some(f => /^design(-[a-z0-9]+)?\.html$/i.test(f.name))) conv.design = true;
       if (!(message.files || []).some(f => f.type === 'text/html')) {
-        try { const f = fichierDesign(conv, run.text); if (f) { message.files = [...(message.files || []), f]; conv.design = true; } } catch (e) { console.log('[design]', e.message); }
+        try { const f = fichierDesign(conv, run.text); if (f.length) { message.files = [...(message.files || []), ...f]; conv.design = true; } } catch (e) { console.log('[design]', e.message); }
       }
+      // A new page from the AI: it is the base from now on.
+      if ((message.files || []).some(f => f.type === 'text/html')) delete conv.designBase;
     }
     // Images the AI asked for: generated now, while the reply still shows as running, then attached to it.
     const demandes = IMAGES && !ac.signal.aborted && db.imagers.length && db.convs.includes(conv) ? blocsImage(run.text) : [];
@@ -2496,7 +2592,7 @@ R('POST', '/api/conversations', c => {
   db.convs.push(conv); saveMsgs(conv.id, []); save(); return convView(conv);
 });
 R('POST', '/api/conversations/:id/titre', async c => { const conv = own(db.convs, c); if (runs.has(conv.id)) bad('Wait for the answer to finish'); await renommer(conv, c.user); return convView(conv); });
-R('GET', '/api/conversations/:id', c => { const conv = own(db.convs, c); return { conv: convView(conv), messages: loadMsgs(conv.id) }; });
+R('GET', '/api/conversations/:id', c => { const conv = own(db.convs, c); return { conv: convView(conv), messages: loadMsgs(conv.id), partages: partagesDe(conv) }; });
 R('PATCH', '/api/conversations/:id', c => {
   const conv = own(db.convs, c);
   if ('title' in c.body) { conv.title = str(c.body.title, 120); delete conv.titreAuto; }
@@ -2514,26 +2610,62 @@ R('PATCH', '/api/conversations/:id', c => {
   save(); return convView(conv);
 });
 /* A file of the conversation, for its owner only. Never rendered as a page on this origin: images are shown, everything else is downloaded, in a sandbox. */
-/* « Commenter » in the design canvas: a small script added to the page shown in the canvas. Inert until MuxAI's
-   window asks for it; then a tap on an element outlines it and sends its tag and first words to the parent window.
-   The page stays in its sandbox (opaque origin): nothing of MuxAI is reachable from it. */
-const PICK_JS = `<script>(()=>{let on=false,cur=null;const st=document.createElement('style');st.textContent='[data-muxai-pick]{outline:2px solid #0a84ff!important;outline-offset:2px!important;cursor:pointer!important}';
-const mark=e=>{if(cur)cur.removeAttribute('data-muxai-pick');cur=e;if(e)e.setAttribute('data-muxai-pick','')};
-addEventListener('message',e=>{if(e.source!==parent||!e.data||e.data.muxai!=='pick')return;on=!!e.data.on;if(on)document.head.append(st);else{st.remove();mark(null)}});
-addEventListener('pointerover',e=>{if(on)mark(e.target)},true);
-addEventListener('click',e=>{if(!on)return;e.preventDefault();e.stopPropagation();const t=e.target;on=false;st.remove();mark(null);
-parent.postMessage({muxai:'picked',tag:t.tagName,text:(t.innerText||t.getAttribute('aria-label')||t.getAttribute('alt')||'').trim().slice(0,120)},'*')},true)})();</script>`;
+/* The design tools, added to the page shown in the canvas (never to the file itself): inert until MuxAI's window asks.
+   « Commenter »: a tap outlines an element and sends back its tag and first words. « Modifier le texte »: the text
+   becomes editable and the page is sent back, cleaned of these tools, to be kept as a new version. Tweaks: the CSS
+   custom properties the page lists in #muxai-tweaks, changed live. ?present=1 shows its .slide sections one at a
+   time, ?print=1 prints them one per page (PDF). The page stays in its sandbox (opaque origin): nothing of MuxAI is
+   reachable from it, and it only talks to the window that shows it. */
+const DESIGN_JS = String.raw`<script id="muxai-js">(()=>{const q=new URLSearchParams(location.search),de=document.documentElement,P=parent!==window?parent:null,send=m=>{if(P)P.postMessage(m,'*')};
+const css=t=>{const s=document.createElement('style');s.setAttribute('data-muxai','');s.textContent=t;return s};
+const stPick=css('[data-muxai-pick]{outline:2px solid #0a84ff!important;outline-offset:2px!important;cursor:pointer!important}');
+const stEdit=css('[data-muxai-ed]{cursor:text!important}[data-muxai-ed]:hover,[data-muxai-ed]:focus{outline:2px dashed #0a84ff!important;outline-offset:2px!important}');
+let pick=false,edit=false,cur=null;const mark=e=>{if(cur)cur.removeAttribute('data-muxai-pick');cur=e;if(e)e.setAttribute('data-muxai-pick','')};
+const TXT='h1,h2,h3,h4,h5,h6,p,li,a,button,label,td,th,dt,dd,figcaption,blockquote,caption,legend,summary,small,strong,em,b,i,span,div';
+const aTexte=e=>[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim());
+function setEdit(on){edit=on;if(on){document.head.append(stEdit);for(const e of document.body.querySelectorAll(TXT))if(aTexte(e)&&!e.closest('[contenteditable]'))e.setAttribute('contenteditable','true'),e.setAttribute('data-muxai-ed','')}
+else{stEdit.remove();for(const e of document.querySelectorAll('[data-muxai-ed]'))e.removeAttribute('contenteditable'),e.removeAttribute('data-muxai-ed')}}
+let tw=[];try{const j=document.getElementById('muxai-tweaks');if(j)tw=JSON.parse(j.textContent)}catch{}
+tw=(Array.isArray(tw)?tw:[]).filter(t=>t&&typeof t.var==='string'&&/^--[\w-]{1,40}$/.test(t.var)).slice(0,12);
+const ok=(t,v)=>t.type==='color'?(/^#[0-9a-f]{3,8}$/i.test(v)?v:null):Array.isArray(t.options)?(t.options.includes(v)?v:null):(Number.isFinite(+v)?+v:null);
+const pose=(t,v)=>de.style.setProperty(t.var,typeof v==='number'?v+String(t.unit||''):String(v));
+for(const t of tw)if(ok(t,t.value)!==null)pose(t,ok(t,t.value));
+function page(){const d=de.cloneNode(true);d.querySelectorAll('#muxai-js,[data-muxai]').forEach(e=>e.remove());
+d.querySelectorAll('[data-muxai-ed]').forEach(e=>{e.removeAttribute('contenteditable');e.removeAttribute('data-muxai-ed')});d.querySelectorAll('[data-muxai-pick]').forEach(e=>e.removeAttribute('data-muxai-pick'));
+for(const t of tw)d.style.removeProperty(t.var);if(!d.getAttribute('style'))d.removeAttribute('style');
+const j=d.querySelector('#muxai-tweaks');if(j)j.textContent=JSON.stringify(tw.map(({cur,...t})=>({...t,value:cur??t.value}))).replace(/</g,'\\u003c');
+return '<!doctype html>\n'+d.outerHTML}
+const slides=[...document.querySelectorAll('.slide')];let i=0,pres=false;
+function voir(){slides.forEach((e,k)=>e.classList.toggle('muxai-on',k===i));const s=Math.min(innerWidth/1280,innerHeight/720);de.style.setProperty('--muxai-s',s);send({muxai:'slide',i,n:slides.length})}
+const go=d=>{if(!pres||!slides.length)return;i=Math.max(0,Math.min(slides.length-1,d==='debut'?0:d==='fin'?slides.length-1:i+d));voir()};
+function presenter(){pres=true;if(!slides.length)return send({muxai:'slide',i:0,n:0});
+document.head.append(css('html{background:#111!important}html,body{height:100%!important;overflow:hidden!important}body{visibility:hidden!important}.slide{position:fixed!important;left:50%!important;top:50%!important;width:1280px!important;height:720px!important;max-width:none!important;margin:0!important;box-sizing:border-box!important;overflow:hidden!important;transform:translate(-50%,-50%) scale(var(--muxai-s,1))!important;visibility:hidden!important}.slide.muxai-on{visibility:visible!important}'));
+const bg=getComputedStyle(document.body).backgroundColor;for(const e of slides)if(/rgba\(0, 0, 0, 0\)|transparent/.test(getComputedStyle(e).backgroundColor))e.style.backgroundColor=/rgba\(0, 0, 0, 0\)|transparent/.test(bg)?'#fff':bg;
+addEventListener('resize',voir);addEventListener('keydown',e=>{const k={ArrowRight:1,ArrowDown:1,PageDown:1,' ':1,ArrowLeft:-1,ArrowUp:-1,PageUp:-1,Home:'debut',End:'fin'}[e.key];if(k!==undefined){e.preventDefault();go(k)}else if(e.key==='Escape')send({muxai:'fin'})});
+addEventListener('click',e=>{if(e.target.closest('a,button,input,select,textarea'))return;go(e.clientX>innerWidth/3?1:-1)});voir()}
+addEventListener('message',e=>{const d=e.data;if(e.source!==parent||!d||typeof d!=='object')return;
+if(d.muxai==='pick'){pick=!!d.on;if(pick)document.head.append(stPick);else{stPick.remove();mark(null)}}
+else if(d.muxai==='edit')setEdit(!!d.on);else if(d.muxai==='save')send({muxai:'html',html:page()});
+else if(d.muxai==='tweak'){const t=tw.find(x=>x.var===d.var),v=t&&ok(t,d.value);if(v!==null&&v!==undefined){t.cur=v;pose(t,v)}}
+else if(d.muxai==='go')go(d.d)});
+addEventListener('pointerover',e=>{if(pick)mark(e.target)},true);
+addEventListener('click',e=>{if(edit&&e.target.closest('a,button,[onclick]')){e.preventDefault();return}if(!pick)return;e.preventDefault();e.stopPropagation();const t=e.target;pick=false;stPick.remove();mark(null);
+send({muxai:'picked',tag:t.tagName,text:(t.innerText||t.getAttribute('aria-label')||t.getAttribute('alt')||'').trim().slice(0,120)})},true);
+addEventListener('submit',e=>{if(edit)e.preventDefault()},true);
+send({muxai:'tweaks',list:tw.map(({var:v,label,type,min,max,step,unit,value,options})=>({var:v,label,type,min,max,step,unit,value,options}))});
+if(q.get('present')==='1')presenter();
+if(q.get('print')==='1'){document.head.append(css('*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}'+(slides.length?'@page{size:1280px 720px;margin:0}html,body{margin:0!important;padding:0!important}.slide{width:1280px!important;height:720px!important;margin:0!important;box-sizing:border-box!important;overflow:hidden!important;break-after:page;page-break-after:always}':'')));if(document.readyState==='complete')setTimeout(print,300);else addEventListener('load',()=>setTimeout(print,300))}})();</script>`;
 R('GET', '/api/conversations/:id/fichiers/:fid', c => {
   const conv = own(db.convs, c), fid = String(c.p.fid || '');
   const f = /^[a-f0-9]{16}$/.test(fid) && loadMsgs(conv.id).flatMap(m => m.files || []).find(x => x.id === fid);
   if (!f) bad('Not found', 404);
-  let data; try { data = Buffer.from(unseal(fs.readFileSync(path.join(FILE_DIR, conv.id, fid), 'utf8')), 'base64'); } catch { bad('Not found', 404); }
+  let data = pageDe(conv, f) || bad('Not found', 404);
   const voir = c.query.get('voir') === '1';
   const image = voir && (IMAGE_SURE.has(f.type) || f.type === 'image/svg+xml');
   // An HTML page is previewed like an artifact: in a frame of MuxAI, but sandboxed without same-origin, so its scripts
   // run in an opaque origin that cannot read MuxAI's cookies, storage or API.
   const page = voir && f.type === 'text/html';
-  if (page && c.query.get('pick') === '1') data = Buffer.concat([data, Buffer.from(PICK_JS)]);
+  if (page && ['pick', 'present', 'print'].some(k => c.query.get(k) === '1')) data = Buffer.concat([data, Buffer.from(DESIGN_JS)]);
   c.res.writeHead(200, {
     'Content-Type': page ? 'text/html; charset=utf-8' : image ? f.type : 'application/octet-stream', 'Content-Length': data.length, 'X-Content-Type-Options': 'nosniff',
     'Content-Security-Policy': page ? "sandbox allow-scripts allow-forms allow-popups allow-modals; default-src * data: blob: 'unsafe-inline' 'unsafe-eval'; frame-ancestors 'self'" : "default-src 'none'; style-src 'unsafe-inline'; sandbox",
@@ -2544,9 +2676,72 @@ R('GET', '/api/conversations/:id/fichiers/:fid', c => {
   c.res.end(data);
   return RAW;
 });
+/* A version made by hand in the canvas (text edited, tweaks set): kept as the next version, and as the page the AI
+   starts from next time. Not an answer of the AI: it is never sent to it as one. */
+R('POST', '/api/conversations/:id/design', c => {
+  const conv = own(db.convs, c);
+  if (runs.has(conv.id)) bad('Wait for the answer to finish', 409);
+  const html = typeof c.body.html === 'string' ? c.body.html : '';
+  if (!/^\s*<!doctype html/i.test(html)) bad('Invalid page');
+  if (Buffer.byteLength(html) > FICHIER_OCTETS) bad('Page too large', 413);
+  const f = stockerFichier(conv.id, `design-v${versionSuivante(conv)}.html`, Buffer.from(html));
+  const msgs = loadMsgs(conv.id), message = { id: newId(), role: 'assistant', manuel: true, content: '', files: [f], ts: Date.now() };
+  msgs.push(message); saveMsgs(conv.id, msgs);
+  Object.assign(conv, { design: true, designBase: f.id, updatedAt: Date.now() }); save();
+  return { message, conv: convView(conv) };
+}, { max: FICHIER_OCTETS * 2 });
+/* PowerPoint export of a design version (its slides, editable text). */
+R('GET', '/api/conversations/:id/fichiers/:fid/pptx', c => {
+  const conv = own(db.convs, c), f = fichierConv(conv, c.p.fid);
+  const html = f && f.type === 'text/html' && pageDe(conv, f);
+  if (!html) bad('Not found', 404);
+  const out = pptx(html.toString('utf8')), nom = f.name.replace(/\.html?$/i, '') + '.pptx';
+  c.res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.presentationml.presentation', 'Content-Length': out.length, 'Cache-Control': 'private, no-store', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(nom)}` });
+  c.res.end(out);
+  return RAW;
+});
+/* Read-only link to one design version: a random 256-bit token, revocable, that shows that page alone (sandboxed,
+   not indexed). Nothing else of the conversation or of MuxAI is reachable with it. */
+const PARTAGES_MAX = 200;
+const partagesDe = conv => db.partages.filter(x => x.convId === conv.id).map(x => ({ fid: x.fid, token: x.token }));
+R('POST', '/api/conversations/:id/fichiers/:fid/partage', c => {
+  const conv = own(db.convs, c), f = fichierConv(conv, c.p.fid);
+  if (!f || f.type !== 'text/html') bad('Not found', 404);
+  let p = db.partages.find(x => x.convId === conv.id && x.fid === f.id);
+  if (!p) {
+    if (db.partages.filter(x => x.userId === c.user.id).length >= PARTAGES_MAX) bad('Too many shared links');
+    p = { token: crypto.randomBytes(32).toString('base64url'), convId: conv.id, fid: f.id, userId: c.user.id, ts: Date.now() };
+    db.partages.push(p); save();
+    audit('design.partage', { compte: c.user.name, conv: conv.id, fichier: f.id });
+  }
+  return { partages: partagesDe(conv) };
+});
+R('DELETE', '/api/conversations/:id/fichiers/:fid/partage', c => {
+  const conv = own(db.convs, c), avant = db.partages.length;
+  db.partages = db.partages.filter(x => !(x.convId === conv.id && x.fid === c.p.fid));
+  if (db.partages.length !== avant) { save(); audit('design.partage.fin', { compte: c.user.name, conv: conv.id, fichier: c.p.fid }); }
+  return { partages: partagesDe(conv) };
+});
+function pagePartagee(req, res, token, present) {
+  const ip = 'ip:' + clientIp(req); throttle(ip);
+  const h = Buffer.from(sha(token));
+  const p = db.partages.find(x => crypto.timingSafeEqual(Buffer.from(sha(x.token)), h));
+  const conv = p && db.convs.find(x => x.id === p.convId && x.userId === p.userId);
+  const f = conv && fichierConv(conv, p.fid);
+  let data = f && f.type === 'text/html' && pageDe(conv, f);
+  if (!data) { failed(ip); bad('Not found', 404); }
+  if (present) data = Buffer.concat([data, Buffer.from(DESIGN_JS)]);
+  res.writeHead(200, {
+    'Content-Type': 'text/html; charset=utf-8', 'Content-Length': data.length,
+    'Content-Security-Policy': "sandbox allow-scripts allow-forms allow-popups allow-modals; default-src * data: blob: 'unsafe-inline' 'unsafe-eval'; frame-ancestors 'none'",
+    'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'private, no-store',
+  });
+  res.end(data);
+}
 R('DELETE', '/api/conversations/:id', c => {
   const conv = own(db.convs, c);
   db.convs = db.convs.filter(x => x !== conv);
+  db.partages = db.partages.filter(x => x.convId !== conv.id);
   runs.get(conv.id)?.ac.abort();
   fs.rmSync(convPath(conv.id), { force: true });
   fs.rmSync(path.join(FILE_DIR, conv.id), { recursive: true, force: true });
@@ -2558,6 +2753,7 @@ const codeAttendu = user => (db.validations || []).some(v => v.userId === user.i
 const ressembleCode = (user, texte) => /^\s*\d{6}\s*$/.test(String(texte || '')) && codeAttendu(user);
 R('POST', '/api/conversations/:id/messages', async c => {
   const conv = own(db.convs, c), b = c.body;
+  if (conv.design && typeof b.designFid === 'string') choisirBase(conv, b.designFid);
   if (!b.regenerate && !b.forcer && ressembleCode(c.user, b.content)) bad('This looks like a validation code: it was not sent to the AI. Type it in the validation box above the message field.', 409);
   if (runs.has(conv.id)) {
     if (b.regenerate) bad('A reply is already running in this conversation', 409);
@@ -2587,6 +2783,7 @@ R('POST', '/api/conversations/:id/messages', async c => {
   if (horsLigne(provider)) bad('{machine} is offline: MuxAI waits for it and runs nothing elsewhere', 409, { machine: db.devices.find(d => d.id === provider.deviceId).name });
   const msgs = loadMsgs(conv.id), regenerate = !!b.regenerate;
   if (regenerate) {
+    if (msgs.at(-1)?.manuel) bad('The last version was edited by hand: send a message instead', 409);
     while (msgs.length && msgs.at(-1).role === 'assistant') msgs.pop();
     if (!msgs.length) bad('Nothing to regenerate');
   } else {
@@ -3050,6 +3247,9 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
       return res.end(fs.readFileSync(AGENT_JS));
     }
+    // A design shared read-only (« Partager »): its token is the only key.
+    const mp = req.method === 'GET' && /^\/p\/([\w-]{43})$/.exec(url.pathname);
+    if (mp) return pagePartagee(req, res, mp[1], url.searchParams.get('present') === '1');
     // muxai-push, fetched by the device agent (version 7 and later) and put in its CLIs' PATH. No secret inside.
     if (req.method === 'GET' && url.pathname === '/muxai-push.js') {
       res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
