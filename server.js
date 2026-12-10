@@ -231,7 +231,7 @@ function bootData(user) {
     devices: isAdmin(user) ? db.devices.map(deviceView) : [],
     mcps: isAdmin(user) ? db.mcps.map(mcpView) : [],
     github: isAdmin(user) ? ghView() : null,
-    imagers: db.imagers.map(g => imagerView(g, user)),
+    imagers: IMAGES ? db.imagers.map(g => imagerView(g, user)) : [],
     validations: (db.validations || []).filter(v => v.userId === user.id && statutDe(v) === 'attente').length,
   };
 }
@@ -758,6 +758,10 @@ function questionsEnTexte(t) {
     }).join('\n\n');
   });
 }
+/* Outside design mode the AI may open the canvas by itself when it is asked for a page or a screen. */
+const DESIGN_AUTO = '# Design canvas\nWhen the user asks you to design or mock up a page, an app screen, an interface or a dashboard (not code for an existing project), open the design canvas: deliver the WHOLE page as one self-contained HTML file (inline CSS and JS, no external script, stylesheet, font or image). ';
+const DESIGN_AUTO_CLI = 'Write it to design.html in the working folder: MuxAI shows it live next to the chat and the conversation becomes a design.';
+const DESIGN_AUTO_API = 'Put it in a single ```html code block, complete from <!doctype html> to </html>: MuxAI shows it live next to the chat and the conversation becomes a design.';
 const DESIGN_API = 'Put the page in a single ```html code block, complete from <!doctype html> to </html>. MuxAI shows it.';
 function blocHtml(texte) {
   const blocs = [...String(texte || '').matchAll(/```html[^\n]*\n([\s\S]*?)(?:\n```|$)/gi)].map(m => m[1]).filter(x => /<html[\s>]|<!doctype html/i.test(x));
@@ -774,6 +778,10 @@ function fichierDesign(conv, texte) {
    Image generators set by an administrator: a ComfyUI server (its default text-to-image graph, or a workflow exported
    with « Export (API) » and {{prompt}} placeholders) or an OpenAI-compatible images API. MuxAI calls them itself, so
    every AI can ask for an image (an `image` block in its answer), and so can the person (/image, the Images page). */
+/* Image generation is switched off for now: no Images page, no image note for the AIs, the routes answer 404.
+   MUXAI_IMAGES=1 turns it back on (kept for the tests and for a later release). */
+const IMAGES = process.env.MUXAI_IMAGES === '1';
+const sansImages = () => IMAGES || bad('Not found', 404);
 const IMAGE_DELAI = 10 * 60000, IMAGE_OCTETS = 20 * 1024 * 1024, IMAGES_MAX = 4;
 const imagerView = (g, user) => { if (!isAdmin(user)) return { id: g.id, name: g.name, type: g.type }; const { apiKey, ...r } = g; return { ...r, hasKey: !!apiKey }; };
 function urlServeur(v) {
@@ -1135,8 +1143,8 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
     project && project.instructions && `# Instructions du projet « ${project.name} »\n${project.instructions}`,
     project && project.context && `# Contexte du projet « ${project.name} »\n${project.context}`,
     project && project.repo && CLI.has(provider.type) && pousseSurAppareil(provider) && db.github.token && PUSH_NOTE,
-    conv.design && DESIGN_BASE + '\n' + (CLI.has(provider.type) ? DESIGN_CLI : DESIGN_API),
-    db.imagers.length > 0 && IMAGE_NOTE(db.imagers[0]),
+    conv.design ? DESIGN_BASE + '\n' + (CLI.has(provider.type) ? DESIGN_CLI : DESIGN_API) : DESIGN_AUTO + (CLI.has(provider.type) ? DESIGN_AUTO_CLI : DESIGN_AUTO_API),
+    IMAGES && db.imagers.length > 0 && IMAGE_NOTE(db.imagers[0]),
     QUESTIONS_NOTE,
   ].filter(Boolean).join('\n\n');
   const avecSkills = [system, texteSkills(conv)].filter(Boolean).join('\n\n');
@@ -1177,11 +1185,15 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
     // What the agent wrote comes back with the answer: kept with the conversation, downloadable, sent to Telegram as a link.
     if (run.files.length && db.convs.includes(conv)) { try { const f = await recupererFichiers(provider, conv, run.files, job.cwd); if (f.length) message.files = f; } catch (e) { console.log('[fichiers]', e.message); } }
     // Design: an AI without file tools gives its page as an html block, kept as the next version of the design.
-    if (conv.design && !error && db.convs.includes(conv) && !(message.files || []).some(f => f.type === 'text/html')) {
-      try { const f = fichierDesign(conv, run.text); if (f) message.files = [...(message.files || []), f]; } catch (e) { console.log('[design]', e.message); }
+    if (!error && db.convs.includes(conv)) {
+      // The AI opened the canvas by itself (design.html written, or a whole page given): the conversation becomes a design.
+      if (!conv.design && (message.files || []).some(f => /^design\.html$/i.test(f.name))) conv.design = true;
+      if (!(message.files || []).some(f => f.type === 'text/html')) {
+        try { const f = fichierDesign(conv, run.text); if (f) { message.files = [...(message.files || []), f]; conv.design = true; } } catch (e) { console.log('[design]', e.message); }
+      }
     }
     // Images the AI asked for: generated now, while the reply still shows as running, then attached to it.
-    const demandes = !ac.signal.aborted && db.imagers.length && db.convs.includes(conv) ? blocsImage(run.text) : [];
+    const demandes = IMAGES && !ac.signal.aborted && db.imagers.length && db.convs.includes(conv) ? blocsImage(run.text) : [];
     for (const d of demandes) {
       const g = db.imagers[0];
       let p; try { p = paramsImage(d, g); } catch { continue; }
@@ -2609,27 +2621,27 @@ function texteSkillsChemins(conv, chemins) {
   return `# Skills enabled for this conversation\nEach skill is a folder on this machine. Before working on a request it covers, read its SKILL.md and follow it; open its other files when SKILL.md points to them.\n${choisis.map(k => `- ${k.titre}: ${chemins[k.id]}/SKILL.md${k.description ? ` (${k.description})` : ''}`).join('\n')}`;
 }
 /* Images: generators (admin), the studio conversation of each person, and one generation in a conversation. */
-R('GET', '/api/images', c => db.imagers.map(g => imagerView(g, c.user)));
-R('POST', '/api/images', c => {
+R('GET', '/api/images', c => { sansImages(); return db.imagers.map(g => imagerView(g, c.user)); });
+R('POST', '/api/images', c => { sansImages();
   const type = ['comfyui', 'openai'].includes(c.body.type) ? c.body.type : bad('Unknown type');
   const g = imagerFields(c.body, { id: newId(), type, name: '', url: '' });
   if (!g.name) bad('Name required');
   if (!g.url) bad('URL required');
   db.imagers.push(g); save(); audit('images.generateur', { par: c.user.name, type, nom: g.name }); return imagerView(g, c.user);
 }, { admin: true });
-R('PATCH', '/api/images/:id', c => { const g = imagerFields(c.body, any(db.imagers, c)); save(); return imagerView(g, c.user); }, { admin: true });
-R('DELETE', '/api/images/:id', c => { const g = any(db.imagers, c); db.imagers = db.imagers.filter(x => x !== g); save(); audit('images.retire', { par: c.user.name, nom: g.name }); return { ok: true }; }, { admin: true });
-R('GET', '/api/images/:id/modeles', async c => {
+R('PATCH', '/api/images/:id', c => { sansImages(); const g = imagerFields(c.body, any(db.imagers, c)); save(); return imagerView(g, c.user); }, { admin: true });
+R('DELETE', '/api/images/:id', c => { sansImages(); const g = any(db.imagers, c); db.imagers = db.imagers.filter(x => x !== g); save(); audit('images.retire', { par: c.user.name, nom: g.name }); return { ok: true }; }, { admin: true });
+R('GET', '/api/images/:id/modeles', async c => { sansImages();
   const g = any(db.imagers, c);
   if (g.type !== 'comfyui') return { modeles: g.model ? [g.model] : [] };
   return { modeles: await comfyModeles(g, AbortSignal.timeout(15000)) };
 });
-R('POST', '/api/images/studio', c => {
+R('POST', '/api/images/studio', c => { sansImages();
   let conv = db.convs.find(x => x.userId === c.user.id && x.studio);
   if (!conv) { conv = { id: newId(), userId: c.user.id, title: 'Images', studio: true, createdAt: Date.now(), updatedAt: Date.now(), projectId: null, agentId: null }; db.convs.push(conv); saveMsgs(conv.id, []); save(); }
   return convView(conv);
 });
-R('POST', '/api/conversations/:id/images', c => {
+R('POST', '/api/conversations/:id/images', c => { sansImages();
   const conv = own(db.convs, c);
   if (runs.has(conv.id)) bad('A reply is already running in this conversation', 409);
   const g = (c.body.imagerId ? db.imagers.find(x => x.id === c.body.imagerId) : db.imagers[0]) || bad('No image generator: an administrator adds one in Images', 404);

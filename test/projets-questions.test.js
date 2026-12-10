@@ -6,13 +6,13 @@ const { spawn } = require('node:child_process');
 const http = require('node:http');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 
-let systeme = '';
+let systeme = '', reponse = '';
 const ollama = http.createServer((rq, rs) => {
   let b = ''; rq.on('data', d => { b += d; }); rq.on('end', () => {
     if (rq.url === '/api/tags') { rs.writeHead(200, { 'Content-Type': 'application/json' }); return rs.end(JSON.stringify({ models: [{ name: 'essai' }] })); }
     systeme = ((JSON.parse(b || '{}').messages || []).find(m => m.role === 'system') || {}).content || '';
     rs.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
-    rs.end(JSON.stringify({ message: { content: 'Deux questions.\n```questions\n{"questions":[{"question":"Which layout?","options":["Sidebar","Top bar"]}]}\n```' } }) + '\n' + JSON.stringify({ done: true }) + '\n');
+    rs.end(JSON.stringify({ message: { content: reponse || 'Deux questions.\n```questions\n{"questions":[{"question":"Which layout?","options":["Sidebar","Top bar"]}]}\n```' } }) + '\n' + JSON.stringify({ done: true }) + '\n');
   });
 });
 let proc, base, cookie, prov;
@@ -53,4 +53,23 @@ test('toutes les IA savent poser des questions en formulaire', async () => {
   assert.match(systeme, /# Asking questions/); assert.match(systeme, /```questions/);
   const fin = t.split('\n').filter(l => l.startsWith('data: ')).map(l => JSON.parse(l.slice(6))).find(e => e.t === 'done').message;
   assert.match(fin.content, /```questions\n\{"questions"/, 'le bloc est gardé tel quel : l’interface en fait le formulaire');
+});
+
+test('l’IA ouvre le design toute seule quand elle rend une page entière', async () => {
+  const conv = (await req('POST', '/api/conversations', {})).corps;
+  assert.equal(conv.design, false);
+  reponse = 'Voici la page.\n```html\n<!doctype html><html><body><h1>Accueil</h1></body></html>\n```';
+  const t = await (await fetch(base + `/api/conversations/${conv.id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json', cookie }, body: JSON.stringify({ content: 'dessine une page d’accueil', providerId: prov.id, model: 'essai' }) })).text();
+  reponse = '';
+  assert.match(systeme, /# Design canvas/, 'hors mode design, l’IA sait qu’elle peut ouvrir le canevas');
+  const fin = t.split('\n').filter(l => l.startsWith('data: ')).map(l => JSON.parse(l.slice(6))).find(e => e.t === 'done').message;
+  assert.ok((fin.files || []).some(f => f.type === 'text/html'), 'la page devient la première version');
+  assert.equal((await req('GET', '/api/conversations/' + conv.id)).corps.conv.design, true);
+});
+
+test('la génération d’images est coupée pour l’instant', async () => {
+  assert.equal((await req('GET', '/api/images')).code, 404);
+  assert.equal((await req('POST', '/api/images', { type: 'comfyui', name: 'X', url: 'http://192.0.2.10:8188' })).code, 404);
+  assert.deepEqual((await req('GET', '/api/boot')).corps.imagers, []);
+  assert.doesNotMatch(systeme, /# Images/);
 });

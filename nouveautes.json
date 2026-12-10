@@ -3,7 +3,9 @@
     "version": "0.27.1",
     "date": "2026-12-10",
     "points": [
-      "Phone: « Hold to approve » works on the first try. The hold follows your finger even if it slides a little or the keyboard closes, the bar no longer refreshes under your finger, and the phone vibrates when it is approved."
+      "Phone: « Hold to approve » works on the first try. The hold follows your finger even if it slides a little or the keyboard closes, the bar no longer refreshes under your finger, and the phone vibrates when it is approved.",
+      "Design: no more « New design » in the side menu. Turn design on from the + menu (« Design »), or just ask for a page or a screen: the AI opens the canvas by itself.",
+      "Image generation is switched off for now (the Images page is gone); it will come back in a later version."
     ]
   },
   {

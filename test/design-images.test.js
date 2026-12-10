@@ -61,7 +61,7 @@ async function message(conv, content) {
 before(async () => {
   for (const s of [ollama, comfy, oai]) await new Promise(r => s.listen(0, '127.0.0.1', r));
   const port = await new Promise(r => { const x = require('node:net').createServer().listen(0, '127.0.0.1', () => { const n = x.address().port; x.close(() => r(n)); }); });
-  proc = spawn(process.execPath, [path.join(racine, 'server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', MUXAI_DATA: fs.mkdtempSync(path.join(os.tmpdir(), 'muxai-design-')) }, stdio: ['ignore', 'pipe', 'inherit'] });
+  proc = spawn(process.execPath, [path.join(racine, 'server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', MUXAI_IMAGES: '1', MUXAI_DATA: fs.mkdtempSync(path.join(os.tmpdir(), 'muxai-design-')) }, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise((ok, ko) => { let s = ''; proc.stdout.on('data', d => { s += d; if (s.includes('écoute')) setTimeout(ok, 150); }); proc.on('exit', c => ko(new Error('arrêt ' + c))); });
   base = 'http://127.0.0.1:' + port;
   const r = await fetch(base + '/api/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'admin', password: 'mot-de-passe-solide-1' }) });
@@ -86,10 +86,12 @@ test('design : l’IA sans outils de fichiers donne un bloc html, gardé comme v
   const page = await fetch(base + `/api/conversations/${conv.id}/fichiers/${m2.files[0].id}?voir=1`, { headers: { cookie } });
   assert.match(await page.text(), /<h1>v2<\/h1>/);
   assert.match(page.headers.get('content-security-policy'), /^sandbox /, 'le design tourne dans un bac à sable, jamais sur l’origine de MuxAI');
-  // A normal conversation: no design note, an html block stays text.
+  // A normal conversation: no design note; a snippet stays text (only a whole page opens the canvas).
   const autre = (await req('POST', '/api/conversations', {})).corps;
-  const m3 = await message(autre, 'un exemple de page');
+  reponse = 'Un bouton :\n```html\n<button>OK</button>\n```';
+  const m3 = await message(autre, 'un exemple de bouton');
   assert.doesNotMatch(systeme, /Design mode/); assert.equal(m3.files, undefined);
+  assert.equal((await req('GET', '/api/conversations/' + autre.id)).corps.conv.design, false);
 });
 
 test('images : seul un administrateur règle un générateur ; la clé ne revient jamais', async () => {

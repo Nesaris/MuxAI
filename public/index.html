@@ -979,9 +979,7 @@ function renderSide() {
       searchTimer = setTimeout(async () => { try { S.results = v ? await api('GET', '/api/conversations?q=' + encodeURIComponent(v)) : null; drawRecents(); } catch (ex) { toast(ex.message); } }, 220);
     } })),
     h('nav', {},
-      navItem('edit', 'Nouveau chat', 'new', S.view === 'chat' && !S.cur && !S.draftDesign),
-      h('button', { class: 'item' + (S.view === 'chat' && !S.cur && S.draftDesign ? ' on' : ''), type: 'button', onclick: () => newChat(undefined, true) }, icon('design'), 'Nouveau design'),
-      navItem('image', 'Images', 'images', S.view === 'images'),
+      navItem('edit', 'Nouveau chat', 'new', S.view === 'chat' && !S.cur),
       navItem('user', 'Agents', 'agents', S.view === 'agents'),
       isAdmin() && navItem('plug', 'Connecteurs', 'connectors', S.view === 'connectors'),
       isAdmin() && navItem('screen', 'Appareils', 'devices', S.view === 'devices'),
@@ -1096,6 +1094,13 @@ function openProviderMenu(anchor) {
 /* Skills and MCP tools of the conversation, ticked from the + menu (before the first message: kept as a draft). */
 const skillsDuFil = () => (S.cur ? S.cur.conv.skillIds || [] : S.draftSkills);
 const mcpsDuFil = () => { const k = pick(), p = k && providerById(k.providerId), tous = (p && p.mcpIds) || []; const choix = S.cur ? S.cur.conv.mcpIds : S.draftMcps; return Array.isArray(choix) ? tous.filter(id => choix.includes(id)) : tous; };
+/* Design mode, chosen in the + menu: the conversation shows the page beside the chat (the AI can also open it by itself). */
+const designDuFil = () => (S.cur ? !!S.cur.conv.design : !!S.draftDesign);
+async function basculerDesign(on) {
+  if (!S.cur) S.draftDesign = on;
+  else { try { Object.assign(S.cur.conv, await api('PATCH', '/api/conversations/' + S.cur.conv.id, { design: on })); S.dz = null; refreshConvs().catch(() => {}); } catch (e) { return toast(e.message); } }
+  renderMain();
+}
 async function regler(champ, valeur) {
   if (!S.cur) { if (champ === 'skillIds') S.draftSkills = valeur; else if (champ === 'effort') S.draftEffort = valeur; else S.draftMcps = valeur; return; }
   try { Object.assign(S.cur.conv, await api('PATCH', '/api/conversations/' + S.cur.conv.id, { [champ]: valeur })); } catch (e) { toast(e.message); }
@@ -1152,6 +1157,7 @@ function plusPage(vue) {
   const sk = skillsDuFil(), mc = mcpsDuFil(), cur = currentAgent(), e = EFFORTS.find(x => x[0] === effortDuFil()) || EFFORTS[0];
   return [
     h('button', { class: 'item', type: 'button', onclick: () => { closeMenu(); choisirFichiers(); } }, icon('clip'), h('span', {}, 'Fichiers ou photos')),
+    h('button', { class: 'item', type: 'button', onclick: () => { closeMenu(); basculerDesign(!designDuFil()); } }, icon('design'), h('span', {}, 'Design', h('small', {}, 'Aperçu à côté du chat')), designDuFil() && icon('check', 'check')),
     h('hr'),
     avecEffort() && ligne('gauge', 'Effort', e[1], 'effort'),
     ligne('box', 'Skills', sk.length ? `${sk.length} actif${sk.length > 1 ? 's' : ''}` : 'Aucun', 'skills'),
@@ -1228,7 +1234,7 @@ function slashCommands() {
     conv && { n: 'archiver', d: conv.archived ? 'Sortir cette conversation des archives' : 'Archiver cette conversation', run: () => patch({ archived: !conv.archived }) },
     conv && { n: 'exporter', d: 'Télécharger cette conversation en Markdown', run: () => exportConv() },
     S.imagers.length > 0 && { n: 'image', d: 'Générer une image : /image et la description' },
-    { n: 'design', d: 'Démarrer un nouveau design', run: () => newChat(undefined, true) },
+    { n: 'design', d: 'Mode design : la page à côté de la discussion', run: () => basculerDesign(true) },
     { n: 'agents', d: 'Ouvrir la page Agents', run: () => go('agents') },
     isAdmin() && { n: 'connecteurs', d: 'Ouvrir la page Connecteurs', run: () => go('connectors') },
     isAdmin() && { n: 'appareils', d: 'Ouvrir la page Appareils', run: () => go('devices') },
@@ -1439,7 +1445,7 @@ function renderMain() {
     onpaste: e => { const f = [...(e.clipboardData && e.clipboardData.files || [])]; if (f.length) { e.preventDefault(); joindre(f); } },
     onkeydown: e => { if (slashKey(e, e.target)) return; if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } } });
   const submit = () => { const t = input.value.trim(), pj = S.pj; if (!t && !pj.length) return;
-    if (/^\d{6}$/.test(t) && !pj.length && vIci().some(v => v.sensible)) { input.value = ''; S.codeProp = { texte: t }; return renderMain(); } if (S.live && !(S.cur && S.live.convId === S.cur.conv.id)) return; const im = /^\/image\s+([\s\S]+)/.exec(t); if (im && !pj.length && !S.live) { input.value = ''; input.style.height = ''; return imageChat(im[1].trim()); } input.value = ''; input.style.height = ''; S.pj = []; if (S.live) enFile(t, pj); else send(t, false, pj); };
+    if (/^\d{6}$/.test(t) && !pj.length && vIci().some(v => v.sensible)) { input.value = ''; S.codeProp = { texte: t }; return renderMain(); } if (S.live && !(S.cur && S.live.convId === S.cur.conv.id)) return; const im = S.imagers.length && /^\/image\s+([\s\S]+)/.exec(t); if (im && !pj.length && !S.live) { input.value = ''; input.style.height = ''; return imageChat(im[1].trim()); } input.value = ''; input.style.height = ''; S.pj = []; if (S.live) enFile(t, pj); else send(t, false, pj); };
   const pill = h('div', { class: 'pill' + (conv ? ' up' : '') },
     h('div', { class: 'slash', id: 'slash', role: 'listbox', 'aria-label': 'Commandes' }),
     S.pj.length > 0 && h('div', { class: 'chips' }, S.pj.map(f => chipNode(f))),

@@ -192,3 +192,5 @@ No control changes status. The gitleaks check of 0.24.0 stopped on `test/publica
 - The press-and-hold on « Approve » is still required (1.5 s, unchanged): a tap alone never approves. On touch screens the hold is now followed with touch events on the button, so it is not cancelled by a slight slide of the finger or by the page moving when the keyboard closes; letting go early still cancels.
 - While a hold is in progress, the pending-requests bar is not redrawn by the 5-second refresh, so the hold cannot be lost or land on another request.
 - Sensitive requests still need the 6-digit code sent on Telegram; nothing changes there.
+- Image generation is switched off: the image routes answer 404, the AIs are no longer told about image blocks and none are generated. Nothing is deleted; it can only come back with a new release.
+- Design mode can now start by itself when an AI delivers a whole HTML page (or writes design.html). The page is stored like any design version and is only ever shown in the sandboxed frame (CSP `sandbox`), never on MuxAI's origin; a snippet stays text.
