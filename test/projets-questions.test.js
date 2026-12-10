@@ -1,5 +1,5 @@
 'use strict';
-// Default skills of a project.
+// Default skills of a project, and the questions form every AI is told about.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
@@ -47,3 +47,10 @@ test('un projet active ses skills par défaut dans chaque nouvelle conversation'
   assert.deepEqual((await req('GET', '/api/boot')).corps.projects.find(x => x.id === p.id).skillIds, [], 'un skill retiré quitte aussi les projets');
 });
 
+test('toutes les IA savent poser des questions en formulaire', async () => {
+  const conv = (await req('POST', '/api/conversations', {})).corps;
+  const t = await (await fetch(base + `/api/conversations/${conv.id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json', cookie }, body: JSON.stringify({ content: 'fais-moi une page', providerId: prov.id, model: 'essai' }) })).text();
+  assert.match(systeme, /# Asking questions/); assert.match(systeme, /```questions/);
+  const fin = t.split('\n').filter(l => l.startsWith('data: ')).map(l => JSON.parse(l.slice(6))).find(e => e.t === 'done').message;
+  assert.match(fin.content, /```questions\n\{"questions"/, 'le bloc est gardé tel quel : l’interface en fait le formulaire');
+});

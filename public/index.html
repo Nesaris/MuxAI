@@ -302,6 +302,18 @@ code.inl{font:13px var(--mono);background:#1a1a1a;border-radius:5px;padding:2px 
 .gi .gm{display:flex;align-items:center;gap:2px;padding:0 4px 4px 10px;font-size:12px;color:var(--muted)}.gi .gm span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gi.err{padding:12px;color:var(--bad);font-size:13px}
 .genwait{display:flex;align-items:center;justify-content:center;aspect-ratio:1;border:1px dashed var(--line);border-radius:14px;color:var(--muted);font-size:13px}
+/* Questions of the AI, one at a time. */
+.qz{margin:12px 0 4px;border:1px solid var(--line);border-radius:18px;background:var(--pill);padding:14px 14px 12px;display:grid;gap:10px}
+.qz .qh{display:flex;align-items:center;justify-content:space-between;color:var(--muted);font-size:12.5px}
+.qz .qp{display:flex;gap:5px}.qz .qp i{width:7px;height:7px;border-radius:50%;background:#3a3a3a}.qz .qp i.ok{background:#777}.qz .qp i.on{background:var(--text)}
+.qz .qq{font-size:15.5px;font-weight:500;line-height:1.4}.qz .qq small{font-weight:400;color:var(--muted);font-size:12.5px}
+.qz .qo{display:grid;gap:6px}
+.qz .qo button{display:flex;align-items:center;gap:10px;width:100%;min-height:42px;padding:8px 12px;border:1px solid #363636;border-radius:12px;text-align:left;line-height:1.35}
+.qz .qo button:hover{background:var(--hover)}.qz .qo button.on{border-color:#777;background:var(--on)}
+.qz .qn{flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:7px;border:1px solid #3a3a3a;font-size:12px;color:var(--muted)}
+.qz .qo button.on .qn{background:var(--text);border-color:var(--text);color:#000}.qz .qn svg{width:14px;height:14px}
+.qz input{height:40px;padding:0 12px;border:1px solid var(--line);border-radius:12px;background:#141414;outline:0;font:inherit}.qz input:focus{border-color:#555}
+.qz .qa{display:flex;align-items:center;gap:8px}
 /* Écrans tactiles : les actions révélées au survol restent visibles, cibles plus grandes */
 @media (hover:none){
   .r .ib{display:grid}
@@ -1307,8 +1319,49 @@ async function apercu(f, url) {
 /* What the AI wrote for MuxAI (a ```image request, the page of a design) is shown as a short line, not as code. */
 function lisible(t, design, enCours) {
   t = String(t || '').replace(/```image[^\n]*\n([\s\S]*?)(?:```|$)/g, (_, j) => { let q = ''; try { q = JSON.parse(j).prompt || ''; } catch { q = enCours ? '' : j.trim(); } return `\n\n*Image demandée${q ? ' : ' + q.replace(/[*_`]/g, '') : '…'}*\n\n`; });
+  t = t.replace(/```questions[^\n]*\n[\s\S]*?(```|$)/g, (_, fin) => (fin ? '' : '\n\n*Préparation des questions…*\n\n'));
   if (design) t = t.replace(/```html[^\n]*\n[\s\S]*?(```|$)/gi, (_, fin) => (fin ? '\n\n*Design mis à jour : voir l’aperçu.*\n\n' : '\n\n*Écriture du design…*\n\n'));
   return t;
+}
+/* Questions asked by the AI (a ```questions block): a step-by-step form, one question at a time, with the suggested
+   answers and a free field; the answers are sent as the next message. */
+function questionsDe(t) {
+  const m = /```questions[^\n]*\n([\s\S]*?)\n```/.exec(String(t || '')); if (!m) return null;
+  let j; try { j = JSON.parse(m[1]); } catch { return null; }
+  const l = (Array.isArray(j) ? j : (j && j.questions) || []).filter(q => q && typeof q.question === 'string' && q.question.trim()).slice(0, 8)
+    .map(q => ({ question: q.question.trim().slice(0, 400), multiple: !!(q.multiple || q.multiSelect),
+      options: (Array.isArray(q.options) ? q.options : []).map(o => String(o && typeof o === 'object' ? o.label || '' : o || '').trim().slice(0, 160)).filter(Boolean).slice(0, 6) }));
+  return l.length ? l : null;
+}
+function questionnaireNode(qs, cle) {
+  if (!S.qz || S.qz.cle !== cle) S.qz = { cle, i: 0, rep: qs.map(() => ({ choix: [], libre: '' })) };
+  const z = S.qz, q = qs[z.i], r = z.rep[z.i], dernier = z.i === qs.length - 1;
+  const texte = x => [...x.choix, x.libre.trim()].filter(Boolean).join(', ');
+  const envoyer = () => {
+    const t = (qs.length > 1 ? 'Mes réponses :\n\n' : '') + qs.map((x, i) => (qs.length > 1 ? `${i + 1}. ${x.question}\n→ ` : '') + (texte(z.rep[i]) || '(pas de réponse)')).join('\n\n');
+    S.qz = { cle, envoye: true }; if (S.live) enFile(t, []); else send(t, false, []);
+  };
+  const aller = d => { z.i = Math.max(0, Math.min(qs.length - 1, z.i + d)); renderMain(); };
+  const choisir = o => {
+    if (q.multiple) r.choix = r.choix.includes(o) ? r.choix.filter(x => x !== o) : [...r.choix, o];
+    else { r.choix = r.choix[0] === o ? [] : [o]; if (r.choix.length && !dernier) { z.i++; } }
+    renderMain();
+  };
+  const libre = h('input', { type: 'text', placeholder: q.options.length ? 'Autre réponse…' : 'Ta réponse…', 'aria-label': 'Réponse libre', value: r.libre,
+    oninput: e => { r.libre = e.target.value; }, onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); r.libre = e.target.value; dernier ? envoyer() : aller(1); } } });
+  setTimeout(() => { if (!q.options.length && !mobile() && document.contains(libre)) libre.focus(); });
+  return h('div', { class: 'qz', role: 'group', 'aria-label': 'Questions de l’IA' },
+    h('div', { class: 'qh' }, h('span', {}, qs.length > 1 ? `Question ${z.i + 1} sur ${qs.length}` : 'Question'),
+      qs.length > 1 && h('span', { class: 'qp' }, qs.map((_, i) => h('i', { class: i === z.i ? 'on' : texte(z.rep[i]) ? 'ok' : '' })))),
+    h('div', { class: 'qq' }, q.question, q.multiple && h('small', {}, ' Plusieurs choix possibles')),
+    q.options.length > 0 && h('div', { class: 'qo' }, q.options.map((o, i) => h('button', { type: 'button', class: r.choix.includes(o) ? 'on' : '', 'aria-pressed': String(r.choix.includes(o)), onclick: () => choisir(o) },
+      h('span', { class: 'qn' }, r.choix.includes(o) ? icon('check') : String(i + 1)), h('span', {}, o)))),
+    libre,
+    h('div', { class: 'qa' },
+      z.i > 0 && h('button', { class: 'btn', type: 'button', onclick: () => aller(-1) }, 'Précédent'),
+      h('span', { style: 'flex:1' }),
+      !dernier && h('button', { class: 'btn', type: 'button', onclick: () => aller(1) }, texte(r) ? 'Suivant' : 'Passer'),
+      dernier && h('button', { class: 'btn go', type: 'button', onclick: envoyer }, qs.length > 1 ? 'Envoyer les réponses' : 'Envoyer')));
 }
 function messageNode(m, last) {
   // Files sent from Telegram: shown as files; the note the AI reads stays out of the bubble.
@@ -1316,6 +1369,8 @@ function messageNode(m, last) {
   return h('div', { class: 'a' }, who(m), toolsNode(m.tools),
     m.content && h('div', { class: 'md', html: md(lisible(m.content, S.cur && S.cur.conv.design)) }),
     filesNode(m),
+    (() => { const qs = m.content && questionsDe(m.content); if (!qs) return null; const cle = S.cur.conv.id + ':' + (m.id || m.ts);
+      return last && !(S.qz && S.qz.cle === cle && S.qz.envoye) ? questionnaireNode(qs, cle) : h('div', { class: 'dzlab' }, icon('check'), `${qs.length} question${qs.length > 1 ? 's' : ''} posée${qs.length > 1 ? 's' : ''}`); })(),
     m.stopped && h('div', { class: 'status' }, 'Réponse arrêtée.'),
     m.error && h('div', { class: 'err' }, m.error),
     m.error && /claude update/.test(m.error) && isAdmin() && h('div', { class: 'acts', style: 'margin:8px 0 0' }, h('button', { class: 'btn', type: 'button', onclick: () => go('connectors') }, 'Mettre à jour Claude Code dans Connecteurs')),

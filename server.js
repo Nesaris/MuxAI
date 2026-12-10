@@ -552,6 +552,8 @@ const drivers = {
       else {
         if (p.permissionMode && p.permissionMode !== 'default') args.push('--permission-mode', p.permissionMode);
         if (resume) args.push('--resume', resume);
+        // Its question tool waits for a terminal answer that never comes in -p mode: MuxAI's form replaces it.
+        args.push('--disallowedTools=AskUserQuestion');
         args.push(...claudeMcpArgs(p, job.conv), ...(p.extraArgs || []));
       }
       let session = null, result = null, sawDelta = false, any = false;
@@ -742,6 +744,20 @@ function attach(run, res) {
    which comes back as a file; an API or Ollama answers with one html block, which MuxAI keeps as design-vN.html. */
 const DESIGN_BASE = '# Design mode\nThis conversation is a design canvas: the page you make is shown live next to the chat. Every answer that creates or changes the design delivers the WHOLE page again, as one self-contained HTML file: inline CSS and JS, no external script, stylesheet, font or image (use system fonts, inline SVG and CSS). Make it look finished: a real layout, consistent spacing and type scale, coherent colours, readable at phone width. Keep the text of your answer to one or two lines saying what changed.';
 const DESIGN_CLI = 'Write the page to design.html in the working folder (create it, then overwrite it at each change): MuxAI shows that file. Do not paste the HTML in your answer.';
+/* Questions: any AI can ask the person a few questions as a step-by-step form (like Claude's), with suggested answers
+   and a free field. The answers come back as the next message. */
+const QUESTIONS_NOTE = '# Asking questions\nWhen you need answers from the user before going on (a choice between options, missing details), do not list the questions in prose: write ONE fenced code block whose language is `questions`, holding JSON, then end your turn. MuxAI shows it as a step-by-step form, one question at a time, with your suggested answers and a free field; the answers come back as the next message. Format:\n```questions\n{"questions": [{"question": "Which layout?", "options": ["Sidebar", "Top bar"], "multiple": false}, {"question": "Anything else to know?"}]}\n```\nAt most 8 questions, at most 6 short options each (omit options for an open question; "multiple": true when several can be chosen). Ask only what you truly need. Do not use the AskUserQuestion tool: it cannot be shown here.';
+/** Telegram has no form: the questions are shown as a numbered list with their suggested answers, answered in text. */
+function questionsEnTexte(t) {
+  return String(t || '').replace(/```questions[^\n]*\n([\s\S]*?)\n```/g, (x, j) => {
+    let l; try { l = JSON.parse(j); l = Array.isArray(l) ? l : l.questions; } catch { return x; }
+    if (!Array.isArray(l)) return x;
+    return l.filter(q => q && typeof q.question === 'string').slice(0, 8).map((q, i) => {
+      const o = (Array.isArray(q.options) ? q.options : []).map(v => String(v && typeof v === 'object' ? v.label || '' : v || '')).filter(Boolean).slice(0, 6);
+      return `${i + 1}. ${q.question}` + (o.length ? '\n' + o.map((v, k) => `   ${String.fromCharCode(97 + k)}) ${v}`).join('\n') : '');
+    }).join('\n\n');
+  });
+}
 const DESIGN_API = 'Put the page in a single ```html code block, complete from <!doctype html> to </html>. MuxAI shows it.';
 function blocHtml(texte) {
   const blocs = [...String(texte || '').matchAll(/```html[^\n]*\n([\s\S]*?)(?:\n```|$)/gi)].map(m => m[1]).filter(x => /<html[\s>]|<!doctype html/i.test(x));
@@ -1121,6 +1137,7 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
     project && project.repo && CLI.has(provider.type) && pousseSurAppareil(provider) && db.github.token && PUSH_NOTE,
     conv.design && DESIGN_BASE + '\n' + (CLI.has(provider.type) ? DESIGN_CLI : DESIGN_API),
     db.imagers.length > 0 && IMAGE_NOTE(db.imagers[0]),
+    QUESTIONS_NOTE,
   ].filter(Boolean).join('\n\n');
   const avecSkills = [system, texteSkills(conv)].filter(Boolean).join('\n\n');
   // A CLI on a linked machine gets a publish ticket that lives as long as this run: muxai-push can only ASK with it.
@@ -2813,7 +2830,7 @@ function demarrerTelegram() {
     // Once done: the answer alone. The details stay in MuxAI.
     const rendu = erreur => {
       if (!fini) return enCours();
-      return [run.text || '', erreur ? `⚠️ ${I18N.t(lang, erreur)}` : ''].map(x => x.trim()).filter(Boolean).join('\n\n') || '…';
+      return [questionsEnTexte(run.text || ''), erreur ? `⚠️ ${I18N.t(lang, erreur)}` : ''].map(x => x.trim()).filter(Boolean).join('\n\n') || '…';
     };
     const pousser = () => {
       if (fini || !mid) return;
