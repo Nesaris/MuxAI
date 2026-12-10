@@ -193,6 +193,10 @@ const ENTRIES = [
   ['Yes, once', 'Oui, une fois', 'Sí, una vez', 'Ja, einmal', 'Sim, uma vez', 'Sì, una volta'],
   ['Always here', 'Toujours ici', 'Siempre aquí', 'Immer hier', 'Sempre aqui', 'Sempre qui'],
   ['No', 'Non', 'No', 'Nein', 'Não', 'No'],
+  ['Too many versions of this message', 'Trop de versions de ce message', 'Demasiadas versiones de este mensaje', 'Zu viele Versionen dieser Nachricht', 'Versões demais desta mensagem', 'Troppe versioni di questo messaggio'],
+  ['An incognito chat cannot be shared', 'Une discussion incognito ne peut pas être partagée', 'Un chat incógnito no se puede compartir', 'Ein Inkognito-Chat kann nicht geteilt werden', 'Um chat anônimo não pode ser compartilhado', 'Una chat in incognito non può essere condivisa'],
+  ['Memory is full: erase some facts first', 'La mémoire est pleine : efface d’abord quelques souvenirs', 'La memoria está llena: borra antes algunos datos', 'Der Speicher ist voll: lösche zuerst einige Einträge', 'A memória está cheia: apague alguns fatos antes', 'La memoria è piena: cancella prima alcuni ricordi'],
+  ['Unknown style', 'Style inconnu', 'Estilo desconocido', 'Unbekannter Stil', 'Estilo desconhecido', 'Stile sconosciuto'],
 ];
 
 const T = {};

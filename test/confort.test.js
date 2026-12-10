@@ -1,0 +1,146 @@
+'use strict';
+// Comfort and token savings: response styles, memory, incognito, edited messages and branches, conversation
+// share links, files written by an AI without file tools, compact history. Against a fake Ollama.
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const http = require('node:http');
+const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+
+const racine = path.join(__dirname, '..');
+// A 1×1 PNG.
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+
+// Fake Ollama: answers what the test put in `reponse`, and remembers the system prompt it got.
+let reponse = '', systeme = '', echanges = [];
+const ollama = http.createServer((rq, rs) => {
+  let b = ''; rq.on('data', d => { b += d; }); rq.on('end', () => {
+    if (rq.url === '/api/tags') { rs.writeHead(200, { 'Content-Type': 'application/json' }); return rs.end(JSON.stringify({ models: [{ name: 'essai' }] })); }
+    const j = JSON.parse(b || '{}'); echanges = (j.messages || []).filter(m => m.role !== 'system'); systeme = ((j.messages || []).find(m => m.role === 'system') || {}).content || '';
+    rs.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
+    rs.end(JSON.stringify({ message: { content: reponse } }) + '\n' + JSON.stringify({ done: true }) + '\n');
+  });
+});
+let proc, base, cookie, cookieUser, prov;
+const req = (m, chemin, corps, ck = cookie) => fetch(base + chemin, { method: m, headers: { ...(corps ? { 'Content-Type': 'application/json' } : {}), cookie: ck }, body: corps ? JSON.stringify(corps) : undefined })
+  .then(async r => ({ code: r.status, corps: r.headers.get('content-type')?.includes('json') ? await r.json() : await r.text() }));
+const adresse = s => 'http://127.0.0.1:' + s.address().port;
+async function message(conv, content) {
+  const t = await (await fetch(base + `/api/conversations/${conv.id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json', cookie }, body: JSON.stringify({ content, providerId: prov.id, model: 'essai' }) })).text();
+  const fin = t.split('\n').filter(l => l.startsWith('data: ')).map(l => JSON.parse(l.slice(6))).find(e => e.t === 'done');
+  assert.ok(fin, 'la réponse se termine');
+  return fin.message;
+}
+
+before(async () => {
+  for (const s of [ollama]) await new Promise(r => s.listen(0, '127.0.0.1', r));
+  const port = await new Promise(r => { const x = require('node:net').createServer().listen(0, '127.0.0.1', () => { const n = x.address().port; x.close(() => r(n)); }); });
+  proc = spawn(process.execPath, [path.join(racine, 'server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', MUXAI_DATA: fs.mkdtempSync(path.join(os.tmpdir(), 'muxai-confort-')) }, stdio: ['ignore', 'pipe', 'inherit'] });
+  await new Promise((ok, ko) => { let s = ''; proc.stdout.on('data', d => { s += d; if (s.includes('écoute')) setTimeout(ok, 150); }); proc.on('exit', c => ko(new Error('arrêt ' + c))); });
+  base = 'http://127.0.0.1:' + port;
+  const r = await fetch(base + '/api/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'admin', password: 'mot-de-passe-solide-1' }) });
+  cookie = (r.headers.get('set-cookie') || '').split(';')[0];
+  prov = (await req('POST', '/api/providers', { type: 'ollama', name: 'Ollama', baseUrl: adresse(ollama) })).corps;
+  await req('POST', '/api/users', { name: 'alice', password: 'mot-de-passe-solide-2', role: 'user' });
+  const l = await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'alice', password: 'mot-de-passe-solide-2' }) });
+  cookieUser = (l.headers.get('set-cookie') || '').split(';')[0];
+});
+after(() => { proc?.kill('SIGKILL'); for (const s of [ollama]) s.close(); });
+
+
+const envoyer = (conv, corps) => fetch(base + `/api/conversations/${conv.id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json', cookie }, body: JSON.stringify({ providerId: prov.id, model: 'essai', ...corps }) })
+  .then(r => r.text()).then(t => t.split('\n').filter(l => l.startsWith('data: ')).map(l => JSON.parse(l.slice(6))).find(e => e.t === 'done').message);
+
+test('styles : concis par défaut (détails sur demande), un style par conversation, inconnu refusé', async () => {
+  const conv = (await req('POST', '/api/conversations', {})).corps;
+  reponse = 'ok'; await message(conv, 'bonjour');
+  assert.match(systeme, /Be brief/); assert.match(systeme, /asks for details/);
+  assert.equal((await req('PATCH', '/api/conversations/' + conv.id, { style: 'detaille' })).corps.style, 'detaille');
+  await message(conv, 'encore'); assert.match(systeme, /thorough answers/); assert.doesNotMatch(systeme, /Be brief/);
+  assert.equal((await req('PATCH', '/api/conversations/' + conv.id, { style: 'pirate' })).code, 400);
+  await req('PATCH', '/api/conversations/' + conv.id, { style: '' }); await message(conv, 'et là'); assert.match(systeme, /Be brief/);
+});
+
+test('mémoire : l’IA garde un fait (jamais un secret), le retrouve ailleurs ; effaçable, désactivable', async () => {
+  const c1 = (await req('POST', '/api/conversations', {})).corps;
+  reponse = 'Noté.\n```memory\n- Prefers answers in French\n- password is hunter2-xyz\n```';
+  const m = await message(c1, 'retiens que je préfère le français');
+  assert.equal(m.memorise, 1);
+  let mem = (await req('GET', '/api/memoire')).corps;
+  assert.deepEqual(mem.items.map(x => x.texte), ['Prefers answers in French']);
+  assert.equal((await req('GET', '/api/memoire', null, cookieUser)).corps.items.length, 0, 'la mémoire est propre à chaque compte');
+  const c2 = (await req('POST', '/api/conversations', {})).corps;
+  reponse = 'ok'; await message(c2, 'salut');
+  assert.match(systeme, /# Memory[\s\S]*Prefers answers in French/);
+  await req('PATCH', '/api/memoire', { on: false }); await message(c2, 'encore');
+  assert.doesNotMatch(systeme, /# Memory/);
+  await req('PATCH', '/api/memoire', { on: true });
+  mem = (await req('DELETE', '/api/memoire/' + mem.items[0].id)).corps; assert.equal(mem.items.length, 0);
+});
+
+test('incognito : ni liste, ni recherche, ni mémoire, ni partage ; effacée à la demande', async () => {
+  await req('POST', '/api/memoire', { texte: 'Works on network gear' });
+  const conv = (await req('POST', '/api/conversations', { incognito: true })).corps;
+  assert.equal(conv.incognito, true);
+  reponse = 'Secret noté.\n```memory\nOwns a red bicycle\n```';
+  const m = await message(conv, 'mot-témoin-incognito');
+  assert.equal(m.memorise, undefined); assert.doesNotMatch(systeme, /# Memory/);
+  assert.ok(!(await req('GET', '/api/memoire')).corps.items.some(x => /bicycle/.test(x.texte)));
+  assert.ok(!(await req('GET', '/api/conversations')).corps.some(x => x.id === conv.id));
+  assert.equal((await req('GET', '/api/conversations?q=mot-témoin-incognito')).corps.length, 0);
+  assert.equal((await req('POST', `/api/conversations/${conv.id}/partage`)).code, 409);
+  assert.equal((await req('DELETE', '/api/conversations/' + conv.id)).code, 200);
+  assert.equal((await req('GET', '/api/conversations/' + conv.id)).code, 404);
+});
+
+test('modifier un message : nouvelle branche, l’ancienne reste à un clic ; l’historique rejoué suit la branche', async () => {
+  const conv = (await req('POST', '/api/conversations', {})).corps;
+  reponse = 'réponse A'; await message(conv, 'question A');
+  reponse = 'réponse A2'; await message(conv, 'suite A');
+  let l = (await req('GET', '/api/conversations/' + conv.id)).corps.messages;
+  const cible = l.find(x => x.content === 'question A');
+  reponse = 'réponse B';
+  const m = await envoyer(conv, { editId: cible.id, content: 'question B' });
+  assert.equal(m.content, 'réponse B');
+  assert.deepEqual(echanges.map(x => x.content), ['question B'], 'l’IA ne voit que la nouvelle branche');
+  l = (await req('GET', '/api/conversations/' + conv.id)).corps.messages;
+  assert.deepEqual(l.map(x => x.content), ['question B', 'réponse B']);
+  assert.equal(l[0].branches.length, 2); assert.equal(l[0].bi, 1);
+  const r = (await req('POST', `/api/conversations/${conv.id}/branche`, { mid: l[0].id, idx: 0 })).corps;
+  assert.deepEqual(r.messages.map(x => x.content), ['question A', 'réponse A', 'suite A', 'réponse A2']);
+  assert.equal(r.messages[0].bi, 0);
+  reponse = 'réponse A3'; await message(conv, 'et ensuite');
+  assert.deepEqual(echanges.map(x => x.content), ['question A', 'réponse A', 'suite A', 'réponse A2', 'et ensuite']);
+  assert.equal((await req('POST', `/api/conversations/${conv.id}/branche`, { mid: r.messages[0].id, idx: 9 })).code, 404);
+  assert.equal((await envoyer(conv, { editId: 'ffffffffffffffff', content: 'x' }).catch(() => null)), null, 'message inconnu');
+});
+
+test('partage d’une conversation : lecture seule, échappée, sans script, figée à la date du lien, révocable', async () => {
+  const conv = (await req('POST', '/api/conversations', {})).corps;
+  reponse = 'Réponse <script>alert(1)</script>'; await message(conv, 'Question <b>gras</b>');
+  const p = (await req('POST', `/api/conversations/${conv.id}/partage`)).corps.partages.find(x => x.conv);
+  assert.ok(p && p.token.length >= 43);
+  await new Promise(r => setTimeout(r, 5));
+  reponse = 'plus tard'; await message(conv, 'message-après-le-lien');
+  const page = await fetch(base + '/p/' + p.token);
+  const t = await page.text();
+  assert.equal(page.status, 200);
+  assert.match(t, /Question &lt;b&gt;gras&lt;\/b&gt;/); assert.match(t, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  assert.doesNotMatch(t, /<script/i); assert.doesNotMatch(t, /message-après-le-lien/);
+  assert.match(page.headers.get('content-security-policy'), /sandbox; default-src 'none'/);
+  assert.match(page.headers.get('x-robots-tag'), /noindex/);
+  await req('DELETE', `/api/conversations/${conv.id}/partage`);
+  assert.equal((await fetch(base + '/p/' + p.token)).status, 404);
+});
+
+test('fichiers d’une IA sans outils (```file:), historique compact : pages et fichiers déjà donnés ne sont pas renvoyés', async () => {
+  const conv = (await req('POST', '/api/conversations', {})).corps;
+  reponse = 'Voici le script.\n```file:sauvegarde.sh\n#!/bin/sh\necho ok\n```\n```file:page.html\n<p>x</p>\n```';
+  const m = await message(conv, 'un script de sauvegarde');
+  assert.match(systeme, /# Files/);
+  assert.deepEqual(m.files.map(f => f.name), ['sauvegarde.sh', 'page.html.txt']);
+  const f = await fetch(base + `/api/conversations/${conv.id}/fichiers/${m.files[0].id}`, { headers: { cookie } });
+  assert.equal(await f.text(), '#!/bin/sh\necho ok');
+  reponse = 'ok'; await message(conv, 'merci');
+  assert.match(echanges[1].content, /\[file sauvegarde\.sh given here\]/); assert.doesNotMatch(echanges[1].content, /echo ok/);
+});

@@ -214,7 +214,7 @@ function machineAttendue(c) {
   const p = db.providers.find(x => x.id === (f.providerId || c.providerId)), d = p && p.deviceId && db.devices.find(x => x.id === p.deviceId);
   return d && !online(d) ? d.name : '';
 }
-const convView = c => ({ horsLigne: machineAttendue(c), id: c.id, title: c.title, projectId: c.projectId, agentId: c.agentId || null, providerId: c.providerId || null, model: c.model || '', modelLabel: c.modelLabel || '', effort: c.effort || '', agentsOk: !!c.agentsOk, archived: !!c.archived, design: !!c.design, studio: !!c.studio, updatedAt: c.updatedAt, running: runs.has(c.id), titrage: !!c.titrage, skillIds: c.skillIds || [], mcpIds: Array.isArray(c.mcpIds) ? c.mcpIds : null, attente: (c.file || []).map(f => ({ id: f.id, texte: f.texte, ts: f.ts, fichiers: (f.pieces || []).map(p => ({ id: p.fichier.id, name: p.fichier.name, type: p.fichier.type })) })) });
+const convView = c => ({ horsLigne: machineAttendue(c), id: c.id, title: c.title, projectId: c.projectId, agentId: c.agentId || null, providerId: c.providerId || null, model: c.model || '', modelLabel: c.modelLabel || '', effort: c.effort || '', style: c.style || '', recherche: !!c.recherche, incognito: !!c.incognito, agentsOk: !!c.agentsOk, archived: !!c.archived, design: !!c.design, studio: !!c.studio, updatedAt: c.updatedAt, running: runs.has(c.id), titrage: !!c.titrage, skillIds: c.skillIds || [], mcpIds: Array.isArray(c.mcpIds) ? c.mcpIds : null, attente: (c.file || []).map(f => ({ id: f.id, texte: f.texte, ts: f.ts, fichiers: (f.pieces || []).map(p => ({ id: p.fichier.id, name: p.fichier.name, type: p.fichier.type })) })) });
 const visibleAgents = user => db.agents.filter(a => a.userId === user.id || a.shared).map(a => ({ ...a, mine: a.userId === user.id }));
 const deviceView = d => ({ id: d.id, name: d.name, info: d.info || {}, online: online(d), createdAt: d.createdAt });
 const mcpView = m => ({ ...m, env: envText(m.env), headers: headersText(m.headers) });
@@ -754,7 +754,7 @@ const DESIGN_CLI = 'Write the page to design.html in the working folder (create 
 const QUESTIONS_NOTE = '# Asking questions\nWhen you need answers from the user before going on (a choice between options, missing details), do not list the questions in prose: write ONE fenced code block whose language is `questions`, holding JSON, then end your turn. MuxAI shows it as a step-by-step form, one question at a time, with your suggested answers and a free field; the answers come back as the next message. Format:\n```questions\n{"questions": [{"question": "Which layout?", "options": ["Sidebar", "Top bar"], "multiple": false}, {"question": "Anything else to know?"}]}\n```\nAt most 8 questions, at most 6 short options each (omit options for an open question; "multiple": true when several can be chosen). Ask only what you truly need. Do not use the AskUserQuestion tool: it cannot be shown here.';
 /** Telegram has no form: the questions are shown as a numbered list with their suggested answers, answered in text. */
 function questionsEnTexte(t) {
-  return String(t || '').replace(/```questions[^\n]*\n([\s\S]*?)\n```/g, (x, j) => {
+  return String(t || '').replace(/```memory[^\n]*\n[\s\S]*?\n```/g, '').replace(/```questions[^\n]*\n([\s\S]*?)\n```/g, (x, j) => {
     let l; try { l = JSON.parse(j); l = Array.isArray(l) ? l : l.questions; } catch { return x; }
     if (!Array.isArray(l)) return x;
     return l.filter(q => q && typeof q.question === 'string').slice(0, 8).map((q, i) => {
@@ -778,7 +778,9 @@ function fichierDesign(conv, texte) {
   return blocs.map((x, i) => stockerFichier(conv.id, blocs.length > 1 ? `design-v${n}-${'abc'[i]}.html` : `design-v${n}.html`, Buffer.from(x)));
 }
 const pageDe = (conv, f) => { try { return Buffer.from(unseal(fs.readFileSync(path.join(FILE_DIR, conv.id, f.id), 'utf8')), 'base64'); } catch { return null; } };
-const fichierConv = (conv, fid) => /^[a-f0-9]{16}$/.test(String(fid || '')) && loadMsgs(conv.id).flatMap(m => m.files || []).find(x => x.id === fid) || null;
+// Messages of every branch (versions of an edited message), for the files they carry.
+const tousMessages = msgs => msgs.flatMap(m => [m, ...(m.branches || []).filter(Boolean).flatMap(tousMessages)]);
+const fichierConv = (conv, fid) => /^[a-f0-9]{16}$/.test(String(fid || '')) && tousMessages(loadMsgs(conv.id)).flatMap(m => m.files || []).find(x => x.id === fid) || null;
 /* The page the next answer starts from, when it is not the AI's own last one: a version edited by hand (text, tweaks),
    a direction kept, or an older version picked in the canvas. */
 const BASE_MAX = 200 * 1024;
@@ -1217,7 +1219,78 @@ async function renommer(conv, user, auto) {
 const AGENTS_HOOK = JSON.stringify({ hooks: { PreToolUse: [{ matcher: '^(Agent|Task)$', hooks: [{ type: 'command', command: 'muxai-push --agents', timeout: 900 }] }] } });
 const PUSH_NOTE = '# Publishing\nTo publish to GitHub run `muxai-push "commit message"` (optional `--branch name`): it commits, asks the owner and prints one line. If it says it was sent for approval, end your turn: MuxAI pushes after approval, never wait or poll. Never run git push; no git status/diff/log first.';
 // Short replies by default (Settings): fewer words to read, fewer output tokens, the same work done.
-const CONCIS = '# Replies\nBe brief: short, direct answers in the user\'s language. No preamble, no recap of the steps you took, no restating the question; details only when asked or truly needed.';
+const CONCIS = '# Replies\nBe brief: short, direct answers in the user\'s language. No preamble, no recap of the steps you took, no restating the question. When the user asks for details or a full explanation, give a complete answer to that request, then go back to short answers.';
+/* Response style of a conversation (+ menu). '' follows the Settings (concise unless turned off). */
+const STYLES = {
+  concis: CONCIS,
+  normal: '',
+  detaille: '# Replies\nGive thorough answers: explain the reasoning, cover the important cases, add short examples when they help. Stay structured (headings, lists) and skip filler.',
+  formel: '# Replies\nUse a formal, professional tone in the user\'s language, as in a business email or report. Stay concise; details when asked.',
+  pedagogue: '# Replies\nExplain like a patient teacher to someone new to the topic: plain words, define each technical term, go step by step, end with a one-line summary. Stay short unless asked for more.',
+};
+const styleNote = conv => (conv.style && conv.style in STYLES ? STYLES[conv.style] : db.settings.concis !== false ? CONCIS : '');
+const RECHERCHE_NOTE = '# Research mode\nBefore answering, research the question on the web: several searches from different angles, open the best primary sources, cross-check the facts that matter. Then answer with the findings (short unless asked otherwise) and end with a « Sources » list (title and URL), citing them as [1], [2] in the text. Say clearly what you could not confirm.';
+/* Files from an AI without file tools (API, Ollama): a ```file:name.ext block becomes a downloadable file of the answer. */
+const FICHIER_NOTE = '# Files\nTo give the user a file to download (script, config, CSV, Markdown document…), write a fenced code block whose info string is `file:` followed by the file name, for example\n```file:backup.sh\n#!/bin/sh\n…\n```\nMuxAI attaches it to your answer as a file. Use it only when a file is asked for or clearly helps.';
+const BLOC_FICHIER = /```file:([^\n`]{1,100})\n([\s\S]*?)\n```/g;
+function fichiersDuTexte(conv, texte) {
+  const out = [];
+  for (const m of String(texte || '').matchAll(BLOC_FICHIER)) {
+    const nom = nomRecu(m[1].trim()).replace(/\.html?$/i, '$&.txt');
+    const data = Buffer.from(m[2], 'utf8');
+    if (!data.length || data.length > FICHIER_OCTETS) continue;
+    out.push(stockerFichier(conv.id, nom, data));
+    if (out.length >= 5) break;
+  }
+  return out;
+}
+/* Memory across conversations: short facts per person, shown and erasable in Settings, never in incognito chats. */
+const MEMOIRE_MAX = 100, MEMOIRE_TEXTE = 300, MEMOIRE_PROMPT = 4000;
+const memoireDe = user => { db.memoires = db.memoires || {}; return (db.memoires[user.id] = db.memoires[user.id] || { on: true, items: [] }); };
+const SECRET_PROBABLE = /(pass(word|wd)?|mot de passe|secret|token|api[ _-]?key|cl[ée] d.?api|private key|\b[A-Za-z0-9+/_-]{32,}\b)/i;
+function noteMemoire(conv) {
+  const user = db.users.find(u => u.id === conv.userId);
+  if (!user || conv.incognito) return '';
+  const m = memoireDe(user);
+  if (!m.on) return '';
+  let liste = '', n = 0;
+  for (const it of [...m.items].reverse()) { const l = `- ${it.texte}\n`; if (liste.length + l.length > MEMOIRE_PROMPT) break; liste = l + liste; n++; }
+  return '# Memory\nYou remember facts about the user across conversations.' + (n ? ` What you know:\n${liste.trimEnd()}` : ' Nothing saved yet.') +
+    '\nWhen the user shares a lasting fact worth reusing in later conversations (preferences, role, setup, ongoing goals) or asks you to remember something, add a ```memory block with one short fact per line, in the user\'s language. Never store secrets, passwords or keys. When asked to forget something, say it can be erased in Settings → Memory.';
+}
+function memoriser(conv, texte) {
+  const user = db.users.find(u => u.id === conv.userId);
+  if (!user || conv.incognito) return 0;
+  const m = memoireDe(user);
+  if (!m.on) return 0;
+  let n = 0;
+  for (const b of String(texte || '').matchAll(/```memory[^\n]*\n([\s\S]*?)\n```/g)) {
+    for (let l of b[1].split('\n')) {
+      l = l.replace(/^\s*[-*•]\s*/, '').trim().slice(0, MEMOIRE_TEXTE);
+      if (l.length < 3 || SECRET_PROBABLE.test(l) || m.items.some(x => x.texte.toLowerCase() === l.toLowerCase())) continue;
+      m.items.push({ id: newId(), texte: l, ts: Date.now(), conv: conv.id });
+      if (++n >= 5) break;
+    }
+  }
+  if (m.items.length > MEMOIRE_MAX) m.items.splice(0, m.items.length - MEMOIRE_MAX);
+  return n;
+}
+/* Fewer tokens when the history is replayed (no CLI session to resume, API, Ollama): pages and files the AI already
+   gave are replaced by a short mention, and the oldest messages beyond the budget are dropped. The last message is
+   sent whole. */
+const HISTOIRE_MAX = 120000;
+function histoireCompacte(msgs) {
+  if (msgs.length < 2) return msgs;
+  const avant = msgs.slice(0, -1).map(m => (m.role !== 'assistant' || typeof m.content !== 'string' ? m : { ...m, content: m.content
+    .replace(/```html[^\n]*\n[\s\S]*?\n```/gi, '[HTML page given here, kept by MuxAI as a design version]')
+    .replace(/```file:([^\n`]+)\n[\s\S]*?\n```/g, '[file $1 given here]')
+    .replace(/```(memory|questions|image)[^\n]*\n[\s\S]*?\n```/g, '') }));
+  let total = 0, i = avant.length;
+  while (i > 0 && total + String(avant[i - 1].content || '').length <= HISTOIRE_MAX) total += String(avant[--i].content || '').length;
+  const garde = avant.slice(i);
+  if (i > 0 && garde.length && garde[0].role === 'assistant') garde.shift();
+  return [...(i > 0 ? [{ role: 'user', content: '[Earlier messages of this conversation omitted]' }, { role: 'assistant', content: 'OK.' }] : []), ...garde, msgs.at(-1)];
+}
 // The device agent (version 7 and later) puts muxai-push in the CLI's PATH.
 const pousseSurAppareil = p => { const d = p.deviceId && db.devices.find(x => x.id === p.deviceId); return !!d && Number((d.info || {}).version) >= 7; };
 /* « Send now » during a reply: the reply stops, the AI gets the new message in the same session (all it did so far
@@ -1233,8 +1306,9 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
   const emit = ev => { for (const s of run.subs) s.send(ev); };
   const project = db.projects.find(p => p.id === conv.projectId);
   const system = [
-    db.settings.concis !== false && CONCIS,
+    styleNote(conv),
     agent && agent.system,
+    noteMemoire(conv),
     project && conv.title && `# Conversation « ${conv.title} » du projet « ${project.name} »\nThis conversation is about « ${conv.title} »: unless told otherwise, the work here concerns it.`,
     project && project.instructions && `# Instructions du projet « ${project.name} »\n${project.instructions}`,
     project && project.context && `# Contexte du projet « ${project.name} »\n${project.context}`,
@@ -1242,13 +1316,15 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
     conv.design ? DESIGN_BASE + '\n' + (CLI.has(provider.type) ? DESIGN_CLI : DESIGN_API) : DESIGN_AUTO + (CLI.has(provider.type) ? DESIGN_AUTO_CLI : DESIGN_AUTO_API),
     noteBase(conv, CLI.has(provider.type)),
     IMAGES && db.imagers.length > 0 && IMAGE_NOTE(db.imagers[0]),
+    conv.recherche && CLI.has(provider.type) && RECHERCHE_NOTE,
+    !CLI.has(provider.type) && FICHIER_NOTE,
     QUESTIONS_NOTE,
   ].filter(Boolean).join('\n\n');
   const avecSkills = [system, texteSkills(conv)].filter(Boolean).join('\n\n');
   // A CLI on a linked machine gets a publish ticket that lives as long as this run: muxai-push can only ASK with it.
   const ticket = CLI.has(provider.type) && provider.deviceId ? ticketPour(conv, provider) : null;
   const job = {
-    provider, conv, msgs: reprise && typeof msgs.at(-1)?.content === 'string' ? [...msgs.slice(0, -1), { ...msgs.at(-1), content: REPRISE + '\n\n' + msgs.at(-1).content }] : msgs, regenerate, system: avecSkills, model, effort: effortDe(conv.effort), cwd: (project && project.cwd) || null, signal: ac.signal,
+    provider, conv, msgs: histoireCompacte(reprise && typeof msgs.at(-1)?.content === 'string' ? [...msgs.slice(0, -1), { ...msgs.at(-1), content: REPRISE + '\n\n' + msgs.at(-1).content }] : msgs), regenerate, system: avecSkills, model, effort: effortDe(conv.effort), cwd: (project && project.cwd) || null, signal: ac.signal,
     env: ticket ? { MUXAI_PUSH_TICKET: ticket, ...(/^https:\/\//.test(PUBLIC_URL) ? { MUXAI_PUSH_URL: PUBLIC_URL } : {}) } : undefined,
     onModel: real => {
       const label = claudeLabel(real.replace(/\[.*$/, ''));
@@ -1291,6 +1367,11 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
       // A new page from the AI: it is the base from now on.
       if ((message.files || []).some(f => f.type === 'text/html')) delete conv.designBase;
     }
+    // Files the AI wrote as ```file: blocks, and the facts it asked to remember.
+    if (!error && db.convs.includes(conv) && !CLI.has(provider.type)) {
+      try { const f = fichiersDuTexte(conv, run.text); if (f.length) message.files = [...(message.files || []), ...f]; } catch (e) { console.log('[fichiers]', e.message); }
+    }
+    if (!error && db.convs.includes(conv)) { const n = memoriser(conv, run.text); if (n) message.memorise = n; }
     // Images the AI asked for: generated now, while the reply still shows as running, then attached to it.
     const demandes = IMAGES && !ac.signal.aborted && db.imagers.length && db.convs.includes(conv) ? blocsImage(run.text) : [];
     for (const d of demandes) {
@@ -1316,7 +1397,7 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
     if (run.appareil) conv.finAppareil = Date.now();
     if (ticket) finTicket(ticket);
     // The first answer gives the conversation a real title; the client sees "titrage" and picks it up.
-    const auteur = conv.titreAuto && !conv.titreEssaye && !error && run.text.trim() && db.users.find(u => u.id === conv.userId);
+    const auteur = conv.titreAuto && !conv.incognito && !conv.titreEssaye && !error && run.text.trim() && db.users.find(u => u.id === conv.userId);
     if (auteur) { conv.titreEssaye = true; conv.titrage = true; setImmediate(() => { delete conv.titrage; renommer(conv, auteur, true).catch(e => console.log('[titre]', e.message)); }); }
     for (const s of run.subs) { s.send({ t: 'done', message }); s.end(); }
     // Stopped or finished, the next waiting message goes now (stopping a reply is how one hurries the queue).
@@ -1405,6 +1486,7 @@ R('POST', '/api/users', async c => {
 function supprimerCompte(id, par) {
   for (const conv of db.convs.filter(x => x.userId === id)) { runs.get(conv.id)?.ac.abort(); fs.rmSync(convPath(conv.id), { force: true }); }
   for (const k of ['convs', 'agents', 'projects']) db[k] = db[k].filter(x => x.userId !== id);
+  if (db.memoires) delete db.memoires[id];
   for (const k of Object.keys(db.sessions)) if (db.sessions[k].u === id) delete db.sessions[k];
   audit('compte.supprime', { par, id });
   db.users = db.users.filter(u => u.id !== id);
@@ -2610,12 +2692,14 @@ const skillsValides = l => [...new Set((Array.isArray(l) ? l : []).map(String))]
 const ownProject = (c, id) => (db.projects.some(p => p.id === id && p.userId === c.user.id) ? id : null);
 R('GET', '/api/conversations', c => {
   const q = str(c.query.get('q'), 100).toLowerCase();
-  let list = db.convs.filter(x => x.userId === c.user.id);
+  let list = db.convs.filter(x => x.userId === c.user.id && !x.incognito);
   if (q) list = list.filter(x => (x.title || '').toLowerCase().includes(q) || loadMsgs(x.id).some(m => (m.content || '').toLowerCase().includes(q)));
   return list.sort((a, b) => b.updatedAt - a.updatedAt).map(convView);
 });
 R('POST', '/api/conversations', c => {
-  const conv = { id: newId(), userId: c.user.id, title: '', createdAt: Date.now(), updatedAt: Date.now(), projectId: ownProject(c, c.body.projectId), agentId: null, ...(c.body.design ? { design: true } : {}) };
+  const conv = { id: newId(), userId: c.user.id, title: '', createdAt: Date.now(), updatedAt: Date.now(), projectId: ownProject(c, c.body.projectId), agentId: null, ...(c.body.design ? { design: true } : {}), ...(c.body.incognito ? { incognito: true } : {}) };
+  if (STYLES[c.body.style] !== undefined) conv.style = c.body.style;
+  if (c.body.recherche) conv.recherche = true;
   // A new conversation of a project starts on the project's AI and machine (the last one chosen in it).
   const project = conv.projectId && db.projects.find(p => p.id === conv.projectId);
   const prov = project && project.providerId && db.providers.find(p => p.id === project.providerId && canUse(c.user, p) && !surServeur(p));
@@ -2644,6 +2728,8 @@ R('PATCH', '/api/conversations/:id', c => {
     retenir(conv, p, str(c.body.model, 160));
   }
   if ('effort' in c.body) retenirEffort(conv, c.body.effort);
+  if ('style' in c.body) { if (c.body.style && STYLES[c.body.style] === undefined) bad('Unknown style'); if (c.body.style) conv.style = c.body.style; else delete conv.style; }
+  if ('recherche' in c.body) { if (c.body.recherche) conv.recherche = true; else delete conv.recherche; }
   save(); return convView(conv);
 });
 /* A file of the conversation, for its owner only. Never rendered as a page on this origin: images are shown, everything else is downloaded, in a sandbox. */
@@ -2740,7 +2826,36 @@ R('GET', '/api/conversations/:id/fichiers/:fid/pptx', c => {
 /* Read-only link to one design version: a random 256-bit token, revocable, that shows that page alone (sandboxed,
    not indexed). Nothing else of the conversation or of MuxAI is reachable with it. */
 const PARTAGES_MAX = 200;
-const partagesDe = conv => db.partages.filter(x => x.convId === conv.id).map(x => ({ fid: x.fid, token: x.token }));
+const partagesDe = conv => db.partages.filter(x => x.convId === conv.id).map(x => ({ fid: x.fid || null, token: x.token, ...(x.conv ? { conv: true, jusqua: x.jusqua } : {}) }));
+/* Read-only link to the whole conversation, as it is now: later messages are not shown. Plain escaped text, no
+   script, nothing else of MuxAI reachable. Never for an incognito chat. */
+R('POST', '/api/conversations/:id/partage', c => {
+  const conv = own(db.convs, c);
+  if (conv.incognito) bad('An incognito chat cannot be shared', 409);
+  if (db.partages.filter(x => x.userId === c.user.id).length >= PARTAGES_MAX) bad('Too many shared links');
+  db.partages = db.partages.filter(x => !(x.convId === conv.id && x.conv));
+  db.partages.push({ token: crypto.randomBytes(32).toString('base64url'), convId: conv.id, conv: true, jusqua: Date.now(), userId: c.user.id, ts: Date.now() });
+  save(); audit('conv.partage', { compte: c.user.name, conv: conv.id });
+  return { partages: partagesDe(conv) };
+});
+R('DELETE', '/api/conversations/:id/partage', c => {
+  const conv = own(db.convs, c), avant = db.partages.length;
+  db.partages = db.partages.filter(x => !(x.convId === conv.id && x.conv));
+  if (db.partages.length !== avant) { save(); audit('conv.partage.fin', { compte: c.user.name, conv: conv.id }); }
+  return { partages: partagesDe(conv) };
+});
+const echapper = t => String(t).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
+function pageConversation(conv, jusqua) {
+  const msgs = loadMsgs(conv.id).filter(m => m.ts <= jusqua && m.content && !m.attente && !m.manuel);
+  const net = t => String(t).replace(/\n\n\[Attached file: [\s\S]*$/, '').replace(/```(memory|questions|image)[^\n]*\n[\s\S]*?\n```/g, '').replace(/```html[^\n]*\n[\s\S]*?\n```/gi, '[page]').trim();
+  const corps = msgs.map(m => `<div class="${m.role === 'user' ? 'u' : 'a'}"><b>${m.role === 'user' ? 'You' : echapper(m.modelLabel || m.providerName || 'AI')}</b><p>${echapper(net(m.content))}</p>${(m.files || []).length ? `<small>${m.files.length} file(s)</small>` : ''}</div>`).join('');
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${echapper(conv.title || 'Conversation')}</title><style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#1d1d1f;--mu:#6e6e73;--bu:#f2f2f4}@media(prefers-color-scheme:dark){:root{--bg:#111113;--fg:#ececf0;--mu:#9a9aa2;--bu:#232327}}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,-apple-system,Segoe UI,sans-serif}main{max-width:760px;margin:0 auto;padding:32px 18px 60px}
+h1{font-size:20px;margin:0 0 4px}header p{color:var(--mu);margin:0 0 28px;font-size:13px}div{margin:0 0 22px}b{display:block;font-size:12px;color:var(--mu);margin-bottom:4px}
+p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.u p{background:var(--bu);border-radius:14px;padding:10px 14px;display:inline-block;max-width:100%;box-sizing:border-box}small{color:var(--mu)}
+</style></head><body><main><header><h1>${echapper(conv.title || 'Conversation')}</h1><p>Shared read-only from MuxAI · ${new Date(jusqua).toISOString().slice(0, 10)}</p></header>${corps}</main></body></html>`;
+}
 R('POST', '/api/conversations/:id/fichiers/:fid/partage', c => {
   const conv = own(db.convs, c), f = fichierConv(conv, c.p.fid);
   if (!f || f.type !== 'text/html') bad('Not found', 404);
@@ -2764,7 +2879,12 @@ function pagePartagee(req, res, token, present) {
   const h = Buffer.from(sha(token));
   const p = db.partages.find(x => crypto.timingSafeEqual(Buffer.from(sha(x.token)), h));
   const conv = p && db.convs.find(x => x.id === p.convId && x.userId === p.userId);
-  const f = conv && fichierConv(conv, p.fid);
+  if (conv && p.conv && !conv.incognito) {
+    const data = Buffer.from(pageConversation(conv, p.jusqua));
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': data.length, 'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'", 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' });
+    return res.end(data);
+  }
+  const f = conv && !p.conv && fichierConv(conv, p.fid);
   let data = f && f.type === 'text/html' && pageDe(conv, f);
   if (!data) { failed(ip); bad('Not found', 404); }
   if (present) data = Buffer.concat([data, Buffer.from(DESIGN_JS)]);
@@ -2775,15 +2895,14 @@ function pagePartagee(req, res, token, present) {
   });
   res.end(data);
 }
-R('DELETE', '/api/conversations/:id', c => {
-  const conv = own(db.convs, c);
+function supprimerConv(conv) {
   db.convs = db.convs.filter(x => x !== conv);
   db.partages = db.partages.filter(x => x.convId !== conv.id);
   runs.get(conv.id)?.ac.abort();
   fs.rmSync(convPath(conv.id), { force: true });
   fs.rmSync(path.join(FILE_DIR, conv.id), { recursive: true, force: true });
-  save(); return { ok: true };
-});
+}
+R('DELETE', '/api/conversations/:id', c => { supprimerConv(own(db.convs, c)); save(); return { ok: true }; });
 /* Six digits alone while a sensitive request waits for its code: that is the code, typed in the wrong box. It never
    goes to the AI (unless the person insists): it belongs in the validation box above the message field. */
 const codeAttendu = user => (db.validations || []).some(v => v.userId === user.id && v.sensible && statutDe(v) === 'attente');
@@ -2791,6 +2910,7 @@ const ressembleCode = (user, texte) => /^\s*\d{6}\s*$/.test(String(texte || ''))
 R('POST', '/api/conversations/:id/messages', async c => {
   const conv = own(db.convs, c), b = c.body;
   if (conv.design && typeof b.designFid === 'string') choisirBase(conv, b.designFid);
+  if (b.editId && runs.has(conv.id)) bad('Wait for the answer to finish', 409);
   if (!b.regenerate && !b.forcer && ressembleCode(c.user, b.content)) bad('This looks like a validation code: it was not sent to the AI. Type it in the validation box above the message field.', 409);
   if (runs.has(conv.id)) {
     if (b.regenerate) bad('A reply is already running in this conversation', 409);
@@ -2809,7 +2929,7 @@ R('POST', '/api/conversations/:id/messages', async c => {
   const model = str('model' in b ? b.model : conv.providerId === provider.id ? conv.model : (agent && agent.model) || '', 160);
   retenir(conv, provider, model);
   // The chosen machine is offline: the message waits for it (never another machine), and starts when it is back.
-  if (horsLigne(provider) && !b.regenerate) {
+  if (horsLigne(provider) && !b.regenerate && !b.editId) {
     const pieces = await preparerPieces(conv, provider, b.files);
     const content = str(b.content, 400000) || (pieces.length ? '(see the attached files)' : bad('Empty message'));
     mettreEnFile(conv, { source: 'web', texte: content, pieces, providerId: provider.id, model, agentId: agent ? agent.id : null });
@@ -2818,8 +2938,21 @@ R('POST', '/api/conversations/:id/messages', async c => {
     return convView(conv);
   }
   if (horsLigne(provider)) bad('{machine} is offline: MuxAI waits for it and runs nothing elsewhere', 409, { machine: db.devices.find(d => d.id === provider.deviceId).name });
-  const msgs = loadMsgs(conv.id), regenerate = !!b.regenerate;
-  if (regenerate) {
+  let msgs = loadMsgs(conv.id), regenerate = !!b.regenerate;
+  if (b.editId) {
+    // A user message edited: the new text starts a new branch from there; the old one stays one tap away (‹ 1/2 ›).
+    const i = msgs.findIndex(m => m.id === b.editId && m.role === 'user');
+    if (i < 0) bad('Not found', 404);
+    const ancien = msgs[i], liste = ancien.branches || [null];
+    const pj = String(ancien.content).match(/\n\n\[Attached file: [\s\S]*$/);
+    const content = (str(b.content, 400000) || bad('Empty message')) + (pj ? pj[0] : '');
+    if (liste.length >= BRANCHES_MAX) bad('Too many versions of this message');
+    liste[ancien.bi || 0] = sansBranches(msgs.slice(i));
+    const nouveau = { id: newId(), role: 'user', content, ts: Date.now(), ...(ancien.files ? { files: ancien.files } : {}), branches: [...liste, null], bi: liste.length };
+    msgs = [...msgs.slice(0, i), nouveau];
+    regenerate = true;
+    delete conv.cli;
+  } else if (regenerate) {
     if (msgs.at(-1)?.manuel) bad('The last version was edited by hand: send a message instead', 409);
     while (msgs.length && msgs.at(-1).role === 'assistant') msgs.pop();
     if (!msgs.length) bad('Nothing to regenerate');
@@ -2834,6 +2967,44 @@ R('POST', '/api/conversations/:id/messages', async c => {
   attach(startRun(conv, msgs, agent, provider, model, regenerate), c.res);
   return RAW;
 }, { max: 80 * 1024 * 1024 });
+/* Memory (Settings → Memory): what the AI keeps about the person across conversations. */
+const memoireVue = user => { const m = memoireDe(user); return { on: m.on, items: [...m.items].reverse().map(x => ({ id: x.id, texte: x.texte, ts: x.ts })) }; };
+R('GET', '/api/memoire', c => memoireVue(c.user));
+R('PATCH', '/api/memoire', c => { const m = memoireDe(c.user); if ('on' in c.body) m.on = !!c.body.on; save(); return memoireVue(c.user); });
+R('POST', '/api/memoire', c => {
+  const m = memoireDe(c.user), t = str(c.body.texte, MEMOIRE_TEXTE).trim();
+  if (t.length < 3) bad('Empty message');
+  if (m.items.length >= MEMOIRE_MAX) bad('Memory is full: erase some facts first');
+  m.items.push({ id: newId(), texte: t, ts: Date.now() }); save(); return memoireVue(c.user);
+});
+R('DELETE', '/api/memoire/:id', c => { const m = memoireDe(c.user); m.items = m.items.filter(x => x.id !== c.p.id); save(); return memoireVue(c.user); });
+R('DELETE', '/api/memoire', c => { memoireDe(c.user).items = []; save(); audit('memoire.videe', { compte: c.user.name }); return memoireVue(c.user); });
+/* Incognito chats: never listed, no memory, gone when left (the client deletes them) or after a day at the latest. */
+const INCOGNITO_VIE = 24 * 3600000;
+function purgerIncognito() {
+  const vieux = db.convs.filter(x => x.incognito && !runs.has(x.id) && Date.now() - x.updatedAt > INCOGNITO_VIE);
+  for (const conv of vieux) supprimerConv(conv);
+  if (vieux.length) save();
+}
+setInterval(purgerIncognito, 600000).unref();
+/* Branches: the versions of an edited message, each with the replies that followed it. */
+const BRANCHES_MAX = 20;
+const sansBranches = tail => { const [t, ...rest] = tail; const { branches, bi, ...tete } = t; return [tete, ...rest]; };
+R('POST', '/api/conversations/:id/branche', c => {
+  const conv = own(db.convs, c);
+  if (runs.has(conv.id)) bad('Wait for the answer to finish', 409);
+  const msgs = loadMsgs(conv.id), i = msgs.findIndex(m => m.id === c.body.mid && Array.isArray(m.branches));
+  if (i < 0) bad('Not found', 404);
+  const tete = msgs[i], k = Number(c.body.idx);
+  if (!Number.isInteger(k) || k < 0 || k >= tete.branches.length || !tete.branches[k]) bad('Not found', 404);
+  const liste = [...tete.branches], cible = liste[k];
+  liste[tete.bi || 0] = sansBranches(msgs.slice(i));
+  liste[k] = null;
+  const suite = [{ ...cible[0], branches: liste, bi: k }, ...cible.slice(1)];
+  saveMsgs(conv.id, [...msgs.slice(0, i), ...suite]);
+  delete conv.cli; conv.updatedAt = Date.now(); save();
+  return { messages: loadMsgs(conv.id) };
+});
 // A file joined from the web (button + or paste): same path as a file sent to the Telegram bot.
 R('POST', '/api/conversations/:id/fichiers', async c => {
   const conv = own(db.convs, c), b = c.body;

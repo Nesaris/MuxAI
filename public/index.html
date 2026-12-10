@@ -102,6 +102,13 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 .a{margin:18px 0}
 .a .who{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;margin-bottom:6px}
 .a .acts{display:flex;gap:2px;margin:4px 0 0 -6px}
+.uw{margin:18px 0}.uw>.u{margin:0 0 0 auto}.uacts{display:flex;justify-content:flex-end;align-items:center;gap:2px;margin-top:4px;opacity:0;transition:opacity .15s}.uw:hover .uacts,.uw:focus-within .uacts{opacity:1}
+@media (hover:none){.uacts{opacity:1}}.bnav{display:inline-flex;align-items:center;gap:2px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}.bnav .ib.off{opacity:.3;pointer-events:none}.uw:has(.bnav) .uacts{opacity:1}
+.uedit{margin:18px 0 18px auto;width:min(620px,100%);background:var(--pill);border-radius:20px;padding:10px 14px}.uedit textarea{width:100%;background:none;border:0;outline:0;resize:none;color:inherit;font:inherit;line-height:1.5;max-height:50vh}.uedit .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
+.rb.mic.on{background:#e5484d;color:#fff}.rb.mic.on svg{animation:pulse 1.2s ease-in-out infinite}@keyframes pulse{50%{opacity:.45}}
+.tag.incog{padding:0 10px;gap:6px}.tag.incog svg{width:15px;height:15px}
+.keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px 18px;margin:0 0 8px}.keys div{display:flex;align-items:center;gap:10px;font-size:13px}.keys kbd{min-width:72px;font:12px ui-monospace,monospace;padding:3px 7px;border:1px solid var(--line);border-radius:6px;color:var(--muted);text-align:center}
+.lnk{background:none;border:0;padding:0;color:var(--blue);cursor:pointer;font:inherit;text-decoration:underline}
 .tools{margin:0 0 10px;color:var(--muted);font-size:13px}
 .apercu{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.72);display:flex;flex-direction:column;padding:18px}
 .apercu .ah{display:flex;align-items:center;gap:10px;color:#fff;margin:0 auto 12px;width:min(1200px,100%)}
@@ -427,6 +434,7 @@ const P = {
   plug: 'M9 7V3M15 7V3M7 7h10v5a5 5 0 0 1-10 0zM12 17v4', screen: 'M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM8 21h8M12 17v4',
   tool: 'M10.04 15.94L15.94 10.04A3.7 3.7 0 0 0 20.85 5.35L18.19 8L16 5.81L18.65 3.15A3.7 3.7 0 0 0 13.96 8.06L8.06 13.96A3.7 3.7 0 0 0 3.15 18.65L5.81 16L8 18.19L5.35 20.85A3.7 3.7 0 0 0 10.04 15.94Z', dots: 'M5 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM19 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z',
   folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', out: 'M10 5H5v14h5M14 8l4 4-4 4M18 12H9',
+  mic: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3', globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.4 2.5 3.5 5.5 3.5 9s-1.1 6.5-3.5 9c-2.4-2.5-3.5-5.5-3.5-9s1.1-6.5 3.5-9z', ghost: 'M3 3l18 18M10.6 6.1A10 10 0 0 1 12 6c5 0 9 6 9 6a16 16 0 0 1-2.6 3.2M6.6 6.6C4.3 8.1 3 12 3 12s4 6 9 6c1.6 0 3-.4 4.3-1.1', mark: 'M6 3h12v18l-6-4-6 4z', camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
   plus: 'M12 5v14M5 12h14', clip: 'M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8', up: 'M12 19V5M6 11l6-6 6 6', stop: 'M7 7h10v10H7z', down: 'M6 9l6 6 6-6', right: 'M9 6l6 6-6 6', left: 'M15 6l-6 6 6 6', gauge: 'M4 16a8 8 0 1 1 16 0M12 16l4-5', check: 'M5 12l5 5 9-10',
   x: 'M6 6l12 12M18 6L6 18', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', pen: 'M4 20h4L19 9l-4-4L4 16z', copy: 'M9 9h11v11H9zM5 15V5a1 1 0 0 1 1-1h9',
   doc: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5',
@@ -966,7 +974,14 @@ function go(view, edit) {
   if (mobile() && S.folded) { S.folded = false; $('#app').classList.remove('closed'); }
   renderSide(); renderMain();
 }
-function newChat(agentId, design) {
+/* Leaving an incognito chat erases it (the server erases forgotten ones after a day). */
+function quitterIncognito(versId) {
+  const c = S.cur && S.cur.conv;
+  if (!c || !c.incognito || c.id === versId) return;
+  api('DELETE', '/api/conversations/' + c.id).catch(() => {});
+}
+function newChat(agentId, design, incognito) {
+  quitterIncognito(); S.draftIncognito = !!incognito;
   stopListening(); S.cur = null; S.live = null; S.pj = []; S.draftAgent = agentId; S.draftDesign = !!design; S.dz = null;
   const a = agentById(agentId); if (a && a.providerId && providerById(a.providerId)) setPick(a.providerId, a.model || '', '');
   // In a project: the AI and machine it was last used with.
@@ -1135,11 +1150,29 @@ async function basculerDesign(on) {
   renderMain();
 }
 async function regler(champ, valeur) {
-  if (!S.cur) { if (champ === 'skillIds') S.draftSkills = valeur; else if (champ === 'effort') S.draftEffort = valeur; else S.draftMcps = valeur; return; }
+  if (!S.cur) { if (champ === 'skillIds') S.draftSkills = valeur; else if (champ === 'effort') S.draftEffort = valeur; else if (champ === 'style') S.draftStyle = valeur; else if (champ === 'recherche') S.draftRecherche = valeur; else if (champ === 'incognito') { S.draftIncognito = valeur; renderMain(); } else S.draftMcps = valeur; return; }
   try { Object.assign(S.cur.conv, await api('PATCH', '/api/conversations/' + S.cur.conv.id, { [champ]: valeur })); } catch (e) { toast(e.message); }
 }
 /* The + menu: one short page (attach, effort, skills, tools, agent), each row opening its own page with a back arrow. */
 const EFFORTS = [['', 'Auto', 'Le réglage de l’IA'], ['low', 'Faible', 'Rapide, le moins de jetons'], ['medium', 'Moyen', 'Le bon équilibre pour la plupart des tâches'], ['high', 'Élevé', 'Plus de réflexion'], ['xhigh', 'Extra', 'Pour les problèmes difficiles'], ['max', 'Max', 'Réflexion maximale']];
+/* Response style of the conversation: concise by default, details when asked. */
+const STYLES = [['', 'Par défaut', 'Courtes, détaillées si tu le demandes'], ['normal', 'Normal', 'Sans consigne de longueur'], ['detaille', 'Détaillé', 'Explications complètes et exemples'], ['formel', 'Formel', 'Ton professionnel, comme un e-mail de travail'], ['pedagogue', 'Pédagogue', 'Pas à pas, mots simples, termes expliqués']];
+const styleDuFil = () => (S.cur ? S.cur.conv.style || '' : S.draftStyle || '');
+const rechercheDuFil = () => (S.cur ? !!S.cur.conv.recherche : !!S.draftRecherche);
+const peutCapturer = () => !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) && !mobile();
+/* A screenshot of a window, tab or screen (the browser asks which), joined to the message as a PNG. */
+async function capture() {
+  let flux;
+  try {
+    flux = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+    const v = h('video', { muted: true, playsinline: true }); v.srcObject = flux; await v.play();
+    await new Promise(r => setTimeout(r, 250));
+    const c = h('canvas', { width: v.videoWidth, height: v.videoHeight }); c.getContext('2d').drawImage(v, 0, 0);
+    const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+    if (blob) joindre([new File([blob], `capture-${new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-')}.png`, { type: 'image/png' })]);
+  } catch (e) { if (e.name !== 'NotAllowedError' && e.name !== 'AbortError') toast(e.message); }
+  finally { if (flux) flux.getTracks().forEach(t => t.stop()); }
+}
 const effortDuFil = () => (S.cur ? S.cur.conv.effort || '' : S.draftEffort || '');
 const avecEffort = () => { const k = pick(), p = k && providerById(k.providerId); return !!p && (p.type === 'claude-code' || p.type === 'codex'); };
 function plusPage(vue) {
@@ -1152,6 +1185,11 @@ function plusPage(vue) {
     const e = effortDuFil();
     return [entete('Effort'), ...EFFORTS.map(([v, l, d]) => coche(e === v, null, l, d, () => regler('effort', v))),
       h('div', { class: 'pnote' }, 'Plus d’effort : des réponses plus approfondies, mais plus lentes et plus de jetons consommés. Gardé pour la conversation et son projet.')];
+  }
+  if (vue === 'style') {
+    const st = styleDuFil();
+    return [entete('Style des réponses'), ...STYLES.map(([v, l, d]) => coche(st === v, null, l, d, () => regler('style', v))),
+      h('div', { class: 'pnote' }, 'Gardé pour cette conversation. Dans tous les cas, demande « détaille » pour une réponse complète.')];
   }
   if (vue === 'skills') {
     const sk = skillsDuFil();
@@ -1187,11 +1225,15 @@ function plusPage(vue) {
       h('hr'), gerer('Gérer les agents…', 'agents')];
   }
   const ligne = (ic, libelle, valeur, vue2) => h('button', { class: 'item', type: 'button', onclick: e => { e.stopPropagation(); openAgentMenu($('[data-plus]'), true, vue2); } }, icon(ic), h('span', {}, libelle), h('em', { class: 'pval' }, valeur), icon('right', 'chev'));
-  const sk = skillsDuFil(), mc = mcpsDuFil(), cur = currentAgent(), e = EFFORTS.find(x => x[0] === effortDuFil()) || EFFORTS[0];
+  const sk = skillsDuFil(), mc = mcpsDuFil(), cur = currentAgent(), e = EFFORTS.find(x => x[0] === effortDuFil()) || EFFORTS[0], st = STYLES.find(x => x[0] === styleDuFil()) || STYLES[0];
   return [
     h('button', { class: 'item', type: 'button', onclick: () => { closeMenu(); choisirFichiers(); } }, icon('clip'), h('span', {}, 'Fichiers ou photos')),
+    peutCapturer() && h('button', { class: 'item', type: 'button', onclick: () => { closeMenu(); capture(); } }, icon('camera'), h('span', {}, 'Capture d’écran', h('small', {}, 'Une fenêtre, un onglet ou l’écran'))),
     h('button', { class: 'item', type: 'button', onclick: () => { closeMenu(); basculerDesign(!designDuFil()); } }, icon('design'), h('span', {}, 'Design', h('small', {}, 'Aperçu à côté du chat')), designDuFil() && icon('check', 'check')),
+    p && isCli(p.type) && coche(rechercheDuFil(), icon('globe'), 'Recherche', 'Sur le web, sources citées', () => regler('recherche', !rechercheDuFil())),
+    !S.cur && coche(!!S.draftIncognito, icon('ghost'), 'Incognito', 'Sans historique ni mémoire', () => regler('incognito', !S.draftIncognito)),
     h('hr'),
+    ligne('text', 'Style', st[1], 'style'),
     avecEffort() && ligne('gauge', 'Effort', e[1], 'effort'),
     ligne('box', 'Skills', sk.length ? `${sk.length} actif${sk.length > 1 ? 's' : ''}` : 'Aucun', 'skills'),
     (mcps.length > 0 || isAdmin()) && ligne('tool', 'Connecteurs', mcps.length ? `${mc.length} sur ${mcps.length}` : 'Ajouter', 'mcp'),
@@ -1394,6 +1436,8 @@ async function apercu(f, url) {
 function lisible(t, design, enCours) {
   t = String(t || '').replace(/```image[^\n]*\n([\s\S]*?)(?:```|$)/g, (_, j) => { let q = ''; try { q = JSON.parse(j).prompt || ''; } catch { q = enCours ? '' : j.trim(); } return `\n\n*Image demandée${q ? ' : ' + q.replace(/[*_`]/g, '') : '…'}*\n\n`; });
   t = t.replace(/```questions[^\n]*\n[\s\S]*?(```|$)/g, (_, fin) => (fin ? '' : '\n\n*Préparation des questions…*\n\n'));
+  t = t.replace(/```memory[^\n]*\n[\s\S]*?(```|$)/g, '');
+  t = t.replace(/```file:([^\n`]+)\n[\s\S]*?(```|$)/g, (_, nom, fin) => `\n\n*${fin ? 'Fichier joint' : 'Écriture du fichier'} : ${nom.trim().replace(/[*_`]/g, '')}${fin ? '' : '…'}*\n\n`);
   if (design) t = t.replace(/```html[^\n]*\n[\s\S]*?(```|$)/gi, (_, fin) => (fin ? '\n\n*Design mis à jour : voir l’aperçu.*\n\n' : '\n\n*Écriture du design…*\n\n')).replace(/(\*Design mis à jour : voir l’aperçu\.\*\s*)+/g, '$1');
   return t;
 }
@@ -1441,16 +1485,64 @@ function messageNode(m, last) {
   // A design version made by hand in the canvas: no AI wrote it.
   if (m.manuel) return h('div', { class: 'a' }, h('div', { class: 'dzlab' }, icon('pen'), 'Modifié dans l’aperçu'), filesNode(m));
   // Files sent from Telegram: shown as files; the note the AI reads stays out of the bubble.
-  if (m.role === 'user') return h('div', { class: 'u' }, m.files && m.files.length ? String(m.content).replace(/(^|\n\n)\[Attached file: [\s\S]*$/, '').replace(SANS_TEXTE, '') : m.content, filesNode(m));
+  if (m.role === 'user') {
+    const texte = m.files && m.files.length ? String(m.content).replace(/(^|\n\n)\[Attached file: [\s\S]*$/, '').replace(SANS_TEXTE, '') : m.content;
+    if (S.editMsg === m.id) return editionNode(m, texte);
+    const n = (m.branches || []).length, i = m.bi || 0, libre = !S.live && m.id;
+    return h('div', { class: 'uw' }, h('div', { class: 'u' }, texte, filesNode(m)),
+      libre && h('div', { class: 'acts uacts' },
+        n > 1 && h('span', { class: 'bnav' }, ib('left', 'Version précédente', () => branche(m, i - 1), 'sm' + (i ? '' : ' off')), h('span', {}, `${i + 1}/${n}`), ib('right', 'Version suivante', () => branche(m, i + 1), 'sm' + (i < n - 1 ? '' : ' off'))),
+        ib('copy', 'Copier le message', () => { copyText(texte); toast('Message copié'); }, 'sm'),
+        ib('pen', 'Modifier le message', () => { S.editMsg = m.id; renderMain(); const t = $('.uedit textarea'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } }, 'sm')));
+  }
   return h('div', { class: 'a' }, who(m), toolsNode(m.tools),
     m.content && h('div', { class: 'md', html: md(lisible(m.content, S.cur && S.cur.conv.design)) }),
     filesNode(m),
     (() => { const qs = m.content && questionsDe(m.content); if (!qs) return null; const cle = S.cur.conv.id + ':' + (m.id || m.ts);
       return last && !(S.qz && S.qz.cle === cle && S.qz.envoye) ? questionnaireNode(qs, cle) : h('div', { class: 'dzlab' }, icon('check'), `${qs.length} question${qs.length > 1 ? 's' : ''} posée${qs.length > 1 ? 's' : ''}`); })(),
+    m.memorise && h('div', { class: 'dzlab' }, icon('mark'), m.memorise > 1 ? `${m.memorise} souvenirs gardés` : 'Souvenir gardé', h('button', { class: 'lnk', type: 'button', onclick: () => go('settings') }, 'Voir')),
     m.stopped && h('div', { class: 'status' }, 'Réponse arrêtée.'),
     m.error && h('div', { class: 'err' }, m.error),
     m.error && /claude update/.test(m.error) && isAdmin() && h('div', { class: 'acts', style: 'margin:8px 0 0' }, h('button', { class: 'btn', type: 'button', onclick: () => go('connectors') }, 'Mettre à jour Claude Code dans Connecteurs')),
     h('div', { class: 'acts' }, m.content && ib('copy', 'Copier la réponse', () => { copyText(m.content); toast('Réponse copiée'); }, 'sm'), last && m.providerType !== 'image' && ib('redo', 'Régénérer la réponse', () => send(null, true), 'sm')));
+}
+/* Editing a sent message: the new text starts another branch from there; the old one stays (‹ 1/2 ›). */
+function editionNode(m, texte) {
+  const ta = h('textarea', { rows: 2, value: texte, 'aria-label': 'Modifier le message', oninput: e => { e.target.style.height = 'auto'; e.target.style.height = e.target.scrollHeight + 'px'; },
+    onkeydown: e => { if (e.key === 'Escape') annuler(); else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); valider(); } } });
+  const annuler = () => { S.editMsg = null; renderMain(); };
+  const valider = () => { const t = ta.value.trim(); if (!t) return; S.editMsg = null; if (t === String(texte).trim()) return renderMain(); envoyerEdition(m, t); };
+  setTimeout(() => { ta.style.height = ta.scrollHeight + 'px'; });
+  return h('div', { class: 'uedit' }, ta, h('div', { class: 'acts' }, h('button', { class: 'btn', type: 'button', onclick: annuler }, 'Annuler'), h('button', { class: 'btn go', type: 'button', onclick: valider }, 'Envoyer')));
+}
+async function envoyerEdition(m, texte) {
+  if (S.live) return;
+  const k = pick(); if (!k) return toast('Ajoute d’abord un connecteur');
+  const prov = providerById(k.providerId), agent = currentAgent(), id = S.cur.conv.id;
+  const i = S.cur.messages.findIndex(x => x.id === m.id); if (i < 0) return;
+  S.cur.messages = [...S.cur.messages.slice(0, i), { role: 'user', content: texte, ts: Date.now() }];
+  S.live = { convId: id, text: '', tools: [], head: { agentName: agent ? agent.name : '', providerType: prov.type, providerName: prov.name, modelLabel: k.model ? pickLabel() : '' } };
+  renderSide(); renderMain(); stopListening();
+  listen(fetch(`/api/conversations/${id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ editId: m.id, content: texte, ...baseDesign(), providerId: k.providerId, model: effModel(k), agentId: agent ? agent.id : null }), signal: (S.ac = new AbortController()).signal }), id);
+}
+async function branche(m, idx) {
+  if (S.live || idx < 0 || idx >= (m.branches || []).length || idx === (m.bi || 0)) return;
+  try { S.cur.messages = (await api('POST', `/api/conversations/${S.cur.conv.id}/branche`, { mid: m.id, idx })).messages; renderMain(); } catch (e) { toast(e.message); }
+}
+/* Dictation: the browser's speech recognition (Chrome and Edge send the audio to their speech service; Safari works on
+   the device). The words go into the message field; nothing is sent until « Send ». */
+const Dictee = window.SpeechRecognition || window.webkitSpeechRecognition;
+let dictee = null;
+function dicter(btn) {
+  if (dictee) { dictee.stop(); return; }
+  const input = $('#input'); if (!input) return;
+  const r = new Dictee(), base = input.value ? input.value.replace(/\s*$/, ' ') : '';
+  r.lang = document.documentElement.lang === 'fr' ? 'fr-FR' : navigator.language || 'fr-FR'; r.continuous = true; r.interimResults = true;
+  r.onresult = e => { let t = ''; for (const x of e.results) t += x[0].transcript; input.value = base + t; input.dispatchEvent(new Event('input')); };
+  r.onerror = e => { if (e.error !== 'no-speech' && e.error !== 'aborted') toast(e.error === 'not-allowed' ? 'Micro refusé par le navigateur' : 'Dictée : ' + e.error); };
+  r.onend = () => { dictee = null; const b = $('[data-mic]'); if (b) b.classList.remove('on'); };
+  dictee = r; r.start(); btn.classList.add('on');
 }
 function liveNode() {
   const l = S.live, last = l.tools.at(-1);
@@ -1572,6 +1664,27 @@ function partager(conv, f, n) {
     h('div', { class: 'pbox' }, h('div', { class: 'phead' }, h('b', {}, 'Partager la version ' + n), ib('x', 'Fermer', fermer)), corps));
   peindre(); document.body.append(boite); document.addEventListener('keydown', echap);
 }
+/* Read-only link to the whole conversation as it is now (later messages are not shown), revocable. */
+function partagerConv(conv) {
+  const fermer = () => { boite.remove(); document.removeEventListener('keydown', echap); };
+  const echap = e => { if (e.key === 'Escape') fermer(); };
+  const corps = h('div', { class: 'pcorps' }), url = `/api/conversations/${conv.id}/partage`;
+  const peindre = () => {
+    const p = (S.cur.partages || []).find(x => x.conv), lien = p && location.origin + '/p/' + p.token;
+    const act = fn => async () => { try { const r = await fn(); S.cur.partages = r.partages; peindre(); if (r.partages.some(x => x.conv) && !p) { copyText(location.origin + '/p/' + r.partages.find(x => x.conv).token); toast('Lien copié'); } } catch (e) { toast(e.message); } };
+    put(corps,
+      h('p', {}, p ? `Toute personne qui a ce lien lit la conversation telle qu’elle était le ${new Date(p.jusqua).toLocaleString()}, sans compte. Les messages suivants n’y sont pas.` : 'Crée un lien en lecture seule vers la conversation telle qu’elle est maintenant. Les fichiers et la mémoire ne sont pas partagés ; tu peux arrêter le lien à tout moment.'),
+      p && h('input', { class: 'plien', readonly: true, value: lien, 'aria-label': 'Lien de partage', onfocus: e => e.target.select() }),
+      h('div', { class: 'pacts' },
+        p ? [h('button', { class: 'btn go', type: 'button', onclick: () => { copyText(lien); toast('Lien copié'); } }, icon('copy'), 'Copier le lien'),
+          h('button', { class: 'btn', type: 'button', onclick: act(() => api('POST', url)) }, 'Mettre à jour'),
+          h('button', { class: 'btn danger', type: 'button', onclick: act(() => api('DELETE', url)) }, 'Arrêter le partage')]
+          : h('button', { class: 'btn go', type: 'button', onclick: act(() => api('POST', url)) }, icon('share'), 'Créer le lien')));
+  };
+  const boite = h('div', { class: 'apercu pdlg', role: 'dialog', 'aria-label': 'Partager', onclick: e => { if (e.target === boite) fermer(); } },
+    h('div', { class: 'pbox' }, h('div', { class: 'phead' }, h('b', {}, 'Partager la conversation'), ib('x', 'Fermer', fermer)), corps));
+  peindre(); document.body.append(boite); document.addEventListener('keydown', echap);
+}
 /* Exports: PDF (the browser's print, one slide per page), PowerPoint (editable text), the HTML file. */
 function exporter(conv, f, n, x, y) {
   popMenu(x, y, [
@@ -1649,13 +1762,14 @@ function renderMain() {
     onblur: () => setTimeout(() => { if (document.activeElement === $('#input')) return; const b = $('#slash'); if (b) b.classList.remove('show'); slashList = []; }, 120),
     onpaste: e => { const f = [...(e.clipboardData && e.clipboardData.files || [])]; if (f.length) { e.preventDefault(); joindre(f); } },
     onkeydown: e => { if (slashKey(e, e.target)) return; if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } } });
-  const submit = () => { const t = input.value.trim(), pj = S.pj; if (!t && !pj.length) return;
+  const submit = () => { if (dictee) dictee.stop(); const t = input.value.trim(), pj = S.pj; if (!t && !pj.length) return;
     if (/^\d{6}$/.test(t) && !pj.length && vIci().some(v => v.sensible)) { input.value = ''; S.codeProp = { texte: t }; return renderMain(); } if (S.live && !(S.cur && S.live.convId === S.cur.conv.id)) return; const im = S.imagers.length && /^\/image\s+([\s\S]+)/.exec(t); if (im && !pj.length && !S.live) { input.value = ''; input.style.height = ''; return imageChat(im[1].trim()); } input.value = ''; input.style.height = ''; S.pj = []; if (S.live) enFile(t, pj); else send(t, false, pj); };
   const pill = h('div', { class: 'pill' + (conv ? ' up' : '') },
     h('div', { class: 'slash', id: 'slash', role: 'listbox', 'aria-label': 'Commandes' }),
     S.pj.length > 0 && h('div', { class: 'chips' }, S.pj.map(f => chipNode(f))),
     h('button', { class: 'rb', type: 'button', 'data-plus': true, title: 'Joindre un fichier, choisir un agent', 'aria-label': 'Joindre un fichier ou choisir un agent', onclick: e => openAgentMenu(e.currentTarget) }, icon('plus')),
     input,
+    Dictee && prov && h('button', { class: 'rb mic' + (dictee ? ' on' : ''), type: 'button', 'data-mic': true, title: 'Dicter', 'aria-label': 'Dicter le message', onclick: e => dicter(e.currentTarget) }, icon('mic')),
     prov && h('button', { class: 'agent', type: 'button', 'data-pick': true, title: 'Choisir le modèle', onclick: e => openModelMenu(e.currentTarget, true) }, h('span', { 'data-label': true }, modelBtnLabel()), icon('down', 'chev')),
     busy && h('button', { class: 'rb send', type: 'button', title: 'Arrêter la réponse', 'aria-label': 'Arrêter la réponse', onclick: () => api('POST', `/api/conversations/${S.live.convId}/stop`).catch(e => toast(e.message)) }, icon('stop')),
     h('button', { class: 'rb send', type: 'button', title: busy ? 'Envoyer (en attente)' : 'Envoyer', 'aria-label': 'Envoyer', disabled: !prov, onclick: submit }, icon('up')));
@@ -1675,12 +1789,15 @@ function renderMain() {
       conv && conv.design && mobile() && (dz => h('div', { class: 'seg txt', role: 'group', 'aria-label': 'Vue' },
         h('button', { type: 'button', class: dz.voir ? '' : 'on', 'aria-pressed': String(!dz.voir), onclick: () => { dz.voir = false; dz.pick = false; renderMain(); } }, 'Discussion'),
         h('button', { type: 'button', class: dz.voir ? 'on' : '', 'aria-pressed': String(dz.voir), onclick: () => { dz.voir = true; renderMain(); } }, 'Aperçu')))(dzDe(conv)),
+      (conv ? conv.incognito : S.draftIncognito) && h('span', { class: 'tag incog', title: 'Ni historique ni mémoire : effacée quand tu la quittes' }, icon('ghost'), 'Incognito'),
+      conv && !conv.incognito && !(conv.design && mobile()) && ib('share', 'Partager la conversation', () => partagerConv(conv)),
       conv && !(conv.design && mobile()) && ib('save', 'Exporter en Markdown', () => exportConv())),
     conv && conv.design ? h('div', { class: 'split' + (dzDe(conv).voir ? ' voir' : '') }, h('div', { class: 'left' }, chatNode(), dockNode()), canvasNode(conv)) :
     conv
       ? chatNode()
       : h('div', { class: 'home' + (proj && projConvs.length ? ' proj' : '') }, h('div', {},
-          h('h2', {}, !S.providers.length ? 'Il manque un connecteur' : S.draftDesign ? 'Que veux-tu dessiner ?' : proj ? proj.name : agent ? agent.name : 'On commence par quoi ?'),
+          h('h2', {}, !S.providers.length ? 'Il manque un connecteur' : S.draftDesign ? 'Que veux-tu dessiner ?' : S.draftIncognito ? 'Discussion incognito' : proj ? proj.name : agent ? agent.name : 'On commence par quoi ?'),
+          S.providers.length > 0 && S.draftIncognito && h('p', {}, 'Elle n’apparaît pas dans l’historique, n’utilise pas la mémoire et est effacée quand tu la quittes.'),
           S.providers.length > 0 && S.draftDesign && h('p', {}, 'Une page, un écran d’application, un tableau de bord, une maquette… L’IA choisie le construit en HTML, affiché à côté de la discussion.'),
           !S.providers.length && h('p', {}, isAdmin() ? 'Un connecteur relie MuxAI à une IA : Claude Code, Codex, Ollama ou une API.' : 'Aucun connecteur n’est disponible pour ton compte. Demande à l’administrateur.'),
           !S.providers.length && isAdmin() ? h('div', { class: 'cta' }, h('button', { class: 'btn go', type: 'button', onclick: () => go('connectors', { wiz: true }) }, 'Ajouter un connecteur')) : [validBarre(), codeProposition(), horsLigneNode(null, prov), pill],
@@ -1726,6 +1843,7 @@ addEventListener('online', resync);
 addEventListener('pageshow', e => { if (e.persisted) resync(); });
 function stopListening() { if (S.ac) { S.ac.abort(); S.ac = null; } }
 async function openConv(id) {
+  quitterIncognito(id);
   stopListening();
   try {
     const j = await api('GET', '/api/conversations/' + id);
@@ -1868,8 +1986,8 @@ function chipNode(f) {
     h('button', { type: 'button', class: 'cx', title: 'Retirer le fichier', 'aria-label': 'Retirer ' + f.name, onclick: () => { S.pj = S.pj.filter(x => x !== f); renderMain(); } }, icon('x')));
 }
 async function nouvelleConv() {
-  let c = await api('POST', '/api/conversations', { projectId: S.project, skillIds: S.draftSkills, ...(S.draftDesign ? { design: true } : {}) });
-  S.draftDesign = false;
+  let c = await api('POST', '/api/conversations', { projectId: S.project, skillIds: S.draftSkills, ...(S.draftDesign ? { design: true } : {}), ...(S.draftIncognito ? { incognito: true } : {}), ...(S.draftStyle ? { style: S.draftStyle } : {}), ...(S.draftRecherche ? { recherche: true } : {}) });
+  S.draftDesign = false; S.draftIncognito = false; S.draftStyle = ''; S.draftRecherche = false;
   const reglages = { ...(S.draftEffort !== undefined ? { effort: S.draftEffort } : {}), ...(Array.isArray(S.draftMcps) ? { mcpIds: S.draftMcps } : {}) };
   if (Object.keys(reglages).length) c = await api('PATCH', '/api/conversations/' + c.id, reglages);
   S.draftSkills = []; S.draftMcps = null; S.draftEffort = undefined;
@@ -2522,6 +2640,8 @@ const pages = {
     if (isAdmin()) api('GET', '/api/users').then(l => put(users, ...l.map(u => row(h('span', { class: 'av' }, u.name.slice(0, 2)), u.name, u.role === 'admin' ? 'Administrateur' : 'Utilisateur', u.id !== S.me.id && del('Supprimer le compte et ses données', '/api/users/' + u.id, 'settings'))))).catch(e => { users.textContent = e.message; });
     return [head('Réglages'), h('p', {}, `Connecté en tant que ${S.me.name}.`),
       isAdmin() && githubCarte(),
+      memoireCarte(),
+      !mobile() && h('h3', {}, 'Raccourcis'), !mobile() && h('div', { class: 'keys' }, RACCOURCIS.map(([k, d]) => h('div', {}, h('kbd', {}, k), h('span', {}, d)))),
       h('h3', {}, 'Mot de passe'), form([
         { k: 'current', label: 'Mot de passe actuel', type: 'password', ac: 'current-password' },
         { k: 'next', label: 'Nouveau mot de passe', type: 'password', ac: 'new-password', hint: '12 caractères minimum. Les autres sessions ouvertes seront déconnectées.' },
@@ -2531,6 +2651,38 @@ const pages = {
           h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: S.concis, onchange: async e => { try { await api('PATCH', '/api/settings', { concis: e.target.checked }); S.concis = e.target.checked; } catch (ex) { toast(ex.message); } } }), 'Réponses courtes : les IA vont droit au but (moins de jetons consommés)'))]];
   },
 };
+/* Memory: what the AIs keep about you across conversations (never in incognito). Shown five at a time. */
+function memoireCarte() {
+  const zone = h('div', {}, h('div', { class: 'none' }, 'Chargement…'));
+  let tout = false;
+  const peindre = m => {
+    const champ = h('input', { placeholder: 'Ajouter un souvenir (ex. : je réponds en anglais au travail)', 'aria-label': 'Nouveau souvenir', maxlength: 300,
+      onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); ajouter(); } } });
+    const ajouter = async () => { const t = champ.value.trim(); if (t) try { peindre(await api('POST', '/api/memoire', { texte: t })); } catch (e) { toast(e.message); } };
+    const vus = tout ? m.items : m.items.slice(0, 5);
+    put(zone,
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: m.on, onchange: async e => { try { peindre(await api('PATCH', '/api/memoire', { on: e.target.checked })); } catch (ex) { toast(ex.message); } } }), 'Les IA se souviennent de ce que tu leur dis d’une conversation à l’autre'),
+      m.items.length ? vus.map(x => row(icon('mark'), x.texte, quand(x.ts), ib('trash', 'Oublier', async () => { try { peindre(await api('DELETE', '/api/memoire/' + x.id)); } catch (e) { toast(e.message); } }, 'sm')))
+        : h('div', { class: 'none' }, 'Rien pour l’instant. Dis « retiens que… » dans une conversation, ou ajoute-le ici.'),
+      m.items.length > 5 && h('button', { class: 'lnk', type: 'button', onclick: () => { tout = !tout; peindre(m); } }, tout ? 'Afficher moins' : `Afficher les ${m.items.length}`),
+      h('div', { class: 'form', style: 'margin-top:12px' }, h('div', { class: 'actions' }, champ, h('button', { class: 'btn', type: 'button', onclick: ajouter }, 'Ajouter'),
+        m.items.length > 0 && armed('Tout oublier', async () => { try { peindre(await api('DELETE', '/api/memoire')); } catch (e) { toast(e.message); } }))));
+  };
+  api('GET', '/api/memoire').then(peindre).catch(e => put(zone, h('div', { class: 'none' }, e.message)));
+  return [h('h3', {}, 'Mémoire'), zone];
+}
+const mac = /Mac|iPhone|iPad/.test(navigator.platform), mod = mac ? '⌘' : 'Ctrl';
+const RACCOURCIS = [[mod + ' ⇧ O', 'Nouvelle conversation'], [mod + ' ⇧ U', 'Nouvelle conversation incognito'], [mod + ' K', 'Rechercher dans les conversations'], ['⇧ Échap', 'Aller au champ de message'], [mod + ' ⇧ ;', 'Copier la dernière réponse'], [mod + ' ⇧ M', 'Dicter']];
+document.addEventListener('keydown', e => {
+  if (!S.me) return;
+  const m = e.metaKey || e.ctrlKey, k = e.key.toLowerCase();
+  if (m && e.shiftKey && k === 'o') { e.preventDefault(); newChat(); }
+  else if (m && e.shiftKey && k === 'u') { e.preventDefault(); newChat(undefined, false, true); }
+  else if (m && !e.shiftKey && k === 'k') { e.preventDefault(); if (mobile() && S.folded) fold(); S.searching = true; renderSide(); const i = $('.find input'); if (i) i.focus(); }
+  else if (e.shiftKey && e.key === 'Escape') { e.preventDefault(); const i = $('#input'); if (i) i.focus(); }
+  else if (m && e.shiftKey && (e.key === ';' || e.code === 'Semicolon')) { e.preventDefault(); const a = S.cur && S.cur.messages.filter(x => x.role === 'assistant' && x.content).at(-1); if (a) { copyText(a.content); toast('Réponse copiée'); } }
+  else if (m && e.shiftKey && k === 'm' && Dictee) { e.preventDefault(); const b = $('[data-mic]'); if (b) dicter(b); }
+});
 /* GitHub in the settings: one button to sign in, the account shown once connected, one button to disconnect. The token
    itself never reaches the browser; it serves the repositories the AIs work on and the releases the Hub publishes. */
 const GH_JETON_URL = 'https://github.com/settings/tokens/new?scopes=repo,workflow,read:org&description=MuxAI';

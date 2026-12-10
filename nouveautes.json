@@ -11,6 +11,17 @@
       "Design: ask for directions and get two or three versions side by side (A, B, C); open one, or « Keep » it to continue from it.",
       "Design: export to PDF or PowerPoint, present full screen (slides one at a time, arrow keys), and share a read-only link you can revoke at any time.",
       "Agents: before Claude Code (on a linked machine) launches sub-agents, MuxAI asks you, in the conversation and on Telegram: « Yes, once », « Always in this conversation » or « No ». No answer means no.",
+      "Shorter answers by default: the AIs go straight to the point, and give the full details when you ask for them (« explain in detail »).",
+      "Response style per conversation (+ → Style): Default, Normal, Detailed, Formal or Teacher.",
+      "Edit a message you sent: the AI answers again from there. Earlier versions stay one tap away (‹ 1/2 ›).",
+      "Memory: the AIs remember what you ask them to (« remember that… ») across conversations. See, add or erase it in Settings → Memory, or switch it off.",
+      "Incognito (+ → Incognito, or Ctrl/⌘ ⇧ U): not in the history, no memory, erased when you leave it.",
+      "Share a conversation as a read-only link (share button at the top), frozen at the time you share it, stopped with one click.",
+      "Dictation: the microphone button writes what you say into the message field (Ctrl/⌘ ⇧ M).",
+      "Screenshot (+ → Screenshot) joins a window, a tab or your screen to the message. Keyboard shortcuts are listed in Settings.",
+      "Research mode (+ → Research, Claude Code and Codex): the AI searches the web from several angles and cites its sources.",
+      "Ollama and API connectors can now hand you files (scripts, CSV, Markdown…) to download, like Claude Code.",
+      "Fewer tokens: when the history is sent again, pages and files already given are replaced by a short mention and very old messages are left out; incognito chats are not named by an AI.",
       "Image generation is switched off for now (the Images page is gone); it will come back in a later version."
     ]
   },
