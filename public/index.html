@@ -863,21 +863,29 @@ function valAct(v, apres) {
   return h('div', { class: 'act' }, code, ok, non);
 }
 /* « Valider » is pressed and held (1.5 s, the button fills up): a stray tap never approves. Mouse, touch and
-   keyboard (Enter or Space held); letting go early cancels. */
+   keyboard (Enter or Space held); letting go early cancels. On a phone the hold is followed with touch events on
+   the button itself: the finger may slide a little, the keyboard may close and the page move under it, the hold
+   goes on until the finger leaves the screen. While a hold runs, the bar above the message field is kept as is. */
 const MAINTIEN = 1500;
 function maintenir(btn, faire) {
   let t = null;
-  const fin = () => { clearTimeout(t); t = null; btn.classList.remove('tient'); };
+  const fin = () => { clearTimeout(t); t = null; S.tient = false; btn.classList.remove('tient'); };
   const debut = e => {
-    if (t || btn.disabled) return; e.preventDefault();
-    btn.classList.add('tient');
-    t = setTimeout(() => { fin(); faire(); }, MAINTIEN);
+    if (e.cancelable) e.preventDefault();
+    if (t || btn.disabled) return;
+    S.tient = true; btn.classList.add('tient');
+    t = setTimeout(() => { fin(); if (navigator.vibrate) try { navigator.vibrate(30); } catch {} faire(); }, MAINTIEN);
   };
-  const lache = () => { if (t) { fin(); toast('Maintiens appuyé pour valider'); } };
+  const lache = e => { if (e && e.cancelable) e.preventDefault(); if (t) { fin(); toast('Maintiens appuyé pour valider'); } };
   btn.title = 'Maintenir appuyé pour valider';
   btn.style.setProperty('--maintien', MAINTIEN + 'ms');
-  btn.addEventListener('pointerdown', debut);
-  btn.addEventListener('pointerup', lache); btn.addEventListener('pointerleave', () => t && fin()); btn.addEventListener('pointercancel', () => t && fin());
+  btn.addEventListener('touchstart', debut, { passive: false });
+  btn.addEventListener('touchend', lache, { passive: false });
+  btn.addEventListener('touchcancel', () => t && fin());
+  btn.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') return; try { btn.setPointerCapture(e.pointerId); } catch {} debut(e); });
+  btn.addEventListener('pointerup', e => { if (e.pointerType !== 'touch') lache(e); });
+  btn.addEventListener('pointercancel', e => { if (e.pointerType !== 'touch' && t) fin(); });
+  btn.addEventListener('click', e => e.preventDefault());
   btn.addEventListener('contextmenu', e => e.preventDefault());
   btn.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) debut(e); else if (e.key === 'Enter' || e.key === ' ') e.preventDefault(); });
   btn.addEventListener('keyup', e => { if (e.key === 'Enter' || e.key === ' ') lache(); });
@@ -890,7 +898,12 @@ async function majValidations() {
 /* Each request shows in its own conversation only; one without a conversation (or whose conversation is gone) everywhere. */
 const vIci = () => S.vlist.filter(v => !v.convId || !S.convs.some(c => c.id === v.convId) || (S.view === 'chat' && S.cur && S.cur.conv.id === v.convId));
 const attendAction = id => S.vlist.some(v => v.convId === id);
-function validBarre() { return h('div', { class: 'vbar', id: 'vbar' }, vIci().map(valBarreCarte)); }
+function validBarre() {
+  // Same requests as on screen: the bar already there is kept (a hold in progress, a code being typed are not lost).
+  const deja = $('#vbar'), ici = vIci();
+  if (deja && (S.tient || [...deja.children].map(x => x.dataset.id).join() === ici.map(v => v.id).join())) return deja;
+  return h('div', { class: 'vbar', id: 'vbar' }, ici.map(valBarreCarte));
+}
 function valBarreCarte(v) {
   const reste = Math.max(0, Math.ceil((v.expire - Date.now()) / 60000));
   const lignes = String(v.details || '').split('\n').filter(Boolean);
@@ -902,7 +915,7 @@ function valBarreCarte(v) {
     valAct(v));
 }
 function paintValidBar() {
-  const bar = $('#vbar'); if (!bar || bar.querySelector('input:focus')) return;
+  const bar = $('#vbar'); if (!bar || S.tient || bar.querySelector('input:focus')) return;
   const ici = vIci(), ids = [...bar.children].map(x => x.dataset.id).join(), nouv = ici.map(v => v.id).join();
   if (ids === nouv) return;
   put(bar, ici.map(valBarreCarte));

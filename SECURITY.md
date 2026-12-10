@@ -186,3 +186,9 @@ No control changes status. The gitleaks check of 0.24.0 stopped on `test/publica
 - Known gap: the generator URL is trusted as set by an administrator and may point to the local network (that is its purpose: ComfyUI on a PC of the LAN).
 - Questions form: the AI's ```questions block is parsed in the browser with JSON.parse, bounded (8 questions, 6 options, 400/160 characters) and written with text nodes only; the answers are an ordinary message from the user, sent only when they press Send. Claude Code's AskUserQuestion tool is denied (`--disallowedTools=AskUserQuestion`) since it cannot be answered in non-interactive mode.
 - Project default skills: only installed skill ids are kept (at most 20), set by the project's owner through the existing owner-checked project routes; a removed skill is also removed from projects.
+
+## Follow-up 2026-12-10 (0.27.1): hold to approve on phones
+
+- The press-and-hold on « Approve » is still required (1.5 s, unchanged): a tap alone never approves. On touch screens the hold is now followed with touch events on the button, so it is not cancelled by a slight slide of the finger or by the page moving when the keyboard closes; letting go early still cancels.
+- While a hold is in progress, the pending-requests bar is not redrawn by the 5-second refresh, so the hold cannot be lost or land on another request.
+- Sensitive requests still need the 6-digit code sent on Telegram; nothing changes there.
