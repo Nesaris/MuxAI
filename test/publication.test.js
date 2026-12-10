@@ -302,3 +302,56 @@ test('Ollama qui agit sur une machine : Claude Code de l’appareil pointé sur 
   assert.ok(!job.args.includes('--effort'), 'pas d’effort pour un modèle Ollama');
 });
 
+
+test('agents : le hook demande au propriétaire (oui une fois, toujours dans la conversation, non), et bloque au moindre doute', async () => {
+  const c = (await req('POST', '/api/conversations', { projectId: projet.id })).corps;
+  fetch(base + `/api/conversations/${c.id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json', cookie }, body: JSON.stringify({ content: 'Audit avec agents', providerId: vm.prov.id }) }).catch(() => {});
+  const job = await attendre(() => vm.appareil.jobs.find(j => j.cmd === 'claude' && /Audit avec agents/.test(j.input || '')));
+  assert.ok(job);
+  const reglages = JSON.parse(job.args[job.args.indexOf('--settings') + 1]);
+  const pre = reglages.hooks.PreToolUse[0];
+  assert.ok(new RegExp(pre.matcher).test('Agent') && new RegExp(pre.matcher).test('Task') && !new RegExp(pre.matcher).test('Bash'));
+  assert.equal(pre.hooks[0].command, 'muxai-push --agents');
+  const t = job.env.MUXAI_PUSH_TICKET;
+  // The hook as Claude Code runs it: the tool call on stdin, exit 0 = go on, 2 = blocked with a reason.
+  const hook = (env = {}) => new Promise(ok => {
+    const ch = spawn(process.execPath, [PUSH, '--agents'], { cwd: travail, env: { ...process.env, MUXAI_SERVER: base, MUXAI_PUSH_URL: base, MUXAI_PUSH_TICKET: t, MUXAI_AGENTS_WAIT: '20', ...env } });
+    let out = ''; ch.stderr.on('data', d => { out += d; });
+    ch.stdin.end(JSON.stringify({ tool_name: 'Agent', tool_input: { description: 'Audit the auth code', subagent_type: 'general-purpose' } }));
+    ch.on('close', code => ok({ code, out: out.trim() }));
+  });
+  const enAttente = () => attendre(async () => (await req('GET', '/api/validations')).corps.find(v => v.type === 'agents' && v.statut === 'attente' && v.convId === c.id));
+  // Yes, once.
+  let h = hook(), v = await enAttente();
+  assert.ok(v, 'la demande s’affiche dans la conversation');
+  assert.equal(v.ia, 'Claude Code Poste-A'); assert.match(v.titre, /wants to launch agents/); assert.match(v.details, /general-purpose: Audit the auth code/);
+  // Two agents launched together: one request.
+  const h2 = hook();
+  assert.ok(await attendre(async () => (await req('GET', '/api/validations')).corps.find(x => x.id === v.id).details.split('\n').filter(l => l.startsWith('•')).length === 2), 'le deuxième agent s’ajoute à la même demande');
+  assert.equal((await req('GET', '/api/validations')).corps.filter(x => x.type === 'agents' && x.statut === 'attente').length, 1);
+  assert.equal((await req('POST', '/api/validations/' + v.id, { decision: 'ok' })).code, 200);
+  const R1 = await h, R2 = await h2; assert.equal(R1.code, 0, R1.out); assert.equal(R2.code, 0, R2.out);
+  // No.
+  h = hook(); v = await enAttente();
+  await req('POST', '/api/validations/' + v.id, { decision: 'non' });
+  let r = await h; assert.equal(r.code, 2); assert.match(r.out, /refused.*do the work yourself/);
+  // No answer in time, MuxAI unreachable, no ticket: blocked.
+  r = await hook({ MUXAI_AGENTS_WAIT: '5' }); assert.equal(r.code, 2); assert.match(r.out, /did not answer/);
+  r = await hook({ MUXAI_PUSH_URL: 'http://127.0.0.1:9', MUXAI_SERVER: 'http://127.0.0.1:9' }); assert.equal(r.code, 2);
+  r = await hook({ MUXAI_PUSH_TICKET: 'mxp_' + 'x'.repeat(32) }); assert.equal(r.code, 2);
+  // Always in this conversation: no more requests, until taken back.
+  v = await enAttente(); await req('POST', '/api/validations/' + v.id, { decision: 'non' });
+  h = hook(); v = await enAttente();
+  assert.equal((await req('POST', '/api/validations/' + v.id, { decision: 'toujours' })).corps.toujours, true);
+  assert.equal((await h).code, 0);
+  assert.equal((await req('GET', `/api/conversations/${c.id}`)).corps.conv.agentsOk, true);
+  const avant = (await req('GET', '/api/validations')).corps.length;
+  assert.equal((await hook()).code, 0);
+  assert.equal((await req('GET', '/api/validations')).corps.length, avant, 'plus rien à demander');
+  assert.equal((await req('PATCH', `/api/conversations/${c.id}`, { agentsOk: false })).corps.agentsOk, false, 'retiré d’un geste');
+  assert.equal((await req('PATCH', `/api/conversations/${c.id}`, { agentsOk: true })).corps.agentsOk, false, '« toujours » ne se donne pas par cette route');
+  // The run ends: what was pending lapses, the hook is told no.
+  h = hook(); v = await enAttente();
+  await req('POST', `/api/conversations/${c.id}/stop`);
+  r = await h; assert.equal(r.code, 2);
+});

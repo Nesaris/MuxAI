@@ -214,7 +214,7 @@ function machineAttendue(c) {
   const p = db.providers.find(x => x.id === (f.providerId || c.providerId)), d = p && p.deviceId && db.devices.find(x => x.id === p.deviceId);
   return d && !online(d) ? d.name : '';
 }
-const convView = c => ({ horsLigne: machineAttendue(c), id: c.id, title: c.title, projectId: c.projectId, agentId: c.agentId || null, providerId: c.providerId || null, model: c.model || '', modelLabel: c.modelLabel || '', effort: c.effort || '', archived: !!c.archived, design: !!c.design, studio: !!c.studio, updatedAt: c.updatedAt, running: runs.has(c.id), titrage: !!c.titrage, skillIds: c.skillIds || [], mcpIds: Array.isArray(c.mcpIds) ? c.mcpIds : null, attente: (c.file || []).map(f => ({ id: f.id, texte: f.texte, ts: f.ts, fichiers: (f.pieces || []).map(p => ({ id: p.fichier.id, name: p.fichier.name, type: p.fichier.type })) })) });
+const convView = c => ({ horsLigne: machineAttendue(c), id: c.id, title: c.title, projectId: c.projectId, agentId: c.agentId || null, providerId: c.providerId || null, model: c.model || '', modelLabel: c.modelLabel || '', effort: c.effort || '', agentsOk: !!c.agentsOk, archived: !!c.archived, design: !!c.design, studio: !!c.studio, updatedAt: c.updatedAt, running: runs.has(c.id), titrage: !!c.titrage, skillIds: c.skillIds || [], mcpIds: Array.isArray(c.mcpIds) ? c.mcpIds : null, attente: (c.file || []).map(f => ({ id: f.id, texte: f.texte, ts: f.ts, fichiers: (f.pieces || []).map(p => ({ id: p.fichier.id, name: p.fichier.name, type: p.fichier.type })) })) });
 const visibleAgents = user => db.agents.filter(a => a.userId === user.id || a.shared).map(a => ({ ...a, mine: a.userId === user.id }));
 const deviceView = d => ({ id: d.id, name: d.name, info: d.info || {}, online: online(d), createdAt: d.createdAt });
 const mcpView = m => ({ ...m, env: envText(m.env), headers: headersText(m.headers) });
@@ -554,6 +554,8 @@ const drivers = {
         if (resume) args.push('--resume', resume);
         // Its question tool waits for a terminal answer that never comes in -p mode: MuxAI's form replaces it.
         args.push('--disallowedTools=AskUserQuestion');
+        // Sub-agents are asked for first (yes once, always in this conversation, no): a hook that waits for the owner.
+        if (job.env && job.env.MUXAI_PUSH_TICKET && pousseSurAppareil(p)) args.push('--settings', AGENTS_HOOK);
         args.push(...claudeMcpArgs(p, job.conv), ...(p.extraArgs || []));
       }
       let session = null, result = null, sawDelta = false, any = false;
@@ -1212,6 +1214,7 @@ async function renommer(conv, user, auto) {
   } finally { delete conv.titrage; save(); }
 }
 
+const AGENTS_HOOK = JSON.stringify({ hooks: { PreToolUse: [{ matcher: '^(Agent|Task)$', hooks: [{ type: 'command', command: 'muxai-push --agents', timeout: 900 }] }] } });
 const PUSH_NOTE = '# Publishing\nTo publish to GitHub run `muxai-push "commit message"` (optional `--branch name`): it commits, asks the owner and prints one line. If it says it was sent for approval, end your turn: MuxAI pushes after approval, never wait or poll. Never run git push; no git status/diff/log first.';
 // Short replies by default (Settings): fewer words to read, fewer output tokens, the same work done.
 const CONCIS = '# Replies\nBe brief: short, direct answers in the user\'s language. No preamble, no recap of the steps you took, no restating the question; details only when asked or truly needed.';
@@ -1309,6 +1312,7 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
       save();
     }
     runs.delete(conv.id);
+    finAgents(conv);
     if (run.appareil) conv.finAppareil = Date.now();
     if (ticket) finTicket(ticket);
     // The first answer gives the conversation a real title; the client sees "titrage" and picks it up.
@@ -1477,7 +1481,7 @@ R('POST', '/api/hub/conversations', c => {
 if (!Array.isArray(db.validations)) db.validations = [];
 const VALIDITE = Math.min(30 * 60000, (Number(process.env.MUXAI_VALIDATION_SECONDS) || 1800) * 1000);
 function statutDe(v) { if (v.statut === 'attente' && Date.now() > v.expire) { v.statut = 'expiree'; delete v.codeHash; finirMessages(v); if (v.action) finPush(v); save(); } return v.statut; }
-const vView = v => ({ id: v.id, titre: v.titre, details: v.details, sensible: !!v.sensible, raisons: v.raisons || [], statut: statutDe(v), cree: v.cree, expire: v.expire, canal: v.canal || '', convId: v.convId || '', ...(v.resultat ? { resultat: v.resultat } : {}) });
+const vView = v => ({ id: v.id, type: v.action && v.action.type === 'agents' ? 'agents' : '', ...(v.action && v.action.type === 'agents' ? { ia: v.action.ia, toujours: !!v.toujours } : {}), titre: v.titre, details: v.details, sensible: !!v.sensible, raisons: v.raisons || [], statut: statutDe(v), cree: v.cree, expire: v.expire, canal: v.canal || '', convId: v.convId || '', ...(v.resultat ? { resultat: v.resultat } : {}) });
 const ETIQUETTES = { validee: '✅ Approved', refusee: '❌ Refused', expiree: '⌛ Expired' };
 function finirMessages(v) {
   for (const [chat, id] of v.messages || []) {
@@ -1488,6 +1492,16 @@ function finirMessages(v) {
 function decider(v, user, decision, code, canal) {
   if (v.userId !== user.id) bad('Not found', 404);
   if (statutDe(v) !== 'attente') bad('This request is no longer pending', 409);
+  // Agents: the AI waits for the answer in its run, nothing to resume afterwards. « Always » holds for the conversation.
+  if (v.action && v.action.type === 'agents') {
+    v.statut = decision === 'non' ? 'refusee' : 'validee'; v.decide = Date.now(); v.canal = canal;
+    const conv = decision === 'toujours' && db.convs.find(c => c.id === v.action.convId && c.userId === user.id);
+    if (conv) { conv.agentsOk = true; v.toujours = true; }
+    finirMessages(v); save();
+    audit('agents.' + v.statut, { par: user.name, canal, toujours: !!conv });
+    return vView(v);
+  }
+  if (decision === 'toujours') decision = 'ok';
   if (decision !== 'ok') v.statut = 'refusee';
   else {
     if (v.sensible && !v.codeHash) bad('This request is no longer pending', 409);
@@ -1531,7 +1545,7 @@ async function creerValidation(user, b, action) {
   const titre = str(b.titre, 200) || bad('Name required');
   const v = { id: newId(), userId: user.id, titre, details: str(b.details, 3000), sensible: !!b.sensible,
     raisons: (Array.isArray(b.raisons) ? b.raisons : []).map(x => str(x, 200)).filter(Boolean).slice(0, 10),
-    statut: 'attente', cree: Date.now(), expire: Date.now() + VALIDITE, messages: [], ...(action ? { action } : {}) };
+    statut: 'attente', cree: Date.now(), expire: Date.now() + Math.min(VALIDITE, Number(b.validite) || VALIDITE), messages: [], ...(action ? { action } : {}) };
   // Shown in its own conversation only (and marked in the list), never above the others.
   v.convId = String((action && action.convId) || b.convId || '');
   const chats = Object.entries(db.telegram.liens).filter(([, l]) => l.userId === user.id).map(([id]) => id);
@@ -1546,7 +1560,8 @@ async function creerValidation(user, b, action) {
     const ouvrir = /^https:\/\//.test(PUBLIC_URL) ? [{ text: I18N.t(lang, 'Open MuxAI'), url: PUBLIC_URL + (v.convId ? '/?c=' + v.convId : '/?validations=1') }] : [];
     const corps = `${v.sensible ? '⚠️ ' + I18N.t(lang, 'Sensitive action') : '🔐 ' + I18N.t(lang, 'Approval requested')}\n${titre}\n\n${v.details}${v.raisons.length ? '\n\n' + I18N.t(lang, 'Why it is sensitive:') + '\n• ' + v.raisons.join('\n• ') : ''}`;
     const texte = v.sensible ? `${corps}\n\n${I18N.t(lang, 'Code: {code} — type it in MuxAI → Validations (30 min).', { code })}` : corps;
-    const clavier = v.sensible ? [[{ text: '❌ ' + I18N.t(lang, 'Refuse'), callback_data: `v:${v.id}:no` }], ...(ouvrir.length ? [ouvrir] : [])]
+    const clavier = action && action.type === 'agents' ? [[{ text: '✅ ' + I18N.t(lang, 'Yes, once'), callback_data: `v:${v.id}:ok` }, { text: '♾️ ' + I18N.t(lang, 'Always here'), callback_data: `v:${v.id}:all` }], [{ text: '❌ ' + I18N.t(lang, 'No'), callback_data: `v:${v.id}:no` }], ...(ouvrir.length ? [ouvrir] : [])]
+      : v.sensible ? [[{ text: '❌ ' + I18N.t(lang, 'Refuse'), callback_data: `v:${v.id}:no` }], ...(ouvrir.length ? [ouvrir] : [])]
       : [[{ text: '✅ ' + I18N.t(lang, 'Approve'), callback_data: `v:${v.id}:ok` }, { text: '❌ ' + I18N.t(lang, 'Refuse'), callback_data: `v:${v.id}:no` }], ...(ouvrir.length ? [ouvrir] : [])];
     const m = await tgDire(chat, texte, { reply_markup: { inline_keyboard: clavier }, link_preview_options: { is_disabled: true } });
     if (m && m.message_id) v.messages.push([chat, m.message_id]);
@@ -1587,7 +1602,7 @@ R('GET', '/api/hub/validations/:id', c => {
 }, { hub: true });
 // The owner, in MuxAI.
 R('GET', '/api/validations', c => db.validations.filter(v => v.userId === c.user.id).map(vView).sort((a, b) => (a.statut === 'attente') - (b.statut === 'attente') || a.cree - b.cree).reverse().slice(0, 50));
-R('POST', '/api/validations/:id', c => decider(own(db.validations, c), c.user, c.body.decision === 'ok' ? 'ok' : 'non', str(c.body.code, 12).trim(), 'muxai'));
+R('POST', '/api/validations/:id', c => decider(own(db.validations, c), c.user, ['ok', 'toujours'].includes(c.body.decision) ? c.body.decision : 'non', str(c.body.code, 12).trim(), 'muxai'));
 // The publishing machine pushes with the GitHub account connected here (never handed to an AI).
 R('POST', '/api/hub/github/jeton', () => {
   if (!db.github.token) bad('GitHub is not connected', 409);
@@ -2528,6 +2543,26 @@ R('GET', '/api/push/:id', c => {
   const v = db.validations.find(x => x.id === c.p.id && x.action && x.action.userId === c.ticket.userId) || bad('Not found', 404);
   return { statut: statutDe(v), sensible: !!v.sensible, ...(v.resultat ? { resultat: v.resultat } : {}) };
 }, { pousse: true });
+/* Agents: before Claude Code launches a sub-agent, its hook (muxai-push --agents) asks here. The owner answers in the
+   conversation (or on Telegram): yes once, always in this conversation, or no. Agents launched together share one
+   request. The hook waits ten minutes at most; no answer means no. */
+// The reply stops or ends: a request to launch agents it was waiting on lapses (its hook is told no).
+function finAgents(conv) { for (const v of db.validations) if (v.action && v.action.type === 'agents' && v.action.convId === conv.id && v.statut === 'attente') { v.statut = 'expiree'; finirMessages(v); save(); } }
+const AGENTS_DELAI = Math.min(VALIDITE, Number(process.env.MUXAI_AGENTS_SECONDS) * 1000 || 10 * 60000);
+R('POST', '/api/subagents', async c => {
+  const t = c.ticket, user = db.users.find(u => u.id === t.userId) || bad('Not found', 404);
+  const conv = db.convs.find(x => x.id === t.convId && x.userId === user.id) || bad('Not found', 404);
+  if (conv.agentsOk) return { statut: 'validee' };
+  if ((t.na = (t.na || 0) + 1) > 200) bad('Too many requests from this run', 429);
+  const ligne = '• ' + ([str(c.body.type, 60), str(c.body.description, 200)].filter(Boolean).join(': ') || 'agent');
+  const deja = db.validations.find(v => v.action && v.action.type === 'agents' && v.action.convId === conv.id && statutDe(v) === 'attente');
+  if (deja) { if (deja.details.split('\n').length < 20) deja.details += '\n' + ligne; save(); return { id: deja.id, statut: deja.statut }; }
+  const provider = db.providers.find(p => p.id === t.providerId), machine = provider && provider.deviceId ? (db.devices.find(d => d.id === provider.deviceId) || {}).name : '';
+  const nom = provider ? provider.name : 'The AI';
+  const v = await creerValidation(user, { titre: `${nom} wants to launch agents`, details: `${conv.title ? `« ${conv.title} »${machine ? ' · ' + machine : ''}\n` : ''}${ligne}`, validite: AGENTS_DELAI },
+    { type: 'agents', convId: conv.id, userId: user.id, ia: nom });
+  return { id: v.id, statut: v.statut };
+}, { pousse: true });
 
 /* Projets */
 /* The AI and machine chosen are kept with the conversation and with its project: the next conversation of the project
@@ -2599,6 +2634,8 @@ R('PATCH', '/api/conversations/:id', c => {
   if ('projectId' in c.body) conv.projectId = ownProject(c, c.body.projectId);
   if ('archived' in c.body) conv.archived = !!c.body.archived;
   if ('design' in c.body) conv.design = !!c.body.design;
+  // Only taken back from here: « always » is given by answering a request to launch agents.
+  if (c.body.agentsOk === false) { delete conv.agentsOk; audit('agents.retire', { compte: c.user.name }); }
   if ('skillIds' in c.body) conv.skillIds = skillsValides(c.body.skillIds);
   if ('mcpIds' in c.body) conv.mcpIds = c.body.mcpIds === null ? undefined : (Array.isArray(c.body.mcpIds) ? c.body.mcpIds : []).map(String).filter(id => db.mcps.some(m => m.id === id));
   if ('providerId' in c.body) {
@@ -2891,7 +2928,7 @@ R('PATCH', '/api/conversations/:id/attente/:qid', c => {
   f.texte = texte || '(see the attached files)'; save();
   return convView(conv);
 });
-R('POST', '/api/conversations/:id/stop', c => { runs.get(own(db.convs, c).id)?.ac.abort(); return { ok: true }; });
+R('POST', '/api/conversations/:id/stop', c => { const conv = own(db.convs, c); runs.get(conv.id)?.ac.abort(); finAgents(conv); return { ok: true }; });
 // « Send now »: this waiting message goes first; the reply in progress stops for it, and the AI resumes its task after it.
 R('POST', '/api/conversations/:id/attente/:qid/maintenant', c => {
   const conv = own(db.convs, c), f = (conv.file || []).find(x => x.id === String(c.p.qid || '')) || bad('Not found', 404);
@@ -3115,7 +3152,7 @@ function demarrerTelegram() {
       if (data.startsWith('v:')) {
         const [, id, d] = data.split(':'), v = db.validations.find(x => x.id === id);
         if (!v) return;
-        try { decider(v, r.u, d === 'ok' ? 'ok' : 'non', '', 'telegram'); } catch (e) { return tgDire(chat, '⚠️ ' + I18N.t(lang, e.message)); }
+        try { decider(v, r.u, d === 'ok' ? 'ok' : d === 'all' ? 'toujours' : 'non', '', 'telegram'); } catch (e) { return tgDire(chat, '⚠️ ' + I18N.t(lang, e.message)); }
         return;
       }
       if (data === 'new') { r.l.conv = tgNouvelleConv(r.u, r.l.prov).id; save(); await tgDire(chat, I18N.t(lang, NOUVELLE)); return listerIA(chat, r, lang); }

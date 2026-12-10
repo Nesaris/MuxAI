@@ -10,6 +10,7 @@
       "Design: « Tweaks » — the AI can add sliders and colour pickers (spacing, colours, sizes…) that change the page live.",
       "Design: ask for directions and get two or three versions side by side (A, B, C); open one, or « Keep » it to continue from it.",
       "Design: export to PDF or PowerPoint, present full screen (slides one at a time, arrow keys), and share a read-only link you can revoke at any time.",
+      "Agents: before Claude Code (on a linked machine) launches sub-agents, MuxAI asks you, in the conversation and on Telegram: « Yes, once », « Always in this conversation » or « No ». No answer means no.",
       "Image generation is switched off for now (the Images page is gone); it will come back in a later version."
     ]
   },

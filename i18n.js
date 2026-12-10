@@ -189,6 +189,10 @@ const ENTRIES = [
   ['The last version was edited by hand: send a message instead', 'La dernière version a été modifiée à la main : envoie plutôt un message', 'La última versión se editó a mano: envía un mensaje en su lugar', 'Die letzte Version wurde von Hand bearbeitet: sende stattdessen eine Nachricht', 'A última versão foi editada à mão: envia antes uma mensagem', 'L’ultima versione è stata modificata a mano: invia invece un messaggio'],
   ['Too many shared links', 'Trop de liens de partage', 'Demasiados enlaces compartidos', 'Zu viele geteilte Links', 'Demasiadas ligações partilhadas', 'Troppi link condivisi'],
   ['Nothing to present in this page', 'Rien à présenter dans cette page', 'Nada que presentar en esta página', 'Nichts auf dieser Seite zu präsentieren', 'Nada para apresentar nesta página', 'Niente da presentare in questa pagina'],
+  ['Too many requests from this run', 'Trop de demandes pendant cette réponse', 'Demasiadas solicitudes durante esta respuesta', 'Zu viele Anfragen während dieser Antwort', 'Pedidos a mais durante esta resposta', 'Troppe richieste durante questa risposta'],
+  ['Yes, once', 'Oui, une fois', 'Sí, una vez', 'Ja, einmal', 'Sim, uma vez', 'Sì, una volta'],
+  ['Always here', 'Toujours ici', 'Siempre aquí', 'Immer hier', 'Sempre aqui', 'Sempre qui'],
+  ['No', 'Non', 'No', 'Nein', 'Não', 'No'],
 ];
 
 const T = {};

@@ -20,6 +20,35 @@ const TICKET = String(process.env.MUXAI_PUSH_TICKET || '');
 const ATTENTE = Math.max(1, Number(process.env.MUXAI_PUSH_WAIT) || 60) * 1000;
 
 const args = process.argv.slice(2);
+/* muxai-push --agents: Claude Code's PreToolUse hook before it launches a sub-agent. It asks the owner (yes once,
+   always in this conversation, no) and waits for the answer. Exit 0 lets the agent start; exit 2 blocks it and tells
+   the AI why. Any doubt (no answer, MuxAI unreachable, expired ticket) blocks: never fail open. */
+if (args[0] === '--agents') {
+  const non = t => { process.stderr.write(t + '\n'); process.exit(2); };
+  (async () => {
+    let entree = {};
+    try { entree = JSON.parse(fs.readFileSync(0, 'utf8') || '{}'); } catch {}
+    const ti = entree.tool_input || {};
+    if (!SERVER || !TICKET) non('Launching agents needs the owner\'s approval in MuxAI, which cannot be asked here: do the work yourself, without agents.');
+    const appel = async (m, route, corps) => {
+      const r = await fetch(SERVER + route, { method: m, headers: { Authorization: 'Bearer ' + TICKET, ...(corps ? { 'Content-Type': 'application/json' } : {}) }, body: corps ? JSON.stringify(corps) : undefined, signal: AbortSignal.timeout(30000) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status);
+      return j;
+    };
+    try {
+      let s = await appel('POST', '/api/subagents', { type: String(ti.subagent_type || '').slice(0, 60), description: String(ti.description || '').slice(0, 200) });
+      const id = s.id;
+      for (const limite = Date.now() + Math.max(5, Number(process.env.MUXAI_AGENTS_WAIT) || 840) * 1000; s.statut === 'attente' && Date.now() < limite;) {
+        await new Promise(r => setTimeout(r, 2000));
+        s = await appel('GET', '/api/push/' + id);
+      }
+      if (s.statut === 'validee') process.exit(0);
+      non(s.statut === 'refusee' ? 'The owner refused to launch agents: do the work yourself, without agents.' : 'The owner did not answer the request to launch agents: do the work yourself, without agents.');
+    } catch (e) { non('Launching agents was not approved (' + String(e.message || e).slice(0, 120) + '): do the work yourself, without agents.'); }
+  })();
+  return;
+}
 let message = '', branche = '', attendre = '';
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--branch') branche = String(args[++i] || '');

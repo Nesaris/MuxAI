@@ -224,7 +224,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 .vb .act{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.vb .act input{width:9.5em;letter-spacing:.2em;text-align:center;font-variant-numeric:tabular-nums}
 .vb .btn{height:34px;padding:0 16px}.vb .btn.go{position:relative;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .vb .btn.go::after{content:'';position:absolute;inset:0;background:currentColor;opacity:.22;transform:scaleX(0);transform-origin:left;pointer-events:none}.vb .btn.go.tient::after{transform:scaleX(1);transition:transform var(--maintien,1.5s) linear}.vb .etat{font-size:13px;color:var(--muted)}
-@media(max-width:600px){.vb .act input{width:100%}.vb .act .btn{flex:1;padding:0 10px;white-space:nowrap}}
+@media(max-width:600px){.vb .act input{width:100%}.vb .act .btn{flex:1;padding:0 10px;white-space:nowrap}.vb .act .tj{flex-basis:100%;order:3}}
 .vcard .etat{font-size:13px;color:var(--muted)}
 .badge{margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--bad);color:#fff;font-size:12px;line-height:20px;text-align:center}
 .row .st{font-size:13px;color:var(--muted);white-space:nowrap}.row .st.ok{color:var(--ok)}.row .st.ko{color:var(--bad)}
@@ -289,7 +289,7 @@ code.inl{font:13px var(--mono);background:#1a1a1a;border-radius:5px;padding:2px 
 .dver .cn{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.dver b{font-weight:500;font-size:14px}.dver small{color:var(--muted);font-size:12.5px}.dver .chev{width:16px;height:16px;color:var(--muted)}
 .canvas .ch .pk{height:32px;padding:0 12px;font-size:13px;gap:6px}.canvas .ch .pk svg{width:15px;height:15px}.canvas .ch .pk.on{background:var(--text);color:var(--main);border-color:var(--text)}
 .canvas.pick .cb iframe{box-shadow:0 0 0 2px var(--text)}
-.canvas .ch .vt{font-weight:500;font-size:14px}.canvas .ch .btn{height:32px;padding:0 12px;font-size:13px;gap:6px}.canvas .ch .btn svg{width:15px;height:15px}.canvas .ch .ib.on{background:var(--on)}
+.canvas .ch .vt{font-weight:500;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex-shrink:1}.canvas .ch .btn{height:32px;padding:0 12px;font-size:13px;gap:6px}.canvas .ch .btn svg{width:15px;height:15px}.canvas .ch .ib.on{background:var(--on)}
 .canvas .cb{position:relative}.canvas.edit .cb iframe{box-shadow:0 0 0 2px #0a84ff}.canvas .cb.grille{padding:12px}
 .pistes{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px;width:100%;height:100%;min-height:0}
 .piste{display:flex;flex-direction:column;min-width:0;min-height:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--main)}
@@ -867,8 +867,8 @@ function render() {
    normal = Valider / Refuser; sensitive = the 6-digit code received on Telegram, typed here. */
 async function valDecider(v, decision, code, boutons, apres) {
   boutons.forEach(b => { b.disabled = true; });
-  const fait = () => toast(decision === 'ok' ? 'Validé' : 'Refusé');
-  try { await api('POST', '/api/validations/' + v.id, { decision, code }); fait(); }
+  const fait = () => toast(decision === 'non' ? 'Refusé' : decision === 'toujours' ? 'Autorisé dans cette conversation' : 'Validé');
+  try { await api('POST', '/api/validations/' + v.id, { decision, code }); fait(); if (decision === 'toujours' && S.cur && S.cur.conv.id === v.convId) S.cur.conv.agentsOk = true; }
   catch (e) {
     // Connection lost on the way: the decision may have arrived all the same. The list says what happened.
     if (estReseau(e)) { await majValidations(); if (!S.vlist.some(x => x.id === v.id)) { fait(); if (apres) apres(); return; } }
@@ -878,7 +878,14 @@ async function valDecider(v, decision, code, boutons, apres) {
 }
 function valAct(v, apres) {
   const ETATS = { attente: 'En attente', validee: 'Validée', refusee: 'Refusée', expiree: 'Expirée' };
-  if (v.statut !== 'attente') return h('div', { class: 'etat' }, ETATS[v.statut] || v.statut, v.canal === 'telegram' ? ' depuis Telegram' : '');
+  if (v.statut !== 'attente') return h('div', { class: 'etat' }, ETATS[v.statut] || v.statut, v.toujours ? ' (toujours dans cette conversation)' : '', v.canal === 'telegram' ? ' depuis Telegram' : '');
+  // Agents: the AI waits for this answer to go on. Yes once, always in this conversation, or no.
+  if (v.type === 'agents') {
+    const une = h('button', { class: 'btn go', type: 'button' }, 'Oui, une fois'), tj = h('button', { class: 'btn tj', type: 'button' }, 'Toujours dans cette conversation'), no = h('button', { class: 'btn', type: 'button' }, 'Non');
+    const bs = [une, tj, no];
+    une.onclick = () => valDecider(v, 'ok', '', bs, apres); tj.onclick = () => valDecider(v, 'toujours', '', bs, apres); no.onclick = () => valDecider(v, 'non', '', bs, apres);
+    return h('div', { class: 'act' }, une, tj, no);
+  }
   const ok = h('button', { class: 'btn go', type: 'button' }, 'Valider'), non = h('button', { class: 'btn', type: 'button' }, 'Refuser');
   non.onclick = () => valDecider(v, 'non', '', [ok, non], apres);
   if (!v.sensible) { ok.textContent = 'Maintenir pour valider'; maintenir(ok, () => valDecider(v, 'ok', '', [ok, non], apres)); return h('div', { class: 'act' }, ok, non); }
@@ -929,12 +936,13 @@ function validBarre() {
   if (deja && (S.tient || [...deja.children].map(x => x.dataset.id).join() === ici.map(v => v.id).join())) return deja;
   return h('div', { class: 'vbar', id: 'vbar' }, ici.map(valBarreCarte));
 }
+const titreV = v => v.type === 'agents' ? `${v.ia || 'L’IA'} veut lancer des agents, l’autoriser ?` : v.titre;
 function valBarreCarte(v) {
   const reste = Math.max(0, Math.ceil((v.expire - Date.now()) / 60000));
   const lignes = String(v.details || '').split('\n').filter(Boolean);
   return h('div', { class: 'vb' + (v.sensible ? ' sens' : ''), 'data-id': v.id },
-    h('div', { class: 'vbt' }, h('b', {}, v.sensible ? '⚠️ ' + v.titre : '🔐 ' + v.titre), h('span', { class: 'etat' }, `${v.sensible ? 'Sensible' : 'Demande'} · ${reste} min`)),
-    lignes.length > 0 && h('div', { class: 'vbd' }, lignes.join(' · ')),
+    h('div', { class: 'vbt' }, h('b', {}, v.type === 'agents' ? '🤖 ' + titreV(v) : v.sensible ? '⚠️ ' + v.titre : '🔐 ' + v.titre), h('span', { class: 'etat' }, `${v.type === 'agents' ? 'Agents' : v.sensible ? 'Sensible' : 'Demande'} · ${reste} min`)),
+    lignes.length > 0 && h('div', { class: 'vbd' }, (v.type === 'agents' ? lignes.map(l => l.replace(/^•\s*/, '')) : lignes).join(' · ')),
     v.raisons.length > 0 && h('div', { class: 'vbr' }, v.raisons.join(' · ')),
     v.sensible && h('div', { class: 'etat' }, 'Recopie le code reçu sur Telegram (3 erreurs : refusée).'),
     valAct(v));
@@ -1188,6 +1196,8 @@ function plusPage(vue) {
     ligne('box', 'Skills', sk.length ? `${sk.length} actif${sk.length > 1 ? 's' : ''}` : 'Aucun', 'skills'),
     (mcps.length > 0 || isAdmin()) && ligne('tool', 'Connecteurs', mcps.length ? `${mc.length} sur ${mcps.length}` : 'Ajouter', 'mcp'),
     ligne('user', 'Agent', cur ? cur.name : 'Sans agent', 'agent'),
+    // « Toujours » given to a request to launch agents: shown here, one tap takes it back.
+    S.cur && S.cur.conv.agentsOk && h('button', { class: 'item', type: 'button', onclick: e => { e.stopPropagation(); rester(() => regler('agentsOk', false)); } }, icon('user'), h('span', {}, 'Agents autorisés', h('small', {}, 'Sans demander dans cette conversation · toucher pour retirer')), icon('check', 'check')),
   ];
 }
 function openAgentMenu(anchor, garder, vue = '') {
@@ -1616,7 +1626,7 @@ function canvasNode(conv) {
   return h('section', { class: 'canvas' + (dz.pick ? ' pick' : '') + (dz.edit ? ' edit' : ''), 'aria-label': 'Aperçu du design' },
     h('div', { class: 'ch' },
       gs.length > 1 ? h('select', { 'aria-label': 'Version', onchange: e => { Object.assign(dz, { grp: e.target.value, fid: null, edit: false }); renderMain(); } }, gs.map((x, i) => h('option', { value: x[0].id, selected: x === g }, `Version ${i + 1}` + (x.length > 1 ? ` · ${x.length} pistes` : '') + (i === gs.length - 1 ? ' (dernière)' : ''))))
-        : h('b', { class: 'vt' }, g.length ? 'Version 1' + (g.length > 1 ? ` · ${g.length} pistes` : '') : 'Aperçu'),
+        : h('b', { class: 'vt' }, g.length ? 'Version 1' + (g.length > 1 && !lettre ? ` · ${g.length} pistes` : '') : 'Aperçu'),
       lettre && h('button', { class: 'btn pk', type: 'button', title: 'Revoir les pistes côte à côte', onclick: () => { dz.fid = null; dz.edit = false; renderMain(); } }, icon('left'), h('span', {}, 'Piste ' + lettre)),
       enCours && h('span', { class: 'live' }, h('i'), mobile() ? '' : g.length ? 'Version ' + (gs.length + 1) + '…' : 'En cours…'),
       h('span', { style: 'flex:1' }),
