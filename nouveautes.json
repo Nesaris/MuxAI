@@ -5,6 +5,7 @@
     "points": [
       "Phone: « Hold to approve » works on the first try. The hold follows your finger even if it slides a little or the keyboard closes, the bar no longer refreshes under your finger, and the phone vibrates when it is approved.",
       "Design: no more « New design » in the side menu. Turn design on from the + menu (« Design »), or just ask for a page or a screen: the AI opens the canvas by itself.",
+      "Design works like Claude Design: the page is the main view (on a phone it opens on the preview, with a Chat | Preview switch), each answer is a « Version N » card instead of a file, and « Comment » lets you tap any element of the page to ask for a precise change.",
       "Image generation is switched off for now (the Images page is gone); it will come back in a later version."
     ]
   },

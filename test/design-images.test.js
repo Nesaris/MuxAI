@@ -86,6 +86,10 @@ test('design : l’IA sans outils de fichiers donne un bloc html, gardé comme v
   const page = await fetch(base + `/api/conversations/${conv.id}/fichiers/${m2.files[0].id}?voir=1`, { headers: { cookie } });
   assert.match(await page.text(), /<h1>v2<\/h1>/);
   assert.match(page.headers.get('content-security-policy'), /^sandbox /, 'le design tourne dans un bac à sable, jamais sur l’origine de MuxAI');
+  const pk = await fetch(base + `/api/conversations/${conv.id}/fichiers/${m2.files[0].id}?voir=1&pick=1`, { headers: { cookie } });
+  assert.match(pk.headers.get('content-security-policy'), /^sandbox /, 'le mode Commenter reste dans le bac à sable');
+  const t = await pk.text(); assert.match(t, /<h1>v2<\/h1>/); assert.match(t, /muxai:'picked'/);
+  assert.doesNotMatch(await (await fetch(base + `/api/conversations/${conv.id}/fichiers/${m2.files[0].id}`, { headers: { cookie } })).text(), /muxai/, 'le téléchargement reste la page telle quelle');
   // A normal conversation: no design note; a snippet stays text (only a whole page opens the canvas).
   const autre = (await req('POST', '/api/conversations', {})).corps;
   reponse = 'Un bouton :\n```html\n<button>OK</button>\n```';

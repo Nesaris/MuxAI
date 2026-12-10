@@ -284,6 +284,13 @@ code.inl{font:13px var(--mono);background:#1a1a1a;border-radius:5px;padding:2px 
 .canvas .cb iframe{height:100%;border:0;border-radius:10px;background:#fff;box-shadow:0 0 0 1px var(--line)}
 .canvas .vide{margin:auto;max-width:340px;text-align:center;color:var(--muted);font-size:14px;line-height:1.5}
 .canvas .vide b{display:block;color:var(--text);font-size:16px;font-weight:500;margin-bottom:6px}
+.dver{display:flex;align-items:center;gap:12px;width:min(100%,320px);margin:10px 0 2px;padding:10px 12px 10px 10px;border:1px solid var(--line);border-radius:14px;text-align:left;color:var(--text)}
+.dver:hover{border-color:#4a4a4a}.dver.on{border-color:var(--text)}.dver .ftile{display:grid;place-items:center;width:40px;height:40px;border-radius:10px;background:var(--on);flex:none}.dver .ftile svg{width:20px;height:20px}
+.dver .cn{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.dver b{font-weight:500;font-size:14px}.dver small{color:var(--muted);font-size:12.5px}.dver .chev{width:16px;height:16px;color:var(--muted)}
+.canvas .ch .pk{height:32px;padding:0 12px;font-size:13px;gap:6px}.canvas .ch .pk svg{width:15px;height:15px}.canvas .ch .pk.on{background:var(--text);color:var(--main);border-color:var(--text)}
+.canvas.pick .cb iframe{box-shadow:0 0 0 2px var(--text)}
+.seg.txt button{width:auto;padding:0 10px;font-size:13px}
+.dzspin{display:block;width:22px;height:22px;margin:0 auto 12px;border:2px solid var(--line);border-top-color:var(--text);border-radius:50%;animation:dzt .8s linear infinite}@keyframes dzt{to{transform:rotate(360deg)}}
 .dzlab{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;color:var(--muted);font-size:13px}
 /* Images: the studio form, then the gallery. */
 .studio{display:grid;gap:12px;margin:14px 0 26px}
@@ -342,7 +349,7 @@ code.inl{font:13px var(--mono);background:#1a1a1a;border-radius:5px;padding:2px 
   .col{padding:8px 14px 20px}
   .u{max-width:88%}
   .dock{padding:0 10px calc(10px + env(safe-area-inset-bottom))}
-  .split .left{flex:1;border-right:0}.split .canvas{display:none}.split.voir .canvas{display:flex}.split.voir .left{display:none}
+  .split{flex-direction:column}.split .left{flex:1;border-right:0}.split .canvas{display:none}.split.voir .canvas{display:flex;flex:1}.split.voir .left{flex:none;order:2}.split.voir .left>.chat{display:none}.canvas .ch{padding:0 8px;gap:4px}
   .canvas .cb{padding:8px}.galerie{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
   .hint{display:none}
   .agent{max-width:38%;padding:0 8px}
@@ -1306,8 +1313,19 @@ function genreFichier(f) {
   if (/^image\//.test(t)) return 'Image'; if (/^audio\//.test(t)) return 'Audio'; if (/^video\//.test(t)) return 'Vidéo'; if (/^text\//.test(t)) return 'Texte';
   return e ? 'Fichier ' + e.toUpperCase() : 'Fichier';
 }
+/* The versions of a design: the html pages of the conversation, in order. */
+const versionsDesign = () => S.cur ? S.cur.messages.flatMap(m => (m.files || []).filter(f => f.type === 'text/html' && f.id !== 'local')) : [];
 function filesNode(m) {
   if (!m.files || !m.files.length || !S.cur) return null;
+  // A design conversation shows its pages as versions (like Claude Design): a card that opens the canvas, not a file.
+  if (S.cur.conv.design && m.files.some(f => f.type === 'text/html')) {
+    const l = versionsDesign(), dz = dzDe(S.cur.conv), vue = l.find(x => x.id === dz.fid) || l.at(-1);
+    const autres = m.files.filter(f => f.type !== 'text/html');
+    return [m.files.filter(f => f.type === 'text/html').map(f => { const n = l.indexOf(f) + 1;
+      return h('button', { class: 'dver' + (f === vue ? ' on' : ''), type: 'button', onclick: () => { dz.fid = f.id; dz.voir = true; renderMain(); } },
+        h('span', { class: 'ftile' }, icon('design')), h('span', { class: 'cn' }, h('b', {}, 'Version ' + n), h('small', {}, f === vue ? 'Affichée dans l’aperçu' : 'Afficher cette version')), icon('right', 'chev')); }),
+      autres.length ? filesNode({ ...m, files: autres }) : null];
+  }
   const url = (f, voir) => `/api/conversations/${encodeURIComponent(S.cur.conv.id)}/fichiers/${encodeURIComponent(f.id)}${voir ? '?voir=1' : ''}`;
   const taille = n => n < 1024 ? n + ' o' : n < 1048576 ? Math.round(n / 1024) + ' Ko' : (n / 1048576).toFixed(1) + ' Mo';
   return h('div', { class: 'files' }, m.files.map(f => h('a', { class: 'file', href: f.id === 'local' ? '#' : url(f), download: f.name, onclick: e => { e.preventDefault(); if (f.id !== 'local') apercu(f, url); } },
@@ -1414,24 +1432,51 @@ function paintLive() {
 /* Design: the pages the AI made in this conversation (one file per version), shown in a sandboxed frame at the
    width of a computer, a tablet or a phone. */
 const LARGEURS = { bureau: ['screen', 'Ordinateur', '100%'], tablette: ['tablet', 'Tablette', '820px'], tel: ['phone', 'Téléphone', '390px'] };
+/* The canvas state of a design conversation. On a phone the page is what one wants to see: it opens on the preview
+   as soon as there is a version. */
+function dzDe(conv) {
+  if (!S.dz || S.dz.conv !== conv.id) S.dz = { conv: conv.id, fid: null, larg: 'bureau', voir: mobile() && versionsDesign().length > 0, pick: false };
+  return S.dz;
+}
+/* « Commenter »: tap an element of the page, its text comes into the message field (« Sur « Titre » (h2) : … »). The
+   page runs sandboxed in an opaque origin; it only sends back the tag and text of what was tapped, put in the field
+   as plain text, from that frame only. */
+addEventListener('message', e => {
+  const fr = $('#dzframe'), d = e.data;
+  if (!fr || e.source !== fr.contentWindow || !d || d.muxai !== 'picked' || !S.dz || !S.dz.pick) return;
+  S.dz.pick = false;
+  const tag = String(d.tag || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12), txt = String(d.text || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  const i = $('#input');
+  if (mobile()) S.dz.voir = true;
+  renderMain();
+  const j = $('#input') || i; if (!j) return;
+  j.value = (j.value ? j.value.replace(/\s*$/, '\n') : '') + `Sur ${txt ? '« ' + txt + ' »' : 'l’élément'}${tag ? ' (' + tag + ')' : ''} : `;
+  j.focus(); j.setSelectionRange(j.value.length, j.value.length); j.dispatchEvent(new Event('input'));
+});
 function canvasNode(conv) {
-  const dz = S.dz && S.dz.conv === conv.id ? S.dz : (S.dz = { conv: conv.id, fid: null, larg: 'bureau', voir: false });
-  const l = S.cur.messages.flatMap(m => (m.files || []).filter(f => f.type === 'text/html' && f.id !== 'local'));
-  const f = l.find(x => x.id === dz.fid) || l.at(-1);
+  const dz = dzDe(conv), l = versionsDesign();
+  const f = l.find(x => x.id === dz.fid) || l.at(-1), n = f ? l.indexOf(f) + 1 : 0;
   const url = (x, voir) => `/api/conversations/${encodeURIComponent(conv.id)}/fichiers/${encodeURIComponent(x.id)}${voir ? '?voir=1' : ''}`;
-  return h('section', { class: 'canvas', 'aria-label': 'Aperçu du design' },
+  const enCours = S.live && S.live.convId === conv.id;
+  const pick = on => { dz.pick = on; const fr = $('#dzframe'); if (fr && fr.contentWindow) fr.contentWindow.postMessage({ muxai: 'pick', on }, '*'); renderMain(); };
+  // The same page keeps its frame between two redraws: no reload, no flash, the scroll stays.
+  const src = f && url(f, true) + '&pick=1', deja = $('#dzframe');
+  const frame = !f ? null : deja && deja.dataset.src === src ? deja
+    : h('iframe', { id: 'dzframe', src, 'data-src': src, title: 'Design', sandbox: 'allow-scripts allow-forms allow-popups allow-modals', onload: e => { if (S.dz && S.dz.pick) e.target.contentWindow.postMessage({ muxai: 'pick', on: true }, '*'); } });
+  if (frame) frame.style.cssText = `width:${mobile() ? '100%' : LARGEURS[dz.larg][2]};max-width:100%;flex:none`;
+  return h('section', { class: 'canvas' + (dz.pick ? ' pick' : ''), 'aria-label': 'Aperçu du design' },
     h('div', { class: 'ch' },
-      mobile() && ib('left', 'Revenir à la discussion', () => { dz.voir = false; renderMain(); }),
       l.length > 1 ? h('select', { 'aria-label': 'Version', onchange: e => { dz.fid = e.target.value; renderMain(); } }, l.map((x, i) => h('option', { value: x.id, selected: x === f }, `Version ${i + 1}` + (i === l.length - 1 ? ' (dernière)' : ''))))
         : h('b', { style: 'font-weight:500;font-size:14px' }, f ? 'Version 1' : 'Aperçu'),
-      S.live && S.live.convId === conv.id && h('span', { class: 'live' }, h('i'), 'Mise à jour…'),
+      enCours && h('span', { class: 'live' }, h('i'), mobile() ? '' : f ? 'Version ' + (l.length + 1) + '…' : 'En cours…'),
       h('span', { style: 'flex:1' }),
-      h('div', { class: 'seg', role: 'group', 'aria-label': 'Largeur' }, Object.entries(LARGEURS).map(([k, [ic, nom]]) => h('button', { type: 'button', class: dz.larg === k ? 'on' : '', title: nom, 'aria-label': nom, 'aria-pressed': String(dz.larg === k), onclick: () => { dz.larg = k; renderMain(); } }, icon(ic)))),
-      f && ib('expand', 'Plein écran', () => apercu(f, url)),
-      f && h('a', { class: 'ib', href: url(f), download: 'design.html', title: 'Télécharger', 'aria-label': 'Télécharger' }, icon('save'))),
-    h('div', { class: 'cb' }, f
-      ? h('iframe', { src: url(f, true), title: 'Design', sandbox: 'allow-scripts allow-forms allow-popups allow-modals', style: `width:${LARGEURS[dz.larg][2]};max-width:100%;flex:none` })
-      : h('div', { class: 'vide' }, h('b', {}, 'Le design apparaîtra ici'), 'Décris la page, l’écran ou le composant voulu ; chaque réponse en fait une nouvelle version, que tu peux comparer, ouvrir en plein écran ou télécharger.')));
+      f && h('button', { class: 'btn pk' + (dz.pick ? ' on' : ''), type: 'button', 'aria-pressed': String(!!dz.pick), title: 'Touche un élément de la page pour demander un changement', onclick: () => pick(!dz.pick) }, icon('pen'), dz.pick ? 'Touche un élément' : 'Commenter'),
+      !mobile() && h('div', { class: 'seg', role: 'group', 'aria-label': 'Largeur' }, Object.entries(LARGEURS).map(([k, [ic, nom]]) => h('button', { type: 'button', class: dz.larg === k ? 'on' : '', title: nom, 'aria-label': nom, 'aria-pressed': String(dz.larg === k), onclick: () => { dz.larg = k; renderMain(); } }, icon(ic)))),
+      f && ib('expand', 'Plein écran', () => apercu({ ...f, name: `design-v${n}.html` }, url)),
+      f && h('a', { class: 'ib', href: url(f), download: `design-v${n}.html`, title: 'Télécharger', 'aria-label': 'Télécharger' }, icon('save'))),
+    h('div', { class: 'cb' }, frame
+      || (enCours ? h('div', { class: 'vide' }, h('span', { class: 'dzspin' }), h('b', {}, 'L’IA dessine la première version…'), 'Elle apparaîtra ici dès qu’elle est prête.')
+        : h('div', { class: 'vide' }, h('b', {}, 'Le design apparaîtra ici'), 'Décris la page, l’écran ou le composant voulu ; chaque réponse en fait une nouvelle version. Touche « Commenter » puis un élément de la page pour demander un changement précis.'))));
 }
 function renderMain() {
   const main = $('#main'); if (!main) return;
@@ -1467,9 +1512,11 @@ function renderMain() {
       h('span', { class: 'sp' }),
       conv && S.projects.length > 0 && h('select', { 'aria-label': 'Projet de la conversation', onchange: async e => { try { Object.assign(conv, await api('PATCH', '/api/conversations/' + conv.id, { projectId: e.target.value || null })); await refreshConvs(); } catch (ex) { toast(ex.message); } } },
         h('option', { value: '' }, 'Sans projet'), S.projects.map(p => h('option', { value: p.id, selected: conv.projectId === p.id }, p.name))),
-      conv && conv.design && mobile() && h('button', { class: 'btn', type: 'button', onclick: () => { S.dz.voir = true; renderMain(); } }, icon('design'), 'Aperçu'),
-      conv && ib('save', 'Exporter en Markdown', () => exportConv())),
-    conv && conv.design ? h('div', { class: 'split' + (S.dz && S.dz.conv === conv.id && S.dz.voir ? ' voir' : '') }, h('div', { class: 'left' }, chatNode(), dockNode()), canvasNode(conv)) :
+      conv && conv.design && mobile() && (dz => h('div', { class: 'seg txt', role: 'group', 'aria-label': 'Vue' },
+        h('button', { type: 'button', class: dz.voir ? '' : 'on', 'aria-pressed': String(!dz.voir), onclick: () => { dz.voir = false; dz.pick = false; renderMain(); } }, 'Discussion'),
+        h('button', { type: 'button', class: dz.voir ? 'on' : '', 'aria-pressed': String(dz.voir), onclick: () => { dz.voir = true; renderMain(); } }, 'Aperçu')))(dzDe(conv)),
+      conv && !(conv.design && mobile()) && ib('save', 'Exporter en Markdown', () => exportConv())),
+    conv && conv.design ? h('div', { class: 'split' + (dzDe(conv).voir ? ' voir' : '') }, h('div', { class: 'left' }, chatNode(), dockNode()), canvasNode(conv)) :
     conv
       ? chatNode()
       : h('div', { class: 'home' + (proj && projConvs.length ? ' proj' : '') }, h('div', {},
@@ -1544,7 +1591,7 @@ function onEvent(ev, id) {
   else if (ev.t === 'commands') { const p = providerById(ev.providerId); if (p) p.slash = ev.list; }
   else if (ev.t === 'delta') { S.live.text += ev.text; paintLive(); }
   else if (ev.t === 'tool') { S.live.tools.push(ev.tool); paintLive(); }
-  else if (ev.t === 'done') { S.cur.messages.push(ev.message); S.dz = S.dz && { ...S.dz, fid: null }; S.live = null; S.ac = null; if (S.view === 'chat') renderMain(); refreshConvs().catch(() => {}); setTimeout(() => { if (S.cur && S.cur.conv.id === id && !S.live) openConv(id); }, 400); }
+  else if (ev.t === 'done') { S.cur.messages.push(ev.message); if (S.dz) { S.dz.fid = null; if ((ev.message.files || []).some(f => f.type === 'text/html') && mobile()) S.dz.voir = true; } S.live = null; S.ac = null; if (S.view === 'chat') renderMain(); refreshConvs().catch(() => {}); setTimeout(() => { if (S.cur && S.cur.conv.id === id && !S.live) openConv(id); }, 400); }
 }
 async function listen(respPromise, id) {
   try {

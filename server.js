@@ -2514,6 +2514,15 @@ R('PATCH', '/api/conversations/:id', c => {
   save(); return convView(conv);
 });
 /* A file of the conversation, for its owner only. Never rendered as a page on this origin: images are shown, everything else is downloaded, in a sandbox. */
+/* « Commenter » in the design canvas: a small script added to the page shown in the canvas. Inert until MuxAI's
+   window asks for it; then a tap on an element outlines it and sends its tag and first words to the parent window.
+   The page stays in its sandbox (opaque origin): nothing of MuxAI is reachable from it. */
+const PICK_JS = `<script>(()=>{let on=false,cur=null;const st=document.createElement('style');st.textContent='[data-muxai-pick]{outline:2px solid #0a84ff!important;outline-offset:2px!important;cursor:pointer!important}';
+const mark=e=>{if(cur)cur.removeAttribute('data-muxai-pick');cur=e;if(e)e.setAttribute('data-muxai-pick','')};
+addEventListener('message',e=>{if(e.source!==parent||!e.data||e.data.muxai!=='pick')return;on=!!e.data.on;if(on)document.head.append(st);else{st.remove();mark(null)}});
+addEventListener('pointerover',e=>{if(on)mark(e.target)},true);
+addEventListener('click',e=>{if(!on)return;e.preventDefault();e.stopPropagation();const t=e.target;on=false;st.remove();mark(null);
+parent.postMessage({muxai:'picked',tag:t.tagName,text:(t.innerText||t.getAttribute('aria-label')||t.getAttribute('alt')||'').trim().slice(0,120)},'*')},true)})();</script>`;
 R('GET', '/api/conversations/:id/fichiers/:fid', c => {
   const conv = own(db.convs, c), fid = String(c.p.fid || '');
   const f = /^[a-f0-9]{16}$/.test(fid) && loadMsgs(conv.id).flatMap(m => m.files || []).find(x => x.id === fid);
@@ -2524,6 +2533,7 @@ R('GET', '/api/conversations/:id/fichiers/:fid', c => {
   // An HTML page is previewed like an artifact: in a frame of MuxAI, but sandboxed without same-origin, so its scripts
   // run in an opaque origin that cannot read MuxAI's cookies, storage or API.
   const page = voir && f.type === 'text/html';
+  if (page && c.query.get('pick') === '1') data = Buffer.concat([data, Buffer.from(PICK_JS)]);
   c.res.writeHead(200, {
     'Content-Type': page ? 'text/html; charset=utf-8' : image ? f.type : 'application/octet-stream', 'Content-Length': data.length, 'X-Content-Type-Options': 'nosniff',
     'Content-Security-Policy': page ? "sandbox allow-scripts allow-forms allow-popups allow-modals; default-src * data: blob: 'unsafe-inline' 'unsafe-eval'; frame-ancestors 'self'" : "default-src 'none'; style-src 'unsafe-inline'; sandbox",
