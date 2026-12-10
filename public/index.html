@@ -914,6 +914,9 @@ function newChat(agentId, design) {
   // In a project: the AI and machine it was last used with.
   const pr = !a && S.projects.find(x => x.id === S.project);
   if (pr && pr.providerId && utilisable(pr.providerId)) S.pick = { providerId: pr.providerId, model: pr.model || '', label: '' };
+  // The project's default skills are ticked from the start (and can be unticked with + before the first message).
+  const proj = S.projects.find(x => x.id === S.project);
+  S.draftSkills = ((proj && proj.skillIds) || []).filter(id => S.skills.some(k => k.id === id));
   go('chat');
 }
 
@@ -1584,9 +1587,9 @@ function chipNode(f) {
     h('button', { type: 'button', class: 'cx', title: 'Retirer le fichier', 'aria-label': 'Retirer ' + f.name, onclick: () => { S.pj = S.pj.filter(x => x !== f); renderMain(); } }, icon('x')));
 }
 async function nouvelleConv() {
-  let c = await api('POST', '/api/conversations', { projectId: S.project, ...(S.draftDesign ? { design: true } : {}) });
+  let c = await api('POST', '/api/conversations', { projectId: S.project, skillIds: S.draftSkills, ...(S.draftDesign ? { design: true } : {}) });
   S.draftDesign = false;
-  const reglages = { ...(S.draftEffort !== undefined ? { effort: S.draftEffort } : {}), ...(S.draftSkills.length ? { skillIds: S.draftSkills } : {}), ...(Array.isArray(S.draftMcps) ? { mcpIds: S.draftMcps } : {}) };
+  const reglages = { ...(S.draftEffort !== undefined ? { effort: S.draftEffort } : {}), ...(Array.isArray(S.draftMcps) ? { mcpIds: S.draftMcps } : {}) };
   if (Object.keys(reglages).length) c = await api('PATCH', '/api/conversations/' + c.id, reglages);
   S.draftSkills = []; S.draftMcps = null; S.draftEffort = undefined;
   return c;
@@ -2068,6 +2071,7 @@ const pages = {
       { k: 'name', label: 'Nom', ph: 'ex. HomeLab' },
       { k: 'instructions', label: 'Instructions', type: 'textarea', rows: 5, ph: 'Comment l’IA doit travailler dans ce projet.' },
       { k: 'context', label: 'Contexte', type: 'textarea', rows: 9, ph: 'Notes, documentation, décisions, extraits de code…' },
+      { k: 'skillIds', label: 'Skills activés par défaut', type: 'checks', options: S.skills.map(k => [k.id, k.titre]), empty: 'Aucun skill installé : ajoute-en dans Skills.' },
       ...(ghOn && S.ghAllowed && S.ghAllowed.length ? [{ k: 'repo', label: 'Dépôt GitHub', type: 'select', options: [['', 'Aucun'], ...S.ghAllowed.map(r => [r, r])], hint: 'Les IA du projet publient vers ce dépôt avec muxai-push, après ta validation. Le travail se fait dans le dossier de travail, sur la machine reliée.' }] : []),
       ...(isAdmin() ? [{ k: 'cwd', label: 'Dossier de travail', ph: '/chemin/absolu/du/projet', hint: 'Dossier dans lequel Claude Code et Codex s’exécutent pour ce projet, sur la machine reliée.' }] : []),
     ], edit, { submit: edit.id ? 'Enregistrer' : 'Créer le projet', onCancel: back('chat'),

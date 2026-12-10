@@ -2424,6 +2424,7 @@ function projectFields(b, p, user) {
   if ('name' in b) p.name = str(b.name, 80) || bad('Name required');
   if ('providerId' in b) { const pr = db.providers.find(x => x.id === str(b.providerId, 40) && canUse(user, x) && !surServeur(x)); p.providerId = pr ? pr.id : ''; p.model = pr ? str(b.model, 160) : ''; }
   if ('effort' in b) p.effort = effortDe(b.effort);
+  if ('skillIds' in b) p.skillIds = skillsValides(b.skillIds);
   if ('instructions' in b) p.instructions = str(b.instructions, 50000);
   if ('context' in b) p.context = str(b.context, 200000);
   if ('repo' in b && isAdmin(user)) p.repo = str(b.repo, 220).toLowerCase();
@@ -2444,6 +2445,8 @@ R('DELETE', '/api/projects/:id', c => {
 });
 
 /* Conversations */
+// Installed skills only, at most 20 (a conversation, or the skills a project turns on by default).
+const skillsValides = l => [...new Set((Array.isArray(l) ? l : []).map(String))].filter(id => db.skills.some(k => k.id === id)).slice(0, 20);
 const ownProject = (c, id) => (db.projects.some(p => p.id === id && p.userId === c.user.id) ? id : null);
 R('GET', '/api/conversations', c => {
   const q = str(c.query.get('q'), 100).toLowerCase();
@@ -2458,6 +2461,9 @@ R('POST', '/api/conversations', c => {
   const prov = project && project.providerId && db.providers.find(p => p.id === project.providerId && canUse(c.user, p) && !surServeur(p));
   if (prov) Object.assign(conv, { providerId: prov.id, model: project.model || '', modelLabel: modelLabel(prov, project.model || '') });
   if (project && project.effort) conv.effort = project.effort;
+  // Skills: those ticked before the first message, otherwise the project's default ones.
+  const sk = Array.isArray(c.body.skillIds) ? skillsValides(c.body.skillIds) : skillsValides(project && project.skillIds);
+  if (sk.length) conv.skillIds = sk;
   db.convs.push(conv); saveMsgs(conv.id, []); save(); return convView(conv);
 });
 R('POST', '/api/conversations/:id/titre', async c => { const conv = own(db.convs, c); if (runs.has(conv.id)) bad('Wait for the answer to finish'); await renommer(conv, c.user); return convView(conv); });
@@ -2468,7 +2474,7 @@ R('PATCH', '/api/conversations/:id', c => {
   if ('projectId' in c.body) conv.projectId = ownProject(c, c.body.projectId);
   if ('archived' in c.body) conv.archived = !!c.body.archived;
   if ('design' in c.body) conv.design = !!c.body.design;
-  if ('skillIds' in c.body) conv.skillIds = (Array.isArray(c.body.skillIds) ? c.body.skillIds : []).map(String).filter(id => db.skills.some(k => k.id === id)).slice(0, 20);
+  if ('skillIds' in c.body) conv.skillIds = skillsValides(c.body.skillIds);
   if ('mcpIds' in c.body) conv.mcpIds = c.body.mcpIds === null ? undefined : (Array.isArray(c.body.mcpIds) ? c.body.mcpIds : []).map(String).filter(id => db.mcps.some(m => m.id === id));
   if ('providerId' in c.body) {
     const p = db.providers.find(x => x.id === str(c.body.providerId, 40) && canUse(c.user, x)) || bad('Not found', 404);
@@ -2630,7 +2636,7 @@ R('POST', '/api/skills', async c => {
 R('DELETE', '/api/skills/:id', c => {
   const k = any(db.skills, c);
   db.skills = db.skills.filter(x => x !== k);
-  for (const cv of db.convs) if (cv.skillIds) cv.skillIds = cv.skillIds.filter(id => id !== k.id);
+  for (const cv of [...db.convs, ...db.projects]) if (cv.skillIds) cv.skillIds = cv.skillIds.filter(id => id !== k.id);
   save(); audit('skill.retiré', { nom: k.nom }); return { ok: true };
 }, { admin: true });
 R('GET', '/api/conversations/:id/stream', c => {
