@@ -270,6 +270,38 @@ code.inl{font:13px var(--mono);background:#1a1a1a;border-radius:5px;padding:2px 
 #toast{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);pointer-events:none;box-shadow:0 4px 18px rgba(0,0,0,.35);background:#fff;color:#000;border-radius:10px;padding:8px 14px;font-size:14px;z-index:20;max-width:90vw}
 #toast:empty{display:none}
 .shade{display:none}
+/* Design: the conversation on the left, the page it builds on the right (like Claude Design). */
+.split{flex:1;display:flex;min-height:0}
+.split .left{flex:0 0 min(460px,42%);display:flex;flex-direction:column;min-width:0;border-right:1px solid var(--line)}
+.split .left .col{padding:12px 16px 20px}.split .dock{padding:0 14px 14px}
+.canvas{flex:1;display:flex;flex-direction:column;min-width:0;background:var(--side)}
+.canvas .ch{display:flex;align-items:center;gap:6px;height:48px;padding:0 10px 0 14px;border-bottom:1px solid var(--line);flex:none}
+.canvas .ch select{height:32px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:#0d0d0d}
+.canvas .ch .live{font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:6px}.canvas .ch .live i{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.seg{display:flex;gap:2px;padding:2px;border:1px solid var(--line);border-radius:10px}
+.seg button{display:grid;place-items:center;width:32px;height:28px;border-radius:8px;color:var(--muted)}.seg button.on{background:var(--on);color:var(--text)}.seg svg{width:17px;height:17px}
+.canvas .cb{flex:1;min-height:0;overflow:auto;display:flex;justify-content:center;padding:16px}
+.canvas .cb iframe{height:100%;border:0;border-radius:10px;background:#fff;box-shadow:0 0 0 1px var(--line)}
+.canvas .vide{margin:auto;max-width:340px;text-align:center;color:var(--muted);font-size:14px;line-height:1.5}
+.canvas .vide b{display:block;color:var(--text);font-size:16px;font-weight:500;margin-bottom:6px}
+.dzlab{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;color:var(--muted);font-size:13px}
+/* Images: the studio form, then the gallery. */
+.studio{display:grid;gap:12px;margin:14px 0 26px}
+.studio textarea{width:100%;min-height:96px;resize:vertical;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--pill);font:inherit;outline:0}
+.studio textarea:focus{border-color:#555}
+.studio .opts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.studio .opts label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+.studio .opts select,.studio .opts input{height:34px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:#0d0d0d;font:inherit;font-size:14px}
+.studio .opts input{width:84px}.studio .opts input.seed{width:120px}
+.studio details summary{cursor:pointer;color:var(--muted);font-size:13px;padding:2px 0}
+.studio details textarea{min-height:60px;margin-top:8px}
+.galerie{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.gi{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--pill)}
+.gi button.im{display:block;aspect-ratio:1;background:#0d0d0d;padding:0}.gi img{width:100%;height:100%;object-fit:cover;display:block}
+.gi .gt{padding:8px 10px 2px;font-size:13px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.gi .gm{display:flex;align-items:center;gap:2px;padding:0 4px 4px 10px;font-size:12px;color:var(--muted)}.gi .gm span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gi.err{padding:12px;color:var(--bad);font-size:13px}
+.genwait{display:flex;align-items:center;justify-content:center;aspect-ratio:1;border:1px dashed var(--line);border-radius:14px;color:var(--muted);font-size:13px}
 /* Écrans tactiles : les actions révélées au survol restent visibles, cibles plus grandes */
 @media (hover:none){
   .r .ib{display:grid}
@@ -298,6 +330,8 @@ code.inl{font:13px var(--mono);background:#1a1a1a;border-radius:5px;padding:2px 
   .col{padding:8px 14px 20px}
   .u{max-width:88%}
   .dock{padding:0 10px calc(10px + env(safe-area-inset-bottom))}
+  .split .left{flex:1;border-right:0}.split .canvas{display:none}.split.voir .canvas{display:flex}.split.voir .left{display:none}
+  .canvas .cb{padding:8px}.galerie{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
   .hint{display:none}
   .agent{max-width:38%;padding:0 8px}
   .md pre{padding:30px 12px 10px}
@@ -359,6 +393,8 @@ const P = {
   plus: 'M12 5v14M5 12h14', clip: 'M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8', up: 'M12 19V5M6 11l6-6 6 6', stop: 'M7 7h10v10H7z', down: 'M6 9l6 6 6-6', right: 'M9 6l6 6-6 6', left: 'M15 6l-6 6 6 6', gauge: 'M4 16a8 8 0 1 1 16 0M12 16l4-5', check: 'M5 12l5 5 9-10',
   x: 'M6 6l12 12M18 6L6 18', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', pen: 'M4 20h4L19 9l-4-4L4 16z', copy: 'M9 9h11v11H9zM5 15V5a1 1 0 0 1 1-1h9',
   doc: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5',
+  image: 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM4 16l5-5 4 4 2-2 5 5M15.5 8.5h.01', design: 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM4 9h16M10 9v11',
+  phone: 'M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2', tablet: 'M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2', expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
   redo: 'M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6', box: 'M4 6h16v4H4zM6 10v9h12v-9M10 14h4', save: 'M12 4v11M7 11l5 5 5-5M5 20h14',
 };
 const icon = (n, cls) => h('span', { style: 'display:contents', html: `<svg ${cls ? `class="${cls}" ` : ''}viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>` });
@@ -654,11 +690,11 @@ const rendre = b => b.map(x => x.h).join('');
 function md(src, depth = 0) { return rendre(blocs(String(src).replace(/\r|\u0000/g, '').split('\n'), depth)); }
 
 /* ───────── État ───────── */
-const S = { vlist: [], me: null, setup: false, openSignup: false, providers: [], agents: [], projects: [], convs: [], devices: [], mcps: [], skills: [], draftSkills: [], pj: [], draftMcps: null,
+const S = { imagers: [], vlist: [], me: null, setup: false, openSignup: false, providers: [], agents: [], projects: [], convs: [], devices: [], mcps: [], skills: [], draftSkills: [], pj: [], draftMcps: null,
   view: 'chat', edit: null, project: null, cur: null, live: null, results: null, searching: false, renaming: null, folded: false,
   pick: null, draftAgent: undefined, models: {}, ac: null, newDevice: null, mcpSetup: null };
 const TYPES = { 'claude-code': 'Claude Code', codex: 'Codex', ollama: 'Ollama', openai: 'API compatible OpenAI' };
-const TYPEC = { 'claude-code': '#e0885a', codex: '#9aa0a6', ollama: '#58c48a', openai: '#6ea8ff' };
+const TYPEC = { 'claude-code': '#e0885a', codex: '#9aa0a6', ollama: '#58c48a', openai: '#6ea8ff', image: '#c58af9' };
 const COLORS = { orange: '#e0885a', gris: '#9aa0a6', vert: '#58c48a', bleu: '#6ea8ff', jaune: '#e6c14a', rose: '#e882b4', turquoise: '#4fc8c8' };
 const FAMILIES = ['Fable', 'Mythos', 'Opus', 'Sonnet', 'Haiku'];
 const agentById = id => S.agents.find(a => a.id === id);
@@ -872,8 +908,8 @@ function go(view, edit) {
   if (mobile() && S.folded) { S.folded = false; $('#app').classList.remove('closed'); }
   renderSide(); renderMain();
 }
-function newChat(agentId) {
-  stopListening(); S.cur = null; S.live = null; S.pj = []; S.draftAgent = agentId;
+function newChat(agentId, design) {
+  stopListening(); S.cur = null; S.live = null; S.pj = []; S.draftAgent = agentId; S.draftDesign = !!design; S.dz = null;
   const a = agentById(agentId); if (a && a.providerId && providerById(a.providerId)) setPick(a.providerId, a.model || '', '');
   // In a project: the AI and machine it was last used with.
   const pr = !a && S.projects.find(x => x.id === S.project);
@@ -893,12 +929,12 @@ function renderSide() {
       return h('div', { class: 'r on' }, inp);
     }
     return h('div', { class: 'r' + (c.archived ? ' arch' : '') + (S.view === 'chat' && S.cur && S.cur.conv.id === c.id ? ' on' : ''), oncontextmenu: e => { e.preventDefault(); convMenu(c, e.clientX, e.clientY); } },
-      h('button', { class: 't', type: 'button', onclick: () => openConv(c.id) }, h('span', {}, c.title || 'Nouveau chat')),
+      h('button', { class: 't', type: 'button', onclick: () => openConv(c.id) }, c.design && icon('design'), h('span', {}, c.title || (c.design ? 'Nouveau design' : 'Nouveau chat'))),
       attendAction(c.id) ? h('span', { class: 'attend', title: 'Attend ta validation' }) : c.running && h('span', { class: 'run', title: 'Réponse en cours' }),
       ib('dots', 'Actions sur la conversation', e => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); convMenu(c, r.left, r.bottom + 4); }, 'sm'));
   };
   const drawRecents = () => {
-    const l = (S.results || S.convs).filter(c => S.results || !S.project || c.projectId === S.project);
+    const l = (S.results || S.convs).filter(c => !c.studio && (S.results || !S.project || c.projectId === S.project));
     const live = S.results ? l : l.filter(c => !c.archived), arch = S.results ? [] : l.filter(c => c.archived);
     put($('#recents'), h('div', { class: 'sect' }, S.results ? `${l.length} résultat${l.length > 1 ? 's' : ''}` : S.project ? 'Conversations du projet' : 'Récents'),
       live.length ? live.map(convRow) : h('div', { class: 'note' }, S.results ? 'Aucune conversation ne correspond.' : 'Aucune conversation pour l’instant.'),
@@ -915,7 +951,9 @@ function renderSide() {
       searchTimer = setTimeout(async () => { try { S.results = v ? await api('GET', '/api/conversations?q=' + encodeURIComponent(v)) : null; drawRecents(); } catch (ex) { toast(ex.message); } }, 220);
     } })),
     h('nav', {},
-      navItem('edit', 'Nouveau chat', 'new', S.view === 'chat' && !S.cur),
+      navItem('edit', 'Nouveau chat', 'new', S.view === 'chat' && !S.cur && !S.draftDesign),
+      h('button', { class: 'item' + (S.view === 'chat' && !S.cur && S.draftDesign ? ' on' : ''), type: 'button', onclick: () => newChat(undefined, true) }, icon('design'), 'Nouveau design'),
+      navItem('image', 'Images', 'images', S.view === 'images'),
       navItem('user', 'Agents', 'agents', S.view === 'agents'),
       isAdmin() && navItem('plug', 'Connecteurs', 'connectors', S.view === 'connectors'),
       isAdmin() && navItem('screen', 'Appareils', 'devices', S.view === 'devices'),
@@ -1161,6 +1199,8 @@ function slashCommands() {
     conv && { n: 'renommer', d: 'Renommer cette conversation', run: () => { S.renaming = conv.id; if (S.folded !== mobile()) fold(); renderSide(); } },
     conv && { n: 'archiver', d: conv.archived ? 'Sortir cette conversation des archives' : 'Archiver cette conversation', run: () => patch({ archived: !conv.archived }) },
     conv && { n: 'exporter', d: 'Télécharger cette conversation en Markdown', run: () => exportConv() },
+    S.imagers.length > 0 && { n: 'image', d: 'Générer une image : /image et la description' },
+    { n: 'design', d: 'Démarrer un nouveau design', run: () => newChat(undefined, true) },
     { n: 'agents', d: 'Ouvrir la page Agents', run: () => go('agents') },
     isAdmin() && { n: 'connecteurs', d: 'Ouvrir la page Connecteurs', run: () => go('connectors') },
     isAdmin() && { n: 'appareils', d: 'Ouvrir la page Appareils', run: () => go('devices') },
@@ -1261,21 +1301,27 @@ async function apercu(f, url) {
     } else put(corps, h('p', {}, 'Pas d’aperçu pour ce type de fichier : télécharge-le.'));
   } catch (e) { put(corps, h('p', {}, e.message)); }
 }
+/* What the AI wrote for MuxAI (a ```image request, the page of a design) is shown as a short line, not as code. */
+function lisible(t, design, enCours) {
+  t = String(t || '').replace(/```image[^\n]*\n([\s\S]*?)(?:```|$)/g, (_, j) => { let q = ''; try { q = JSON.parse(j).prompt || ''; } catch { q = enCours ? '' : j.trim(); } return `\n\n*Image demandée${q ? ' : ' + q.replace(/[*_`]/g, '') : '…'}*\n\n`; });
+  if (design) t = t.replace(/```html[^\n]*\n[\s\S]*?(```|$)/gi, (_, fin) => (fin ? '\n\n*Design mis à jour : voir l’aperçu.*\n\n' : '\n\n*Écriture du design…*\n\n'));
+  return t;
+}
 function messageNode(m, last) {
   // Files sent from Telegram: shown as files; the note the AI reads stays out of the bubble.
   if (m.role === 'user') return h('div', { class: 'u' }, m.files && m.files.length ? String(m.content).replace(/(^|\n\n)\[Attached file: [\s\S]*$/, '').replace(SANS_TEXTE, '') : m.content, filesNode(m));
   return h('div', { class: 'a' }, who(m), toolsNode(m.tools),
-    m.content && h('div', { class: 'md', html: md(m.content) }),
+    m.content && h('div', { class: 'md', html: md(lisible(m.content, S.cur && S.cur.conv.design)) }),
     filesNode(m),
     m.stopped && h('div', { class: 'status' }, 'Réponse arrêtée.'),
     m.error && h('div', { class: 'err' }, m.error),
     m.error && /claude update/.test(m.error) && isAdmin() && h('div', { class: 'acts', style: 'margin:8px 0 0' }, h('button', { class: 'btn', type: 'button', onclick: () => go('connectors') }, 'Mettre à jour Claude Code dans Connecteurs')),
-    h('div', { class: 'acts' }, m.content && ib('copy', 'Copier la réponse', () => { copyText(m.content); toast('Réponse copiée'); }, 'sm'), last && ib('redo', 'Régénérer la réponse', () => send(null, true), 'sm')));
+    h('div', { class: 'acts' }, m.content && ib('copy', 'Copier la réponse', () => { copyText(m.content); toast('Réponse copiée'); }, 'sm'), last && m.providerType !== 'image' && ib('redo', 'Régénérer la réponse', () => send(null, true), 'sm')));
 }
 function liveNode() {
   const l = S.live, last = l.tools.at(-1);
-  return h('div', { class: 'a', id: 'live' }, who(l.head), toolsNode(l.tools), h('div', { class: 'md', html: md(l.text) }),
-    h('div', { class: 'status' }, h('i'), last ? `${last.name} ${last.detail}`.slice(0, 90) : l.text ? 'Écriture…' : 'En attente de la réponse…'));
+  return h('div', { class: 'a', id: 'live' }, who(l.head), toolsNode(l.tools), h('div', { class: 'md', html: md(lisible(l.text, S.cur && S.cur.conv.design, true)) }),
+    h('div', { class: 'status' }, h('i'), last ? `${last.name} ${last.detail}`.slice(0, 90) : l.text ? 'Écriture…' : l.head && l.head.providerType === 'image' ? 'Génération de l’image…' : 'En attente de la réponse…'));
 }
 let rafLive = 0;
 function paintLive() {
@@ -1287,6 +1333,28 @@ function paintLive() {
     node.replaceWith(liveNode());
     if (stick) sc.scrollTop = sc.scrollHeight;
   });
+}
+/* Design: the pages the AI made in this conversation (one file per version), shown in a sandboxed frame at the
+   width of a computer, a tablet or a phone. */
+const LARGEURS = { bureau: ['screen', 'Ordinateur', '100%'], tablette: ['tablet', 'Tablette', '820px'], tel: ['phone', 'Téléphone', '390px'] };
+function canvasNode(conv) {
+  const dz = S.dz && S.dz.conv === conv.id ? S.dz : (S.dz = { conv: conv.id, fid: null, larg: 'bureau', voir: false });
+  const l = S.cur.messages.flatMap(m => (m.files || []).filter(f => f.type === 'text/html' && f.id !== 'local'));
+  const f = l.find(x => x.id === dz.fid) || l.at(-1);
+  const url = (x, voir) => `/api/conversations/${encodeURIComponent(conv.id)}/fichiers/${encodeURIComponent(x.id)}${voir ? '?voir=1' : ''}`;
+  return h('section', { class: 'canvas', 'aria-label': 'Aperçu du design' },
+    h('div', { class: 'ch' },
+      mobile() && ib('left', 'Revenir à la discussion', () => { dz.voir = false; renderMain(); }),
+      l.length > 1 ? h('select', { 'aria-label': 'Version', onchange: e => { dz.fid = e.target.value; renderMain(); } }, l.map((x, i) => h('option', { value: x.id, selected: x === f }, `Version ${i + 1}` + (i === l.length - 1 ? ' (dernière)' : ''))))
+        : h('b', { style: 'font-weight:500;font-size:14px' }, f ? 'Version 1' : 'Aperçu'),
+      S.live && S.live.convId === conv.id && h('span', { class: 'live' }, h('i'), 'Mise à jour…'),
+      h('span', { style: 'flex:1' }),
+      h('div', { class: 'seg', role: 'group', 'aria-label': 'Largeur' }, Object.entries(LARGEURS).map(([k, [ic, nom]]) => h('button', { type: 'button', class: dz.larg === k ? 'on' : '', title: nom, 'aria-label': nom, 'aria-pressed': String(dz.larg === k), onclick: () => { dz.larg = k; renderMain(); } }, icon(ic)))),
+      f && ib('expand', 'Plein écran', () => apercu(f, url)),
+      f && h('a', { class: 'ib', href: url(f), download: 'design.html', title: 'Télécharger', 'aria-label': 'Télécharger' }, icon('save'))),
+    h('div', { class: 'cb' }, f
+      ? h('iframe', { src: url(f, true), title: 'Design', sandbox: 'allow-scripts allow-forms allow-popups allow-modals', style: `width:${LARGEURS[dz.larg][2]};max-width:100%;flex:none` })
+      : h('div', { class: 'vide' }, h('b', {}, 'Le design apparaîtra ici'), 'Décris la page, l’écran ou le composant voulu ; chaque réponse en fait une nouvelle version, que tu peux comparer, ouvrir en plein écran ou télécharger.')));
 }
 function renderMain() {
   const main = $('#main'); if (!main) return;
@@ -1300,7 +1368,7 @@ function renderMain() {
     onpaste: e => { const f = [...(e.clipboardData && e.clipboardData.files || [])]; if (f.length) { e.preventDefault(); joindre(f); } },
     onkeydown: e => { if (slashKey(e, e.target)) return; if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } } });
   const submit = () => { const t = input.value.trim(), pj = S.pj; if (!t && !pj.length) return;
-    if (/^\d{6}$/.test(t) && !pj.length && vIci().some(v => v.sensible)) { input.value = ''; S.codeProp = { texte: t }; return renderMain(); } if (S.live && !(S.cur && S.live.convId === S.cur.conv.id)) return; input.value = ''; input.style.height = ''; S.pj = []; if (S.live) enFile(t, pj); else send(t, false, pj); };
+    if (/^\d{6}$/.test(t) && !pj.length && vIci().some(v => v.sensible)) { input.value = ''; S.codeProp = { texte: t }; return renderMain(); } if (S.live && !(S.cur && S.live.convId === S.cur.conv.id)) return; const im = /^\/image\s+([\s\S]+)/.exec(t); if (im && !pj.length && !S.live) { input.value = ''; input.style.height = ''; return imageChat(im[1].trim()); } input.value = ''; input.style.height = ''; S.pj = []; if (S.live) enFile(t, pj); else send(t, false, pj); };
   const pill = h('div', { class: 'pill' + (conv ? ' up' : '') },
     h('div', { class: 'slash', id: 'slash', role: 'listbox', 'aria-label': 'Commandes' }),
     S.pj.length > 0 && h('div', { class: 'chips' }, S.pj.map(f => chipNode(f))),
@@ -1309,6 +1377,9 @@ function renderMain() {
     prov && h('button', { class: 'agent', type: 'button', 'data-pick': true, title: 'Choisir le modèle', onclick: e => openModelMenu(e.currentTarget, true) }, h('span', { 'data-label': true }, modelBtnLabel()), icon('down', 'chev')),
     busy && h('button', { class: 'rb send', type: 'button', title: 'Arrêter la réponse', 'aria-label': 'Arrêter la réponse', onclick: () => api('POST', `/api/conversations/${S.live.convId}/stop`).catch(e => toast(e.message)) }, icon('stop')),
     h('button', { class: 'rb send', type: 'button', title: busy ? 'Envoyer (en attente)' : 'Envoyer', 'aria-label': 'Envoyer', disabled: !prov, onclick: submit }, icon('up')));
+  const chatNode = () => h('div', { class: 'chat', id: 'chat', onclick: e => { const b = e.target.closest('.copy'); if (!b) return; copyText(b.parentNode.querySelector('code').textContent); b.textContent = 'Copié'; setTimeout(() => { b.textContent = 'Copier'; }, 1500); } },
+    h('div', { class: 'col' }, S.cur.messages.map((m, i) => messageNode(m, !busy && i === S.cur.messages.length - 1 && m.role === 'assistant')), busy && liveNode(), fileNode()));
+  const dockNode = () => h('div', { class: 'dock' }, h('div', {}, validBarre(), codeProposition(), horsLigneNode(conv, prov), pill, h('div', { class: 'hint' }, conv.design ? 'Demande des changements : chaque réponse donne une nouvelle version.' : 'La réponse continue côté serveur même si l’onglet est fermé.')));
   const proj = S.projects.find(p => p.id === S.project);
   const projConvs = proj ? S.convs.filter(c => c.projectId === proj.id && !c.archived).sort((a, b) => b.updatedAt - a.updatedAt) : [];
   put(main, 
@@ -1319,18 +1390,20 @@ function renderMain() {
       h('span', { class: 'sp' }),
       conv && S.projects.length > 0 && h('select', { 'aria-label': 'Projet de la conversation', onchange: async e => { try { Object.assign(conv, await api('PATCH', '/api/conversations/' + conv.id, { projectId: e.target.value || null })); await refreshConvs(); } catch (ex) { toast(ex.message); } } },
         h('option', { value: '' }, 'Sans projet'), S.projects.map(p => h('option', { value: p.id, selected: conv.projectId === p.id }, p.name))),
+      conv && conv.design && mobile() && h('button', { class: 'btn', type: 'button', onclick: () => { S.dz.voir = true; renderMain(); } }, icon('design'), 'Aperçu'),
       conv && ib('save', 'Exporter en Markdown', () => exportConv())),
+    conv && conv.design ? h('div', { class: 'split' + (S.dz && S.dz.conv === conv.id && S.dz.voir ? ' voir' : '') }, h('div', { class: 'left' }, chatNode(), dockNode()), canvasNode(conv)) :
     conv
-      ? h('div', { class: 'chat', id: 'chat', onclick: e => { const b = e.target.closest('.copy'); if (!b) return; copyText(b.parentNode.querySelector('code').textContent); b.textContent = 'Copié'; setTimeout(() => { b.textContent = 'Copier'; }, 1500); } },
-          h('div', { class: 'col' }, S.cur.messages.map((m, i) => messageNode(m, !busy && i === S.cur.messages.length - 1 && m.role === 'assistant')), busy && liveNode(), fileNode()))
+      ? chatNode()
       : h('div', { class: 'home' + (proj && projConvs.length ? ' proj' : '') }, h('div', {},
-          h('h2', {}, !S.providers.length ? 'Il manque un connecteur' : proj ? proj.name : agent ? agent.name : 'On commence par quoi ?'),
+          h('h2', {}, !S.providers.length ? 'Il manque un connecteur' : S.draftDesign ? 'Que veux-tu dessiner ?' : proj ? proj.name : agent ? agent.name : 'On commence par quoi ?'),
+          S.providers.length > 0 && S.draftDesign && h('p', {}, 'Une page, un écran d’application, un tableau de bord, une maquette… L’IA choisie le construit en HTML, affiché à côté de la discussion.'),
           !S.providers.length && h('p', {}, isAdmin() ? 'Un connecteur relie MuxAI à une IA : Claude Code, Codex, Ollama ou une API.' : 'Aucun connecteur n’est disponible pour ton compte. Demande à l’administrateur.'),
           !S.providers.length && isAdmin() ? h('div', { class: 'cta' }, h('button', { class: 'btn go', type: 'button', onclick: () => go('connectors', { wiz: true }) }, 'Ajouter un connecteur')) : [validBarre(), codeProposition(), horsLigneNode(null, prov), pill],
           proj && projConvs.length > 0 && h('div', { class: 'pconvs' }, h('div', { class: 'sect' }, `${projConvs.length} conversation${projConvs.length > 1 ? 's' : ''}`),
             projConvs.map(c => h('button', { class: 'pc', type: 'button', onclick: () => openConv(c.id) }, h('span', { class: 't' }, c.title || 'Nouveau chat'),
               attendAction(c.id) ? h('span', { class: 'attend', title: 'Attend ta validation' }) : c.running ? h('span', { class: 'run', title: 'Réponse en cours' }) : h('span', { class: 'd' }, quand(c.updatedAt))))))),
-    conv && h('div', { class: 'dock' }, h('div', {}, validBarre(), codeProposition(), horsLigneNode(conv, prov), pill, h('div', { class: 'hint' }, 'La réponse continue côté serveur même si l’onglet est fermé.'))),
+    conv && !conv.design && dockNode(),
     h('div', { class: 'menu', id: 'menu' }));
   if (conv) { const sc = $('#chat'); sc.scrollTop = sc.scrollHeight; }
   if (draft) input.dispatchEvent(new Event('input'));
@@ -1394,7 +1467,7 @@ function onEvent(ev, id) {
   else if (ev.t === 'commands') { const p = providerById(ev.providerId); if (p) p.slash = ev.list; }
   else if (ev.t === 'delta') { S.live.text += ev.text; paintLive(); }
   else if (ev.t === 'tool') { S.live.tools.push(ev.tool); paintLive(); }
-  else if (ev.t === 'done') { S.cur.messages.push(ev.message); S.live = null; S.ac = null; if (S.view === 'chat') renderMain(); refreshConvs().catch(() => {}); setTimeout(() => { if (S.cur && S.cur.conv.id === id && !S.live) openConv(id); }, 400); }
+  else if (ev.t === 'done') { S.cur.messages.push(ev.message); S.dz = S.dz && { ...S.dz, fid: null }; S.live = null; S.ac = null; if (S.view === 'chat') renderMain(); refreshConvs().catch(() => {}); setTimeout(() => { if (S.cur && S.cur.conv.id === id && !S.live) openConv(id); }, 400); }
 }
 async function listen(respPromise, id) {
   try {
@@ -1511,11 +1584,25 @@ function chipNode(f) {
     h('button', { type: 'button', class: 'cx', title: 'Retirer le fichier', 'aria-label': 'Retirer ' + f.name, onclick: () => { S.pj = S.pj.filter(x => x !== f); renderMain(); } }, icon('x')));
 }
 async function nouvelleConv() {
-  let c = await api('POST', '/api/conversations', { projectId: S.project });
+  let c = await api('POST', '/api/conversations', { projectId: S.project, ...(S.draftDesign ? { design: true } : {}) });
+  S.draftDesign = false;
   const reglages = { ...(S.draftEffort !== undefined ? { effort: S.draftEffort } : {}), ...(S.draftSkills.length ? { skillIds: S.draftSkills } : {}), ...(Array.isArray(S.draftMcps) ? { mcpIds: S.draftMcps } : {}) };
   if (Object.keys(reglages).length) c = await api('PATCH', '/api/conversations/' + c.id, reglages);
   S.draftSkills = []; S.draftMcps = null; S.draftEffort = undefined;
   return c;
+}
+/* « /image une description » : an image made by the generator set up in Images, in this conversation. */
+async function imageChat(prompt) {
+  if (!S.imagers.length) return toast(isAdmin() ? 'Ajoute d’abord un générateur dans Images' : 'Aucun générateur d’images : demande à l’administrateur');
+  try {
+    if (!S.cur) S.cur = { conv: await nouvelleConv(), messages: [] };
+    const id = S.cur.conv.id;
+    S.cur.messages.push({ role: 'user', content: '/image ' + prompt, ts: Date.now() });
+    S.live = { convId: id, text: '', tools: [], head: { providerType: 'image', providerName: S.imagers[0].name } };
+    if (!S.convs.some(c => c.id === id)) S.convs.unshift({ ...S.cur.conv, title: prompt.slice(0, 60), running: true, updatedAt: Date.now() });
+    renderSide(); renderMain(); stopListening();
+    listen(fetch(`/api/conversations/${id}/images`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt }), signal: (S.ac = new AbortController()).signal }), id);
+  } catch (e) { toast(e.message); }
 }
 async function send(text, regenerate, pj) {
   if (S.live) return;
@@ -1558,7 +1645,7 @@ const row = (lead, title, meta, ...right) => h('div', { class: 'row' }, lead, h(
 const back = view => () => go(view);
 async function saved(view) { await reload(); go(view); }
 const del = (label, url, view, after) => armed(label, async () => { try { await api('DELETE', url); if (after) after(); await saved(view); } catch (e) { toast(e.message); } }, '');
-const TITLES = { agents: 'Agents', connectors: 'Connecteurs', devices: 'Appareils', mcp: 'Outils MCP', skills: 'Skills', github: 'GitHub', settings: 'Réglages', project: 'Projet' };
+const TITLES = { images: 'Images', agents: 'Agents', connectors: 'Connecteurs', devices: 'Appareils', mcp: 'Outils MCP', skills: 'Skills', github: 'GitHub', settings: 'Réglages', project: 'Projet' };
 
 const BRANDS = [
   { k: 'claude-code', n: 'Claude Code', d: 'Ton abonnement Claude, via le CLI', type: 'claude-code', name: 'Claude', install: 'npm install -g @anthropic-ai/claude-code' },
@@ -1870,6 +1957,91 @@ const pages = {
       S.skills.length ? S.skills.map(k => row(h('span', { class: 'ficon' }, 'SKILL'), k.titre, k.description || k.source,
         isAdmin() && ib('trash', 'Retirer ' + k.titre, async () => { try { await api('DELETE', '/api/skills/' + k.id); await reload(); renderMain(); } catch (e) { toast(e.message); } }, 'sm')))
         : h('p', { class: 'muted' }, 'Aucun skill installé.'),
+    ];
+  },
+
+  images(edit) {
+    const admin = isAdmin();
+    if (edit && admin) {
+      const nouveau = !edit.id, type = edit.type || 'comfyui';
+      return [head(nouveau ? 'Nouveau générateur' : 'Modifier ' + edit.name),
+        h('p', {}, type === 'comfyui' ? 'ComfyUI tourne sur une machine avec une carte graphique (ton PC, un serveur du réseau). Lance-le avec --listen pour que le serveur MuxAI puisse le joindre.' : 'Une API d’images compatible OpenAI : OpenAI, LocalAI, un proxy… L’adresse se termine en général par /v1.'),
+        form([
+          ...(nouveau ? [{ k: 'type', label: 'Type', type: 'select', options: [['comfyui', 'ComfyUI'], ['openai', 'API compatible OpenAI']], onchange: e => go('images', { ...edit, type: e.target.value }) }] : []),
+          { k: 'name', label: 'Nom', ph: type === 'comfyui' ? 'ex. ComfyUI du PC' : 'ex. OpenAI Images' },
+          { k: 'url', label: 'Adresse', ph: type === 'comfyui' ? 'http://192.0.2.20:8188' : 'https://api.example.org/v1', hint: 'Joignable depuis le serveur MuxAI, pas seulement depuis ton navigateur.' },
+          { k: 'model', label: 'Modèle par défaut', ph: type === 'comfyui' ? 'vide = le premier checkpoint de ComfyUI' : 'ex. gpt-image-1' },
+          { k: 'apiKey', label: 'Clé d’API', type: 'password', ph: edit.hasKey ? 'enregistrée — laisser vide pour la garder' : type === 'comfyui' ? 'facultative' : 'sk-…', ac: 'new-password', hint: 'Gardée chiffrée sur le serveur, jamais renvoyée au navigateur.' },
+          { k: 'negative', label: 'Prompt négatif par défaut', type: 'textarea', rows: 2, ph: 'flou, texte, filigrane…' },
+          ...(type === 'comfyui' ? [{ k: 'workflow', label: 'Workflow (facultatif)', type: 'textarea', rows: 6, code: true, ph: '{ "3": { "class_type": "KSampler", … } }', hint: 'Dans ComfyUI : Workflow → Export (API). Écris {{prompt}} là où va la description ; {{negative}}, {{seed}}, {{steps}}, {{width}}, {{height}} et {{model}} sont remplis aussi. Vide = un workflow texte → image classique.' }] : []),
+        ], { ...edit, type, apiKey: '' }, { submit: nouveau ? 'Ajouter' : 'Enregistrer', onCancel: back('images'),
+          extra: !nouveau && del('Retirer le générateur', '/api/images/' + edit.id, 'images'),
+          onSubmit: async v => { if (!v.apiKey) delete v.apiKey; await api(nouveau ? 'POST' : 'PATCH', '/api/images' + (nouveau ? '' : '/' + edit.id), nouveau ? { ...v, type } : v); await saved('images'); } })];
+    }
+    const gens = h('div', {}, admin && head('Générateurs', 'Ajouter', () => go('images', {})),
+      admin && S.imagers.map(g => row(h('span', { class: 'ficon' }, g.type === 'comfyui' ? 'COMFY' : 'API'), g.name, [g.type === 'comfyui' ? 'ComfyUI' : 'API compatible OpenAI', g.url, g.model].filter(Boolean).join(' · '),
+        h('button', { class: 'btn', type: 'button', onclick: async e => { const b = e.currentTarget; b.disabled = true; try { const r = await api('GET', `/api/images/${g.id}/modeles`); toast(r.modeles.length ? `Joignable : ${r.modeles.length} modèle${r.modeles.length > 1 ? 's' : ''}` : 'Joignable'); } catch (ex) { toast(ex.message); } b.disabled = false; } }, 'Tester'),
+        ib('pen', 'Modifier', () => go('images', g)))));
+    if (!S.imagers.length) return [h('p', {}, 'Génère des images depuis MuxAI avec ComfyUI (sur un PC avec carte graphique) ou une API d’images compatible OpenAI. Une fois un générateur ajouté, toutes les IA (Claude Code, Codex, Ollama…) peuvent en créer dans leurs réponses, et « /image » marche dans n’importe quelle conversation.'),
+      admin ? h('div', { class: 'actions', style: 'margin:14px 0 26px' }, h('button', { class: 'btn go', type: 'button', onclick: () => go('images', {}) }, icon('plus'), 'Ajouter un générateur')) : h('p', { class: 'muted' }, 'Aucun générateur : demande à l’administrateur d’en ajouter un.')];
+    // The studio: one conversation per person, kept out of the recent ones.
+    if (!S.studio) {
+      S.studio = { charge: true };
+      (async () => { const c = await api('POST', '/api/images/studio'); const j = await api('GET', '/api/conversations/' + c.id); S.studio = { conv: j.conv, messages: j.messages }; })()
+        .catch(e => { S.studio = null; toast(e); }).finally(() => { if (S.view === 'images') renderMain(); });
+    }
+    const F = S.studioF || (S.studioF = { prompt: '', negative: '', format: '1024x1024', steps: '', seed: '', n: '1', imagerId: S.imagers[0].id, model: '' });
+    if (!S.imagers.some(g => g.id === F.imagerId)) F.imagerId = S.imagers[0].id;
+    const g = S.imagers.find(x => x.id === F.imagerId);
+    S.imgModeles = S.imgModeles || {};
+    if (g.type === 'comfyui' && !S.imgModeles[g.id]) { S.imgModeles[g.id] = []; api('GET', `/api/images/${g.id}/modeles`).then(r => { S.imgModeles[g.id] = r.modeles; if (S.view === 'images' && !S.edit) renderMain(); }).catch(() => {}); }
+    const st = S.studio, busy = st && st.busy;
+    const set = k => e => { F[k] = e.target.value; };
+    const generer = async () => {
+      if (!F.prompt.trim()) return toast('Décris l’image');
+      const [width, height] = F.format.split('x').map(Number);
+      st.busy = true; renderMain();
+      try {
+        const r = await fetch(`/api/conversations/${st.conv.id}/images`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ imagerId: F.imagerId, prompt: F.prompt, negative: F.negative || undefined, width, height, steps: F.steps || undefined, seed: F.seed === '' ? undefined : Number(F.seed), n: Number(F.n), model: F.model || undefined }) });
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Erreur ' + r.status);
+        const ev = (await r.text()).split('\n').filter(l => l.startsWith('data: ')).map(l => JSON.parse(l.slice(6))).find(x => x.t === 'done');
+        if (!ev) throw new Error('Génération interrompue');
+        st.messages.push({ role: 'user', content: '/image ' + F.prompt }, ev.message);
+        if (ev.message.error) toast(ev.message.error);
+      } catch (e) { toast(e); }
+      st.busy = false; if (S.view === 'images') renderMain();
+    };
+    const url = (f, voir) => `/api/conversations/${encodeURIComponent(st.conv.id)}/fichiers/${encodeURIComponent(f.id)}${voir ? '?voir=1' : ''}`;
+    const faits = st && st.messages ? st.messages.filter(m => m.role === 'assistant' && (m.files || []).length || m.error).reverse() : [];
+    const cartes = faits.flatMap(m => m.error ? [h('div', { class: 'gi err' }, m.error)] : m.files.map(f => h('div', { class: 'gi' },
+      h('button', { class: 'im', type: 'button', title: 'Agrandir', onclick: () => apercu(f, url) }, h('img', { src: url(f, true), alt: (m.image && m.image.prompt) || f.name, loading: 'lazy' })),
+      h('div', { class: 'gt' }, (m.image && m.image.prompt) || m.content),
+      h('div', { class: 'gm' }, h('span', {}, m.image ? `${m.image.width}×${m.image.height} · seed ${m.image.seed}` : f.name),
+        ib('redo', 'Réutiliser ces réglages', () => { if (m.image) Object.assign(F, { prompt: m.image.prompt, negative: m.image.negative || '', format: m.image.width + 'x' + m.image.height, steps: String(m.image.steps || ''), seed: String(m.image.seed) }); renderMain(); }, 'sm'),
+        h('a', { class: 'ib sm', href: url(f), download: f.name, title: 'Télécharger', 'aria-label': 'Télécharger' }, icon('save'))))));
+    const montres = S.studioPlus ? cartes : cartes.slice(0, 10);
+    const formats = [['1024x1024', 'Carré 1024×1024'], ['1344x768', 'Paysage 1344×768'], ['768x1344', 'Portrait 768×1344'], ['1536x640', 'Bannière 1536×640'], ['512x512', 'Petit 512×512']];
+    if (!formats.some(([v]) => v === F.format)) formats.push([F.format, F.format.replace('x', '×')]);
+    return [
+      h('p', {}, 'Décris l’image voulue. Toutes les IA de MuxAI peuvent aussi en créer dans leurs réponses, et « /image » marche dans n’importe quelle conversation.'),
+      h('div', { class: 'studio' },
+        h('textarea', { 'aria-label': 'Description de l’image', placeholder: 'ex. un phare sur une falaise au crépuscule, peinture à l’huile, lumière chaude', value: F.prompt, oninput: set('prompt'),
+          onkeydown: e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { F.prompt = e.target.value; generer(); } } }),
+        h('details', { open: !!F.negative }, h('summary', {}, 'À éviter (prompt négatif)'), h('textarea', { 'aria-label': 'Prompt négatif', placeholder: g.type === 'comfyui' ? 'flou, texte, filigrane…' : 'ignoré par les API OpenAI', value: F.negative, oninput: set('negative') })),
+        h('div', { class: 'opts' },
+          S.imagers.length > 1 && h('select', { 'aria-label': 'Générateur', onchange: e => { F.imagerId = e.target.value; F.model = ''; renderMain(); } }, S.imagers.map(x => h('option', { value: x.id, selected: x.id === F.imagerId }, x.name))),
+          g.type === 'comfyui' && (S.imgModeles[g.id] || []).length > 0 && h('select', { 'aria-label': 'Modèle', onchange: set('model') }, h('option', { value: '' }, 'Modèle par défaut'), S.imgModeles[g.id].map(m => h('option', { value: m, selected: m === F.model }, m.replace(/\.(safetensors|ckpt)$/, '')))),
+          h('select', { 'aria-label': 'Format', onchange: set('format') }, formats.map(([v, l]) => h('option', { value: v, selected: v === F.format }, l))),
+          h('select', { 'aria-label': 'Nombre d’images', onchange: set('n') }, ['1', '2', '3', '4'].map(v => h('option', { value: v, selected: v === F.n }, v + ' image' + (v > 1 ? 's' : '')))),
+          g.type === 'comfyui' && h('label', {}, 'Étapes', h('input', { type: 'number', min: 1, max: 80, placeholder: '25', value: F.steps, oninput: set('steps') })),
+          h('label', {}, 'Seed', h('input', { class: 'seed', type: 'number', min: 0, placeholder: 'au hasard', value: F.seed, oninput: set('seed') })),
+          h('span', { style: 'flex:1' }),
+          h('button', { class: 'btn go', type: 'button', disabled: !st || !st.conv || busy, onclick: generer }, icon('image'), busy ? 'Génération…' : 'Générer'))),
+      h('div', { class: 'galerie' }, busy && h('div', { class: 'genwait' }, 'Génération en cours…'), montres,
+        !busy && !cartes.length && st && st.conv && h('p', { class: 'muted', style: 'grid-column:1/-1' }, 'Tes images apparaîtront ici.')),
+      cartes.length > montres.length && h('div', { class: 'actions', style: 'margin-top:12px' }, h('button', { class: 'btn', type: 'button', onclick: () => { S.studioPlus = true; renderMain(); } }, `Afficher plus (${cartes.length - montres.length})`)),
+      admin && h('div', { style: 'margin-top:34px' }, gens),
     ];
   },
 

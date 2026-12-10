@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.27.0",
+    "date": "2026-12-10",
+    "points": [
+      "Design mode, for every AI (Claude Code, Codex, Ollama, OpenAI-compatible APIs): « New design » opens a conversation with the page beside it. Describe a page, an app screen or a dashboard; each reply is a new version you can compare, view at computer, tablet or phone width, open full screen or download.",
+      "Images: add ComfyUI (on a PC with a graphics card) or an OpenAI-compatible images API in the new Images page. Generate from the studio (description, size, count, steps, seed, model), with « /image » in any conversation, or let any AI create images in its answers."
+    ]
+  },
+  {
     "version": "0.26.6",
     "date": "2026-12-09",
     "points": [

@@ -46,7 +46,7 @@ function unseal(text) {
   try { return Buffer.concat([d.update(raw.subarray(28)), d.final()]).toString('utf8'); }
   catch { throw new Error('Déchiffrement impossible : MUXAI_KEY ne correspond pas aux données, ou le fichier a été modifié.'); }
 }
-let db = { users: [], sessions: {}, providers: [], agents: [], projects: [], convs: [], devices: [], mcps: [], skills: [], settings: { openSignup: false }, telegram: { liens: {} } };
+let db = { users: [], sessions: {}, providers: [], agents: [], projects: [], convs: [], devices: [], mcps: [], skills: [], imagers: [], settings: { openSignup: false }, telegram: { liens: {} } };
 if (fs.existsSync(DB_FILE)) {
   try { db = Object.assign(db, JSON.parse(unseal(fs.readFileSync(DB_FILE, 'utf8')))); }
   catch (e) { console.error('MuxAI ne peut pas lire sa base : ' + e.message); process.exit(1); }
@@ -214,7 +214,7 @@ function machineAttendue(c) {
   const p = db.providers.find(x => x.id === (f.providerId || c.providerId)), d = p && p.deviceId && db.devices.find(x => x.id === p.deviceId);
   return d && !online(d) ? d.name : '';
 }
-const convView = c => ({ horsLigne: machineAttendue(c), id: c.id, title: c.title, projectId: c.projectId, agentId: c.agentId || null, providerId: c.providerId || null, model: c.model || '', modelLabel: c.modelLabel || '', effort: c.effort || '', archived: !!c.archived, updatedAt: c.updatedAt, running: runs.has(c.id), titrage: !!c.titrage, skillIds: c.skillIds || [], mcpIds: Array.isArray(c.mcpIds) ? c.mcpIds : null, attente: (c.file || []).map(f => ({ id: f.id, texte: f.texte, ts: f.ts, fichiers: (f.pieces || []).map(p => ({ id: p.fichier.id, name: p.fichier.name, type: p.fichier.type })) })) });
+const convView = c => ({ horsLigne: machineAttendue(c), id: c.id, title: c.title, projectId: c.projectId, agentId: c.agentId || null, providerId: c.providerId || null, model: c.model || '', modelLabel: c.modelLabel || '', effort: c.effort || '', archived: !!c.archived, design: !!c.design, studio: !!c.studio, updatedAt: c.updatedAt, running: runs.has(c.id), titrage: !!c.titrage, skillIds: c.skillIds || [], mcpIds: Array.isArray(c.mcpIds) ? c.mcpIds : null, attente: (c.file || []).map(f => ({ id: f.id, texte: f.texte, ts: f.ts, fichiers: (f.pieces || []).map(p => ({ id: p.fichier.id, name: p.fichier.name, type: p.fichier.type })) })) });
 const visibleAgents = user => db.agents.filter(a => a.userId === user.id || a.shared).map(a => ({ ...a, mine: a.userId === user.id }));
 const deviceView = d => ({ id: d.id, name: d.name, info: d.info || {}, online: online(d), createdAt: d.createdAt });
 const mcpView = m => ({ ...m, env: envText(m.env), headers: headersText(m.headers) });
@@ -231,6 +231,7 @@ function bootData(user) {
     devices: isAdmin(user) ? db.devices.map(deviceView) : [],
     mcps: isAdmin(user) ? db.mcps.map(mcpView) : [],
     github: isAdmin(user) ? ghView() : null,
+    imagers: db.imagers.map(g => imagerView(g, user)),
     validations: (db.validations || []).filter(v => v.userId === user.id && statutDe(v) === 'attente').length,
   };
 }
@@ -736,6 +737,191 @@ function attach(run, res) {
   run.subs.add(sub);
   res.on('close', () => { clearInterval(hb); run.subs.delete(sub); });
 }
+/* ───────────── Design ─────────────
+   A design conversation is a canvas next to the chat (like Claude Design), with any AI: a CLI writes design.html,
+   which comes back as a file; an API or Ollama answers with one html block, which MuxAI keeps as design-vN.html. */
+const DESIGN_BASE = '# Design mode\nThis conversation is a design canvas: the page you make is shown live next to the chat. Every answer that creates or changes the design delivers the WHOLE page again, as one self-contained HTML file: inline CSS and JS, no external script, stylesheet, font or image (use system fonts, inline SVG and CSS). Make it look finished: a real layout, consistent spacing and type scale, coherent colours, readable at phone width. Keep the text of your answer to one or two lines saying what changed.';
+const DESIGN_CLI = 'Write the page to design.html in the working folder (create it, then overwrite it at each change): MuxAI shows that file. Do not paste the HTML in your answer.';
+const DESIGN_API = 'Put the page in a single ```html code block, complete from <!doctype html> to </html>. MuxAI shows it.';
+function blocHtml(texte) {
+  const blocs = [...String(texte || '').matchAll(/```html[^\n]*\n([\s\S]*?)(?:\n```|$)/gi)].map(m => m[1]).filter(x => /<html[\s>]|<!doctype html/i.test(x));
+  return blocs.at(-1) || '';
+}
+function fichierDesign(conv, texte) {
+  const html = blocHtml(texte);
+  if (!html || Buffer.byteLength(html) > FICHIER_OCTETS) return null;
+  const n = loadMsgs(conv.id).flatMap(m => m.files || []).filter(f => f.type === 'text/html').length + 1;
+  return stockerFichier(conv.id, `design-v${n}.html`, Buffer.from(html));
+}
+
+/* ───────────── Images ─────────────
+   Image generators set by an administrator: a ComfyUI server (its default text-to-image graph, or a workflow exported
+   with « Export (API) » and {{prompt}} placeholders) or an OpenAI-compatible images API. MuxAI calls them itself, so
+   every AI can ask for an image (an `image` block in its answer), and so can the person (/image, the Images page). */
+const IMAGE_DELAI = 10 * 60000, IMAGE_OCTETS = 20 * 1024 * 1024, IMAGES_MAX = 4;
+const imagerView = (g, user) => { if (!isAdmin(user)) return { id: g.id, name: g.name, type: g.type }; const { apiKey, ...r } = g; return { ...r, hasKey: !!apiKey }; };
+function urlServeur(v) {
+  v = str(v, 300).replace(/\/+$/, '');
+  let u; try { u = new URL(v); } catch { bad('Invalid URL'); }
+  if (!/^https?:$/.test(u.protocol) || u.username || u.password) bad('Invalid URL (http or https)');
+  return v;
+}
+function imagerFields(b, g) {
+  if ('name' in b) g.name = str(b.name, 60) || bad('Name required');
+  if ('url' in b) g.url = urlServeur(b.url);
+  if ('model' in b) g.model = str(b.model, 200);
+  if ('negative' in b) g.negative = str(b.negative, 2000);
+  if ('workflow' in b) {
+    const w = str(b.workflow, 300000).trim();
+    if (w) {
+      let j; try { j = JSON.parse(w); } catch { bad('Workflow: invalid JSON'); }
+      if (!j || typeof j !== 'object' || Array.isArray(j) || Array.isArray(j.nodes)) bad('Workflow: export it from ComfyUI with « Export (API) »');
+      if (!w.includes('{{prompt}}')) bad('Workflow: write {{prompt}} where the description goes');
+    }
+    g.workflow = g.type === 'comfyui' ? w : '';
+  }
+  if (b.apiKey) g.apiKey = str(b.apiKey, 500);
+  if (b.clearKey) delete g.apiKey;
+  return g;
+}
+/** The settings of one generation, bounded: 256-2048 px (multiples of 64), 1-80 steps, 1-4 images. */
+function paramsImage(b, g) {
+  const cote = v => Math.min(2048, Math.max(256, Math.round((Number(v) || 1024) / 64) * 64));
+  const graine = Number(b.seed);
+  return {
+    prompt: str(b.prompt, 4000) || bad('Describe the image'),
+    negative: str(b.negative !== undefined && b.negative !== null ? b.negative : g.negative || '', 2000),
+    width: cote(b.width), height: cote(b.height),
+    steps: Math.min(80, Math.max(1, Math.round(Number(b.steps) || 25))),
+    seed: Number.isSafeInteger(graine) && graine >= 0 && b.seed !== '' && b.seed !== null && b.seed !== undefined ? graine : crypto.randomInt(2 ** 47),
+    n: Math.min(IMAGES_MAX, Math.max(1, Math.round(Number(b.n) || 1))),
+    model: str(b.model, 200),
+  };
+}
+async function lireBorne(r, max) {
+  const morceaux = []; let n = 0;
+  for await (const m of r.body) { n += m.length; if (n > max) throw new HttpError(502, 'The generator sent too much data'); morceaux.push(m); }
+  return Buffer.concat(morceaux);
+}
+async function jsonDe(g, url, o = {}) {
+  let r;
+  try { r = await fetch(url, { ...o, headers: { 'Content-Type': 'application/json', ...(g.apiKey ? { Authorization: 'Bearer ' + g.apiKey } : {}), ...(o.headers || {}) }, redirect: 'error' }); }
+  catch (e) { if (e.name === 'AbortError' || e.name === 'TimeoutError') throw e; throw new HttpError(502, '{name} cannot be reached ({detail})', { name: g.name, detail: (e.cause && e.cause.code) || e.message }); }
+  const t = (await lireBorne(r, 2 * 1024 * 1024)).toString('utf8');
+  let j = null; try { j = JSON.parse(t); } catch {}
+  if (!r.ok) throw new HttpError(502, '{name} answered {status}: {detail}', { name: g.name, status: r.status, detail: String((j && ((j.error && (j.error.message || j.error.type || j.error)) || j.message)) || t).slice(0, 300) });
+  if (j === null) throw new HttpError(502, '{name} did not answer in JSON', { name: g.name });
+  return j;
+}
+const pause = (ms, signal) => new Promise((ok, ko) => { const t = setTimeout(ok, ms); signal.addEventListener('abort', () => { clearTimeout(t); ko(signal.reason || new Error('aborted')); }, { once: true }); });
+const typeImage = d => d[0] === 0x89 && d[1] === 0x50 ? 'png' : d[0] === 0xff && d[1] === 0xd8 ? 'jpg' : d.subarray(8, 12).toString() === 'WEBP' ? 'webp' : d.subarray(0, 3).toString() === 'GIF' ? 'gif' : '';
+async function comfyModeles(g, signal) {
+  const j = await jsonDe(g, g.url + '/object_info/CheckpointLoaderSimple', { signal });
+  const ck = j && j.CheckpointLoaderSimple && j.CheckpointLoaderSimple.input && j.CheckpointLoaderSimple.input.required && j.CheckpointLoaderSimple.input.required.ckpt_name;
+  const liste = Array.isArray(ck && ck[0]) ? ck[0] : ck && ck[1] && Array.isArray(ck[1].options) ? ck[1].options : [];
+  return liste.map(String).slice(0, 500);
+}
+const COMFY_GRAPHE = (p, ckpt) => ({
+  3: { class_type: 'KSampler', inputs: { seed: p.seed, steps: p.steps, cfg: 7, sampler_name: 'euler', scheduler: 'normal', denoise: 1, model: ['4', 0], positive: ['6', 0], negative: ['7', 0], latent_image: ['5', 0] } },
+  4: { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: ckpt } },
+  5: { class_type: 'EmptyLatentImage', inputs: { width: p.width, height: p.height, batch_size: p.n } },
+  6: { class_type: 'CLIPTextEncode', inputs: { text: p.prompt, clip: ['4', 1] } },
+  7: { class_type: 'CLIPTextEncode', inputs: { text: p.negative, clip: ['4', 1] } },
+  8: { class_type: 'VAEDecode', inputs: { samples: ['3', 0], vae: ['4', 2] } },
+  9: { class_type: 'SaveImage', inputs: { filename_prefix: 'MuxAI', images: ['8', 0] } },
+});
+/** A workflow of the person: {{prompt}}, {{negative}}, {{seed}}, {{width}}, {{height}}, {{steps}}, {{n}}, {{model}} filled in
+    (a value that is only a placeholder becomes a number when it is one). */
+function remplirWorkflow(v, vars) {
+  if (typeof v === 'string') {
+    const seul = /^\{\{(\w+)\}\}$/.exec(v);
+    if (seul && seul[1] in vars) return vars[seul[1]];
+    return v.replace(/\{\{(\w+)\}\}/g, (x, k) => (k in vars ? String(vars[k]) : x));
+  }
+  if (Array.isArray(v)) return v.map(x => remplirWorkflow(x, vars));
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, remplirWorkflow(x, vars)]));
+  return v;
+}
+async function comfyGenerer(g, p, signal) {
+  let ckpt = p.model || g.model || '';
+  if (!g.workflow && !ckpt) ckpt = (await comfyModeles(g, signal))[0] || bad('ComfyUI has no model: put a checkpoint in its models/checkpoints folder', 502);
+  const graphe = g.workflow ? remplirWorkflow(JSON.parse(g.workflow), { ...p, model: ckpt }) : COMFY_GRAPHE(p, ckpt);
+  const r = await jsonDe(g, g.url + '/prompt', { method: 'POST', body: JSON.stringify({ prompt: graphe, client_id: 'muxai-' + newId() }), signal });
+  if (!r.prompt_id) throw new HttpError(502, '{name} refused the workflow: {detail}', { name: g.name, detail: JSON.stringify(r.error || r.node_errors || r).slice(0, 300) });
+  for (;;) {
+    await pause(1500, signal);
+    const hist = await jsonDe(g, g.url + '/history/' + encodeURIComponent(r.prompt_id), { signal }), e = hist[r.prompt_id];
+    if (!e) continue;
+    if (e.status && e.status.status_str === 'error') {
+      const m = (e.status.messages || []).find(x => x[0] === 'execution_error');
+      throw new HttpError(502, '{name} failed: {detail}', { name: g.name, detail: String((m && m[1] && m[1].exception_message) || 'execution error').slice(0, 300) });
+    }
+    const imgs = Object.values(e.outputs || {}).flatMap(o => o.images || []).filter(i => i && i.type === 'output').slice(0, IMAGES_MAX);
+    if (!imgs.length) { if (e.status && e.status.completed) throw new HttpError(502, '{name} made no image: the workflow needs a « Save Image » node', { name: g.name }); continue; }
+    const out = [];
+    for (const i of imgs) {
+      const q = new URLSearchParams({ filename: String(i.filename), subfolder: String(i.subfolder || ''), type: 'output' });
+      const v = await fetch(g.url + '/view?' + q, { signal, redirect: 'error', headers: g.apiKey ? { Authorization: 'Bearer ' + g.apiKey } : {} });
+      if (!v.ok) throw new HttpError(502, '{name} answered {status}: {detail}', { name: g.name, status: v.status, detail: 'view' });
+      out.push(await lireBorne(v, IMAGE_OCTETS));
+    }
+    return out;
+  }
+}
+async function openaiGenerer(g, p, signal) {
+  const modele = p.model || g.model;
+  const j = await jsonDe(g, g.url + '/images/generations', { method: 'POST', body: JSON.stringify({ prompt: p.prompt, n: p.n, size: `${p.width}x${p.height}`, ...(modele ? { model: modele } : {}) }), signal });
+  const out = [];
+  for (const d of (Array.isArray(j.data) ? j.data : []).slice(0, IMAGES_MAX)) {
+    if (d && typeof d.b64_json === 'string') out.push(Buffer.from(d.b64_json, 'base64'));
+    else if (d && typeof d.url === 'string' && /^https:\/\//.test(d.url)) { const v = await fetch(d.url, { signal, redirect: 'error' }); if (v.ok) out.push(await lireBorne(v, IMAGE_OCTETS)); }
+  }
+  return out;
+}
+/** Generates, checks that what came back is an image, and keeps it with the conversation. */
+async function genererImages(conv, g, p, signal) {
+  const brut = await (g.type === 'comfyui' ? comfyGenerer : openaiGenerer)(g, p, AbortSignal.any([signal, AbortSignal.timeout(IMAGE_DELAI)]));
+  const out = [];
+  for (const [i, d] of brut.entries()) {
+    const ext = typeImage(d);
+    if (ext && d.length <= IMAGE_OCTETS) out.push(stockerFichier(conv.id, `image-${p.seed}${brut.length > 1 ? '-' + (i + 1) : ''}.${ext}`, d));
+  }
+  if (!out.length) throw new HttpError(502, '{name} sent no image', { name: g.name });
+  return out;
+}
+const texteErreur = e => String(e && e.name === 'TimeoutError' ? 'Délai dépassé' : (e && e.message) || e).replace(/\{(\w+)\}/g, (x, k) => (e && e.vars && k in e.vars ? String(e.vars[k]) : x));
+const IMAGE_NOTE = g => `# Images\nYou can create images with ${g.name}: write a fenced code block whose language is \`image\`, holding JSON, for example\n\`\`\`image\n{"prompt": "a lighthouse on a cliff at dusk, oil painting, warm light", "width": 1024, "height": 768}\n\`\`\`\nMuxAI generates it after your answer and attaches it to the conversation. Write the prompt in English, concrete and visual (subject, style, light, framing). Optional keys: negative, width and height (256 to 2048), n (1 to 4), seed. At most ${IMAGES_MAX} blocks per answer; use them only when an image is asked for or truly helps.`;
+function blocsImage(texte) {
+  const out = [];
+  for (const m of String(texte || '').matchAll(/```image[^\n]*\n([\s\S]*?)\n```/gi)) {
+    let j = null; try { j = JSON.parse(m[1]); } catch { j = { prompt: m[1].trim() }; }
+    if (j && typeof j === 'object' && typeof j.prompt === 'string' && j.prompt.trim()) out.push(j);
+    if (out.length >= IMAGES_MAX) break;
+  }
+  return out;
+}
+/** A generation asked by the person (/image or the Images page): a reply of its own, streamed like the others. */
+function startImageRun(conv, g, p) {
+  const ac = new AbortController();
+  const head = { agentName: '', providerType: 'image', providerName: g.name, model: '', modelLabel: p.model || g.model || '' };
+  const run = { msgId: newId(), text: '', tools: [], files: [], subs: new Set(), ac, head, debut: Date.now() };
+  runs.set(conv.id, run);
+  const tool = { name: 'Image', detail: `${p.width}×${p.height} · ${p.n} · seed ${p.seed}` };
+  run.tools.push(tool);
+  (async () => {
+    const message = { id: run.msgId, role: 'assistant', content: '', ...head, image: { prompt: p.prompt, negative: p.negative, width: p.width, height: p.height, steps: p.steps, seed: p.seed, n: p.n } };
+    try { message.files = await genererImages(conv, g, p, ac.signal); message.content = p.prompt; }
+    catch (e) { if (!ac.signal.aborted) message.error = texteErreur(e); }
+    if (ac.signal.aborted) message.stopped = true;
+    message.ts = Date.now();
+    if (db.convs.includes(conv)) { const cur = loadMsgs(conv.id); cur.push(message); saveMsgs(conv.id, cur); conv.updatedAt = Date.now(); save(); }
+    runs.delete(conv.id);
+    for (const s of run.subs) { s.send({ t: 'done', message }); s.end(); }
+    setImmediate(() => suivant(conv));
+  })();
+  return run;
+}
+
 /* ───────────── Skills ─────────────
    A skill is a folder with a SKILL.md (Anthropic's format): installed from a GitHub link or a file (SKILL.md, .zip,
    .skill), kept sealed with MuxAI's data, and chosen per conversation. The chosen skills' text goes with the
@@ -933,6 +1119,8 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
     project && project.instructions && `# Instructions du projet « ${project.name} »\n${project.instructions}`,
     project && project.context && `# Contexte du projet « ${project.name} »\n${project.context}`,
     project && project.repo && CLI.has(provider.type) && pousseSurAppareil(provider) && db.github.token && PUSH_NOTE,
+    conv.design && DESIGN_BASE + '\n' + (CLI.has(provider.type) ? DESIGN_CLI : DESIGN_API),
+    db.imagers.length > 0 && IMAGE_NOTE(db.imagers[0]),
   ].filter(Boolean).join('\n\n');
   const avecSkills = [system, texteSkills(conv)].filter(Boolean).join('\n\n');
   // A CLI on a linked machine gets a publish ticket that lives as long as this run: muxai-push can only ASK with it.
@@ -969,10 +1157,23 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
     // Le CLI écrit parfois son erreur comme une réponse : on ne l'affiche qu'une fois, en erreur.
     if (error && run.text.trim() && error.trim().includes(run.text.trim())) run.text = '';
     const message = { id: run.msgId, role: 'assistant', content: run.text, ...head, ts: Date.now() };
-    if (run.tools.length) message.tools = run.tools;
     // What the agent wrote comes back with the answer: kept with the conversation, downloadable, sent to Telegram as a link.
     if (run.files.length && db.convs.includes(conv)) { try { const f = await recupererFichiers(provider, conv, run.files, job.cwd); if (f.length) message.files = f; } catch (e) { console.log('[fichiers]', e.message); } }
-    if (error) message.error = error;
+    // Design: an AI without file tools gives its page as an html block, kept as the next version of the design.
+    if (conv.design && !error && db.convs.includes(conv) && !(message.files || []).some(f => f.type === 'text/html')) {
+      try { const f = fichierDesign(conv, run.text); if (f) message.files = [...(message.files || []), f]; } catch (e) { console.log('[design]', e.message); }
+    }
+    // Images the AI asked for: generated now, while the reply still shows as running, then attached to it.
+    const demandes = !ac.signal.aborted && db.imagers.length && db.convs.includes(conv) ? blocsImage(run.text) : [];
+    for (const d of demandes) {
+      const g = db.imagers[0];
+      let p; try { p = paramsImage(d, g); } catch { continue; }
+      const tool = { name: 'Image', detail: p.prompt.slice(0, 200) }; run.tools.push(tool); emit({ t: 'tool', tool });
+      try { message.files = [...(message.files || []), ...await genererImages(conv, g, p, ac.signal)]; }
+      catch (e) { if (ac.signal.aborted) break; message.error = [message.error, texteErreur(e)].filter(Boolean).join('\n'); }
+    }
+    if (run.tools.length) message.tools = run.tools;
+    if (error) message.error = [error, message.error].filter(Boolean).join('\n');
     if (ac.signal.aborted) message.stopped = true;
     if (db.convs.includes(conv)) {
       const cur = loadMsgs(conv.id); cur.push(message); saveMsgs(conv.id, cur);
@@ -2251,7 +2452,7 @@ R('GET', '/api/conversations', c => {
   return list.sort((a, b) => b.updatedAt - a.updatedAt).map(convView);
 });
 R('POST', '/api/conversations', c => {
-  const conv = { id: newId(), userId: c.user.id, title: '', createdAt: Date.now(), updatedAt: Date.now(), projectId: ownProject(c, c.body.projectId), agentId: null };
+  const conv = { id: newId(), userId: c.user.id, title: '', createdAt: Date.now(), updatedAt: Date.now(), projectId: ownProject(c, c.body.projectId), agentId: null, ...(c.body.design ? { design: true } : {}) };
   // A new conversation of a project starts on the project's AI and machine (the last one chosen in it).
   const project = conv.projectId && db.projects.find(p => p.id === conv.projectId);
   const prov = project && project.providerId && db.providers.find(p => p.id === project.providerId && canUse(c.user, p) && !surServeur(p));
@@ -2266,6 +2467,7 @@ R('PATCH', '/api/conversations/:id', c => {
   if ('title' in c.body) { conv.title = str(c.body.title, 120); delete conv.titreAuto; }
   if ('projectId' in c.body) conv.projectId = ownProject(c, c.body.projectId);
   if ('archived' in c.body) conv.archived = !!c.body.archived;
+  if ('design' in c.body) conv.design = !!c.body.design;
   if ('skillIds' in c.body) conv.skillIds = (Array.isArray(c.body.skillIds) ? c.body.skillIds : []).map(String).filter(id => db.skills.some(k => k.id === id)).slice(0, 20);
   if ('mcpIds' in c.body) conv.mcpIds = c.body.mcpIds === null ? undefined : (Array.isArray(c.body.mcpIds) ? c.body.mcpIds : []).map(String).filter(id => db.mcps.some(m => m.id === id));
   if ('providerId' in c.body) {
@@ -2383,6 +2585,39 @@ function texteSkillsChemins(conv, chemins) {
   if (!choisis.length) return '';
   return `# Skills enabled for this conversation\nEach skill is a folder on this machine. Before working on a request it covers, read its SKILL.md and follow it; open its other files when SKILL.md points to them.\n${choisis.map(k => `- ${k.titre}: ${chemins[k.id]}/SKILL.md${k.description ? ` (${k.description})` : ''}`).join('\n')}`;
 }
+/* Images: generators (admin), the studio conversation of each person, and one generation in a conversation. */
+R('GET', '/api/images', c => db.imagers.map(g => imagerView(g, c.user)));
+R('POST', '/api/images', c => {
+  const type = ['comfyui', 'openai'].includes(c.body.type) ? c.body.type : bad('Unknown type');
+  const g = imagerFields(c.body, { id: newId(), type, name: '', url: '' });
+  if (!g.name) bad('Name required');
+  if (!g.url) bad('URL required');
+  db.imagers.push(g); save(); audit('images.generateur', { par: c.user.name, type, nom: g.name }); return imagerView(g, c.user);
+}, { admin: true });
+R('PATCH', '/api/images/:id', c => { const g = imagerFields(c.body, any(db.imagers, c)); save(); return imagerView(g, c.user); }, { admin: true });
+R('DELETE', '/api/images/:id', c => { const g = any(db.imagers, c); db.imagers = db.imagers.filter(x => x !== g); save(); audit('images.retire', { par: c.user.name, nom: g.name }); return { ok: true }; }, { admin: true });
+R('GET', '/api/images/:id/modeles', async c => {
+  const g = any(db.imagers, c);
+  if (g.type !== 'comfyui') return { modeles: g.model ? [g.model] : [] };
+  return { modeles: await comfyModeles(g, AbortSignal.timeout(15000)) };
+});
+R('POST', '/api/images/studio', c => {
+  let conv = db.convs.find(x => x.userId === c.user.id && x.studio);
+  if (!conv) { conv = { id: newId(), userId: c.user.id, title: 'Images', studio: true, createdAt: Date.now(), updatedAt: Date.now(), projectId: null, agentId: null }; db.convs.push(conv); saveMsgs(conv.id, []); save(); }
+  return convView(conv);
+});
+R('POST', '/api/conversations/:id/images', c => {
+  const conv = own(db.convs, c);
+  if (runs.has(conv.id)) bad('A reply is already running in this conversation', 409);
+  const g = (c.body.imagerId ? db.imagers.find(x => x.id === c.body.imagerId) : db.imagers[0]) || bad('No image generator: an administrator adds one in Images', 404);
+  const p = paramsImage(c.body, g);
+  const msgs = loadMsgs(conv.id);
+  msgs.push({ id: newId(), role: 'user', content: `/image ${p.prompt}`, ts: Date.now() });
+  if (!conv.title) { conv.title = p.prompt.replace(/\s+/g, ' ').slice(0, 60); conv.titreAuto = true; }
+  conv.updatedAt = Date.now(); saveMsgs(conv.id, msgs); save();
+  attach(startImageRun(conv, g, p), c.res);
+  return RAW;
+});
 R('GET', '/api/skills', () => db.skills.map(skillView));
 R('POST', '/api/skills', async c => {
   const b = c.body;
