@@ -22,7 +22,8 @@
       "Research mode (+ → Research, Claude Code and Codex): the AI searches the web from several angles and cites its sources.",
       "Ollama and API connectors can now hand you files (scripts, CSV, Markdown…) to download, like Claude Code.",
       "Fewer tokens: when the history is sent again, pages and files already given are replaced by a short mention and very old messages are left out; incognito chats are not named by an AI.",
-      "Image generation is switched off for now (the Images page is gone); it will come back in a later version."
+      "Image generation is switched off for now (the Images page is gone); it will come back in a later version.",
+      "Outputs panel on the right, opened and closed from the top bar (with the number of outputs): the latest artifact on top, then every file the AI made in the conversation, newest first, and below what the conversation used (imported files, memory). Full screen on a phone."
     ]
   },
   {
