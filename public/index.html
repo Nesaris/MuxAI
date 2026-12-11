@@ -298,10 +298,15 @@ code.inl{font:13px var(--mono);background:#1a1a1a;border-radius:5px;padding:2px 
 .canvas.pick .cb iframe{box-shadow:0 0 0 2px var(--text)}
 .canvas .ch .vt{font-weight:500;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex-shrink:1}.canvas .ch .btn{height:32px;padding:0 12px;font-size:13px;gap:6px}.canvas .ch .btn svg{width:15px;height:15px}.canvas .ch .ib.on{background:var(--on)}
 .canvas .cb{position:relative}.canvas.edit .cb iframe{box-shadow:0 0 0 2px #0a84ff}.canvas .cb.grille{padding:12px}
-.pistes{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px;width:100%;height:100%;min-height:0}
-.piste{display:flex;flex-direction:column;min-width:0;min-height:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--main)}
-.piste .ph{display:flex;align-items:center;gap:4px;height:44px;padding:0 6px 0 12px;border-bottom:1px solid var(--line);flex:none}.piste .ph b{font-weight:500;font-size:13.5px}.piste .btn{height:30px;padding:0 12px;font-size:13px}
-.piste .pv{flex:1;position:relative;overflow:hidden;background:#fff}.piste .pv iframe{position:absolute;left:0;top:0;width:200%;height:200%;border:0;transform:scale(.5);transform-origin:0 0}
+.canvas .cb.grille{background:#1a1a1a;display:block;padding:36px 32px 56px}
+.board{display:flex;flex-direction:column;align-items:center;gap:40px;width:100%}
+.ab{margin:0;width:min(100%,560px)}
+.ab figcaption{display:flex;align-items:center;gap:2px;height:32px;margin-bottom:8px;color:var(--muted)}.ab figcaption b{font-weight:500;font-size:14px;color:#bdbdbd}
+.ab figcaption .btn{height:28px;padding:0 12px;font-size:13px;margin-left:6px;opacity:0;transition:opacity .15s}.ab:hover figcaption .btn,.ab:focus-within figcaption .btn{opacity:1}
+.ab .pv{display:block;position:relative;width:100%;aspect-ratio:16/10;overflow:hidden;background:#fff;border-radius:3px;box-shadow:0 1px 2px rgba(0,0,0,.4),0 8px 28px rgba(0,0,0,.35);padding:0;cursor:zoom-in;transition:box-shadow .15s}
+@media (hover:hover){.ab .pv:hover{box-shadow:0 0 0 2px #0a84ff,0 8px 28px rgba(0,0,0,.35)}}
+.ab .pv iframe{position:absolute;left:0;top:0;width:1280px;height:800px;border:0;transform:scale(var(--s,.5));transform-origin:0 0;pointer-events:none}
+@media (hover:none){.ab figcaption .btn{opacity:1}}
 .reg{position:absolute;top:12px;right:12px;width:260px;max-height:calc(100% - 24px);overflow:auto;background:var(--main);border:1px solid var(--line);border-radius:14px;padding:12px 14px 14px;box-shadow:0 12px 32px rgba(0,0,0,.3);display:flex;flex-direction:column;gap:14px}
 .reg .rh{display:flex;align-items:center;justify-content:space-between;margin-right:-6px}.reg .rh b{font-weight:500;font-size:14px}
 .reg .rl{display:flex;flex-direction:column;gap:6px;font-size:13px}.reg .rn{display:flex;justify-content:space-between;color:var(--muted)}.reg .rv{color:var(--text);font-variant-numeric:tabular-nums}
@@ -375,7 +380,7 @@ code.inl{font:13px var(--mono);background:#1a1a1a;border-radius:5px;padding:2px 
   .u{max-width:88%}
   .dock{padding:0 10px calc(10px + env(safe-area-inset-bottom))}
   .split{flex-direction:column}.split .left{flex:1;border-right:0}.split .canvas{display:none}.split.voir .canvas{display:flex;flex:1}.split.voir .left{flex:none;order:2}.split.voir .left>.chat{display:none}.canvas .ch{padding:0 8px;gap:4px}
-  .canvas .cb{padding:8px}.canvas .ch .pk .lab{display:none}.canvas .ch .btn.pk{padding:0 9px}.canvas .ch .ib{width:32px;height:32px}.pistes{grid-auto-flow:row;grid-auto-rows:72vh;height:auto}.canvas .cb.grille{display:block;padding:8px}.piste .pv iframe{width:100%;height:100%;transform:none}.reg{left:8px;right:8px;top:8px;width:auto}.galerie{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .canvas .cb{padding:8px}.canvas .ch .pk .lab{display:none}.canvas .ch .btn.pk{padding:0 9px}.canvas .ch .ib{width:32px;height:32px}.canvas .cb.grille{padding:20px 14px 40px}.board{gap:28px}.reg{left:8px;right:8px;top:8px;width:auto}.galerie{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
   .hint{display:none}
   .agent{max-width:38%;padding:0 8px}
   .md pre{padding:30px 12px 10px}
@@ -1730,17 +1735,22 @@ function canvasNode(conv) {
     ib('play', 'Présenter', () => presenter(conv, f)),
     ib('share', 'Partager', () => partager(conv, f, n + lettre)),
     ib('dots', 'Exporter', e => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); exporter(conv, f, n + lettre, r.right - 250, r.bottom + 4); })];
-  // Directions side by side (like Claude Design): each one can be enlarged, or kept to go on from it.
-  const pistes = !f && g.length > 1 && h('div', { class: 'pistes' }, g.map((x, i) => h('div', { class: 'piste' },
-    h('div', { class: 'ph' }, h('b', {}, 'Piste ' + PISTES[i]), h('span', { style: 'flex:1' }),
-      ib('expand', 'Agrandir la piste ' + PISTES[i], () => { Object.assign(dz, { grp: g[0].id, fid: x.id }); renderMain(); }, 'sm'),
-      h('button', { class: 'btn', type: 'button', onclick: () => { Object.assign(dz, { grp: g[0].id, fid: x.id }); renderMain(); remplir(`On garde la piste ${PISTES[i]}. `); } }, 'Garder')),
-    h('div', { class: 'pv' }, h('iframe', { src: urlFichier(conv, x, '?voir=1'), title: 'Piste ' + PISTES[i], sandbox: 'allow-scripts allow-forms allow-popups allow-modals', loading: 'lazy', tabindex: '-1' })))));
+  // Directions as artboards on a board (like Claude Design): each page drawn whole at computer width, scaled to fit,
+  // one under the other. A tap opens it; « Garder » goes on from it.
+  const ouvrir = x => { Object.assign(dz, { grp: g[0].id, fid: x.id }); renderMain(); };
+  const pistes = !f && g.length > 1 && h('div', { class: 'board' }, g.map((x, i) => h('figure', { class: 'ab' },
+    h('figcaption', {}, h('b', {}, 'Piste ' + PISTES[i]), h('span', { style: 'flex:1' }),
+      ib('expand', 'Agrandir la piste ' + PISTES[i], () => ouvrir(x), 'sm'),
+      ib('save', 'Télécharger la piste ' + PISTES[i], () => { const a = h('a', { href: urlFichier(conv, x), download: x.name }); document.body.append(a); a.click(); a.remove(); }, 'sm'),
+      h('button', { class: 'btn', type: 'button', onclick: () => { ouvrir(x); remplir(`On garde la piste ${PISTES[i]}. `); } }, 'Garder')),
+    h('button', { class: 'pv', type: 'button', 'aria-label': 'Ouvrir la piste ' + PISTES[i], onclick: () => ouvrir(x) },
+      h('iframe', { src: urlFichier(conv, x, '?voir=1'), title: 'Piste ' + PISTES[i], sandbox: 'allow-scripts allow-forms allow-popups allow-modals', loading: 'lazy', tabindex: '-1' })))));
+  if (pistes) requestAnimationFrame(() => echelleBoard());
   return h('section', { class: 'canvas' + (dz.pick ? ' pick' : '') + (dz.edit ? ' edit' : ''), 'aria-label': 'Aperçu du design' },
     h('div', { class: 'ch' },
       gs.length > 1 ? h('select', { 'aria-label': 'Version', onchange: e => { Object.assign(dz, { grp: e.target.value, fid: null, edit: false }); renderMain(); } }, gs.map((x, i) => h('option', { value: x[0].id, selected: x === g }, `Version ${i + 1}` + (x.length > 1 ? ` · ${x.length} pistes` : '') + (i === gs.length - 1 ? ' (dernière)' : ''))))
         : h('b', { class: 'vt' }, g.length ? 'Version 1' + (g.length > 1 && !lettre ? ` · ${g.length} pistes` : '') : 'Aperçu'),
-      lettre && h('button', { class: 'btn pk', type: 'button', title: 'Revoir les pistes côte à côte', onclick: () => { dz.fid = null; dz.edit = false; renderMain(); } }, icon('left'), h('span', {}, 'Piste ' + lettre)),
+      lettre && h('button', { class: 'btn pk', type: 'button', title: 'Revoir toutes les pistes', onclick: () => { dz.fid = null; dz.edit = false; renderMain(); } }, icon('left'), h('span', {}, 'Piste ' + lettre)),
       enCours && h('span', { class: 'live' }, h('i'), mobile() ? '' : g.length ? 'Version ' + (gs.length + 1) + '…' : 'En cours…'),
       h('span', { style: 'flex:1' }),
       dz.edit ? [h('span', { class: 'live' }, mobile() ? '' : 'Touche un texte pour le changer'),
@@ -1750,6 +1760,16 @@ function canvasNode(conv) {
       || (enCours ? h('div', { class: 'vide' }, h('span', { class: 'dzspin' }), h('b', {}, 'L’IA dessine la première version…'), 'Elle apparaîtra ici dès qu’elle est prête.')
         : h('div', { class: 'vide' }, h('b', {}, 'Le design apparaîtra ici'), 'Décris la page, l’écran ou le composant voulu ; chaque réponse en fait une nouvelle version. Ensuite : « Commenter » un élément, « Modifier » le texte, les réglages, présenter, partager ou exporter en PDF et PowerPoint.')),
       tw && dz.reg && !dz.edit && reglagesNode(dz)));
+}
+/* The artboards draw each page at 1280 × 800 and scale it to the width they have. */
+const ABL = 1280;
+let roBoard = null;
+function echelleBoard() {
+  const tous = [...document.querySelectorAll('.ab .pv')];
+  const poser = el => el.style.setProperty('--s', String(el.clientWidth / ABL));
+  tous.forEach(poser);
+  if (roBoard) roBoard.disconnect();
+  if (window.ResizeObserver && tous.length) { roBoard = new ResizeObserver(es => es.forEach(e => poser(e.target))); tous.forEach(el => roBoard.observe(el)); }
 }
 function renderMain() {
   const main = $('#main'); if (!main) return;

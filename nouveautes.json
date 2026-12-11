@@ -8,7 +8,7 @@
       "Design works like Claude Design: the page is the main view (on a phone it opens on the preview, with a Chat | Preview switch), each answer is a « Version N » card instead of a file, and « Comment » lets you tap any element of the page to ask for a precise change.",
       "Design: « Edit » lets you change any text right in the preview; « Save » keeps it as a new version the AI continues from.",
       "Design: « Tweaks » — the AI can add sliders and colour pickers (spacing, colours, sizes…) that change the page live.",
-      "Design: ask for directions and get two or three versions side by side (A, B, C); open one, or « Keep » it to continue from it.",
+      "Design: ask for directions and get two or three versions as artboards on a board, like Claude Design: each page shown whole, one under the other. Tap one to open it, download it, or « Keep » it to continue from it.",
       "Design: export to PDF or PowerPoint, present full screen (slides one at a time, arrow keys), and share a read-only link you can revoke at any time.",
       "Agents: before Claude Code (on a linked machine) launches sub-agents, MuxAI asks you, in the conversation and on Telegram: « Yes, once », « Always in this conversation » or « No ». No answer means no.",
       "Shorter answers by default: the AIs go straight to the point, and give the full details when you ask for them (« explain in detail »).",
