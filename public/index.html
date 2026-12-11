@@ -1526,7 +1526,7 @@ function messageNode(m, last) {
   // Files sent from Telegram: shown as files; the note the AI reads stays out of the bubble.
   if (m.role === 'user') {
     const texte = m.files && m.files.length ? String(m.content).replace(/(^|\n\n)\[Attached file: [\s\S]*$/, '').replace(SANS_TEXTE, '') : m.content;
-    if (S.editMsg === m.id) return editionNode(m, texte);
+    if (S.editMsg && S.editMsg === m.id) return editionNode(m, texte);
     const n = (m.branches || []).length, i = m.bi || 0, libre = !S.live && m.id;
     return h('div', { class: 'uw' }, h('div', { class: 'u' }, texte, filesNode(m)),
       libre && h('div', { class: 'acts uacts' },

@@ -4,6 +4,7 @@
     "date": "2026-12-11",
     "points": [
       "Progress tracking: on a task of several steps, the reply shows a progress card like Claude's — the task title, the time spent, one segment per step and the step under way. Tap it to see every step. It stays on the reply once done, with its total time. Works with every AI (Claude Code, Codex, Ollama, APIs).",
+      "A message you just sent no longer shows as being edited (« Cancel / Send ») while the answer is being written.",
       "iPhone: typing a message no longer brings up the password suggestions. The message field and the other text fields (search, rename, answers) are no longer taken for a sign-in field."
     ]
   },
