@@ -125,6 +125,15 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 .tools summary::-webkit-details-marker{display:none}
 .tools ol{margin:6px 0 0;padding:8px 10px 8px 30px;border:1px solid var(--line);border-radius:10px;max-height:220px;overflow:auto;font:12px/1.5 var(--mono)}
 .tools li{overflow-wrap:anywhere}.tools li b{color:var(--text);font-weight:500}
+.pg{--pg:#e0835e;margin:2px 0 12px;max-width:640px}.pg summary{list-style:none;cursor:pointer;display:block}.pg summary::-webkit-details-marker{display:none}
+.pgh{display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:15px}.pgh b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pg .tps{flex:none;color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums}
+.pgb{display:flex;gap:4px;margin:10px 0 8px}.pgb i{flex:1;height:3px;border-radius:2px;background:#3a3a3a}.pgb i.fait{background:var(--pg)}.pgb i.encours{background:var(--pg);animation:pgp 1.6s ease-in-out infinite}
+@keyframes pgp{0%,100%{opacity:.3}50%{opacity:.8}}
+.pgc{display:flex;align-items:center;gap:10px;min-width:0;color:var(--muted);font-size:13.5px}.pgc .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pgc .chev{width:14px;height:14px;flex:none;transition:transform .15s}.pg[open] .pgc .chev{transform:rotate(90deg)}
+.pdots{display:flex;gap:3px;flex:none}.pdots i{width:4px;height:4px;border-radius:50%;background:var(--pg);animation:pgp 1.2s ease-in-out infinite}.pdots i:nth-child(2){animation-delay:.2s}.pdots i:nth-child(3){animation-delay:.4s}
+.pg ol{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:8px;font-size:13.5px}.pg li{display:flex;gap:10px;align-items:flex-start;color:var(--muted);line-height:1.4}.pg li.encours{color:var(--text)}
+.pm{flex:none;width:16px;height:16px;margin-top:1px;border-radius:50%;border:1.5px solid #4a4a4a;display:grid;place-items:center}.pg li.fait .pm{border:0;background:var(--pg);color:#000}.pg li.fait .pm svg{width:11px;height:11px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}.pg li.encours .pm{border-color:var(--pg);animation:pgp 1.6s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.pgb i.encours,.pdots i,.pg li.encours .pm{animation:none}}
 .status{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;margin-top:8px}
 .status i{width:8px;height:8px;border-radius:50%;background:#fff;animation:pulse 1s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.25}}
@@ -1466,7 +1475,7 @@ async function apercu(f, url) {
 function lisible(t, design, enCours) {
   t = String(t || '').replace(/```image[^\n]*\n([\s\S]*?)(?:```|$)/g, (_, j) => { let q = ''; try { q = JSON.parse(j).prompt || ''; } catch { q = enCours ? '' : j.trim(); } return `\n\n*Image demandée${q ? ' : ' + q.replace(/[*_`]/g, '') : '…'}*\n\n`; });
   t = t.replace(/```questions[^\n]*\n[\s\S]*?(```|$)/g, (_, fin) => (fin ? '' : '\n\n*Préparation des questions…*\n\n'));
-  t = t.replace(/```memory[^\n]*\n[\s\S]*?(```|$)/g, '');
+  t = t.replace(/```(memory|plan)[^\n]*\n[\s\S]*?(```|$)/g, '');
   t = t.replace(/```file:([^\n`]+)\n[\s\S]*?(```|$)/g, (_, nom, fin) => `\n\n*${fin ? 'Fichier joint' : 'Écriture du fichier'} : ${nom.trim().replace(/[*_`]/g, '')}${fin ? '' : '…'}*\n\n`);
   if (design) t = t.replace(/```html[^\n]*\n[\s\S]*?(```|$)/gi, (_, fin) => (fin ? '\n\n*Design mis à jour : voir l’aperçu.*\n\n' : '\n\n*Écriture du design…*\n\n')).replace(/(\*Design mis à jour : voir l’aperçu\.\*\s*)+/g, '$1');
   return t;
@@ -1525,7 +1534,7 @@ function messageNode(m, last) {
         ib('copy', 'Copier le message', () => { copyText(texte); toast('Message copié'); }, 'sm'),
         ib('pen', 'Modifier le message', () => { S.editMsg = m.id; renderMain(); const t = $('.uedit textarea'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } }, 'sm')));
   }
-  return h('div', { class: 'a' }, who(m), toolsNode(m.tools),
+  return h('div', { class: 'a' }, who(m), planNode(m.plan, { duree: m.duree }), toolsNode(m.tools),
     m.content && h('div', { class: 'md', html: md(lisible(m.content, S.cur && S.cur.conv.design)) }),
     filesNode(m),
     (() => { const qs = m.content && questionsDe(m.content); if (!qs) return null; const cle = S.cur.conv.id + ':' + (m.id || m.ts);
@@ -1551,7 +1560,7 @@ async function envoyerEdition(m, texte) {
   const prov = providerById(k.providerId), agent = currentAgent(), id = S.cur.conv.id;
   const i = S.cur.messages.findIndex(x => x.id === m.id); if (i < 0) return;
   S.cur.messages = [...S.cur.messages.slice(0, i), { role: 'user', content: texte, ts: Date.now() }];
-  S.live = { convId: id, text: '', tools: [], head: { agentName: agent ? agent.name : '', providerType: prov.type, providerName: prov.name, modelLabel: k.model ? pickLabel() : '' } };
+  S.live = { convId: id, text: '', tools: [], debut: Date.now(), head: { agentName: agent ? agent.name : '', providerType: prov.type, providerName: prov.name, modelLabel: k.model ? pickLabel() : '' } };
   renderSide(); renderMain(); stopListening();
   listen(fetch(`/api/conversations/${id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ editId: m.id, content: texte, ...baseDesign(), providerId: k.providerId, model: effModel(k), agentId: agent ? agent.id : null }), signal: (S.ac = new AbortController()).signal }), id);
@@ -1574,9 +1583,27 @@ function dicter(btn) {
   r.onend = () => { dictee = null; const b = $('[data-mic]'); if (b) b.classList.remove('on'); };
   dictee = r; r.start(); btn.classList.add('on');
 }
+/* Progress of a long task (like Claude): the title, the time spent, one segment per step and the step under way;
+   the steps open below. From the AI's ```plan block or the CLI's own list. */
+const chrono = ms => { const x = Math.max(0, Math.round(ms / 1000)), hh = Math.floor(x / 3600), mm = Math.floor(x % 3600 / 60), ss = x % 60;
+  return hh ? `${hh} h ${String(mm).padStart(2, '0')} min` : mm ? `${mm} min ${String(ss).padStart(2, '0')} s` : `${ss} s`; };
+setInterval(() => { for (const el of document.querySelectorAll('[data-debut]')) el.textContent = chrono(Date.now() - Number(el.dataset.debut)); }, 1000);
+function planNode(plan, o = {}) {
+  const e = plan && Array.isArray(plan.etapes) ? plan.etapes : [];
+  if (!e.length) return null;
+  const faits = e.filter(t => t.etat === 'fait').length, cur = e.find(t => t.etat === 'encours'), live = !!o.debut;
+  const titre = plan.titre || (cur && (cur.actif || cur.texte)) || 'Tâche';
+  const ligne = live ? (plan.titre && cur ? cur.actif || cur.texte : o.outil ? `${o.outil.name} ${o.outil.detail || ''}` : 'En cours…') : `${faits}/${e.length} étape${e.length > 1 ? 's' : ''}` + (faits === e.length ? ' · terminé' : '');
+  return h('details', { class: 'pg', open: live ? !!S.pgOuvert : false, ontoggle: live ? ev => { S.pgOuvert = ev.target.open; } : null },
+    h('summary', { 'aria-label': `${titre} : ${faits} étape${faits > 1 ? 's' : ''} sur ${e.length}` },
+      h('span', { class: 'pgh' }, h('b', {}, titre), h('span', { class: 'tps', ...(live ? { 'data-debut': o.debut } : {}) }, live ? chrono(Date.now() - o.debut) : o.duree ? chrono(o.duree) : '')),
+      h('span', { class: 'pgb', 'aria-hidden': 'true' }, e.map(t => h('i', { class: t.etat }))),
+      h('span', { class: 'pgc' }, live && h('span', { class: 'pdots' }, h('i'), h('i'), h('i')), h('span', { class: 't' }, ligne), icon('right', 'chev'))),
+    h('ol', {}, e.map(t => h('li', { class: t.etat }, h('span', { class: 'pm' }, t.etat === 'fait' && icon('check')), h('span', {}, t.etat === 'encours' && t.actif ? t.actif : t.texte)))));
+}
 function liveNode() {
   const l = S.live, last = l.tools.at(-1);
-  return h('div', { class: 'a', id: 'live' }, who(l.head), toolsNode(l.tools), h('div', { class: 'md', html: md(lisible(l.text, S.cur && S.cur.conv.design, true)) }),
+  return h('div', { class: 'a', id: 'live' }, who(l.head), planNode(l.plan, { debut: l.debut || Date.now(), outil: last }), toolsNode(l.tools), h('div', { class: 'md', html: md(lisible(l.text, S.cur && S.cur.conv.design, true)) }),
     h('div', { class: 'status' }, h('i'), last ? `${last.name} ${last.detail}`.slice(0, 90) : l.text ? 'Écriture…' : l.head && l.head.providerType === 'image' ? 'Génération de l’image…' : 'En attente de la réponse…'));
 }
 let rafLive = 0;
@@ -1952,7 +1979,8 @@ async function delConv(id) {
 }
 function onEvent(ev, id) {
   if (!S.live || S.live.convId !== id) return;
-  if (ev.t === 'snapshot') { S.live.text = ev.text; S.live.tools = ev.tools.slice(); S.live.head = ev.head || {}; paintLive(); }
+  if (ev.t === 'snapshot') { S.live.text = ev.text; S.live.tools = ev.tools.slice(); S.live.head = ev.head || {}; S.live.plan = ev.plan || null; if (ev.debut && ev.maintenant) S.live.debut = Date.now() - (ev.maintenant - ev.debut); paintLive(); }
+  else if (ev.t === 'plan') { S.live.plan = ev.plan; paintLive(); }
   else if (ev.t === 'head') { S.live.head = ev.head; delete S.models[S.cur.conv.providerId]; paintLive(); }
   else if (ev.t === 'commands') { const p = providerById(ev.providerId); if (p) p.slash = ev.list; }
   else if (ev.t === 'delta') { S.live.text += ev.text; paintLive(); }
@@ -2110,7 +2138,7 @@ async function send(text, regenerate, pj) {
     if (!S.cur.conv.title && S.cur.messages[0]) S.cur.conv.title = S.cur.messages[0].content.replace(/\s+/g, ' ').slice(0, 60);
     Object.assign(S.cur.conv, { agentId: agent ? agent.id : null, providerId: k.providerId, model: k.model });
     S.draftAgent = undefined;
-    S.live = { convId: id, text: '', tools: [], head: { agentName: agent ? agent.name : '', providerType: prov.type, providerName: prov.name, modelLabel: k.model ? pickLabel() : '' } };
+    S.live = { convId: id, text: '', tools: [], debut: Date.now(), head: { agentName: agent ? agent.name : '', providerType: prov.type, providerName: prov.name, modelLabel: k.model ? pickLabel() : '' } };
     if (!S.convs.some(c => c.id === id)) S.convs.unshift({ ...S.cur.conv, running: true, updatedAt: Date.now() });
     renderSide(); renderMain();
     stopListening();

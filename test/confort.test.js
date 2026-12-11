@@ -144,3 +144,23 @@ test('fichiers d’une IA sans outils (```file:), historique compact : pages et 
   reponse = 'ok'; await message(conv, 'merci');
   assert.match(echanges[1].content, /\[file sauvegarde\.sh given here\]/); assert.doesNotMatch(echanges[1].content, /echo ok/);
 });
+
+test('suivi de progression : un bloc plan devient titre et étapes, gardé avec la réponse, retiré de l’historique', async () => {
+  const conv = (await req('POST', '/api/conversations', {})).corps;
+  reponse = 'Je commence.\n```plan\nMise en production\n[x] Construire l’image\n[x] Lancer les tests\n[>] Publier\n[ ] Vérifier la CI\n```\nC’est parti.';
+  const t = await (await fetch(base + `/api/conversations/${conv.id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json', cookie }, body: JSON.stringify({ content: 'mets en prod', providerId: prov.id, model: 'essai' }) })).text();
+  const evs = t.split('\n').filter(l => l.startsWith('data: ')).map(l => JSON.parse(l.slice(6)));
+  assert.match(systeme, /```plan block/, 'chaque IA sait montrer sa progression');
+  const p = evs.find(e => e.t === 'plan');
+  assert.ok(p, 'la progression est envoyée pendant la réponse');
+  assert.equal(p.plan.titre, 'Mise en production');
+  assert.deepEqual(p.plan.etapes.map(e => e.etat), ['fait', 'fait', 'encours', 'attente']);
+  const m = evs.find(e => e.t === 'done').message;
+  assert.deepEqual(m.plan, p.plan, 'gardée avec la réponse');
+  assert.ok(m.duree >= 0);
+  reponse = 'ok'; await message(conv, 'merci');
+  assert.ok(!echanges.some(x => /```plan/.test(x.content)), 'le bloc n’est pas renvoyé à l’IA');
+  // Junk is dropped: no step, no plan; 20 steps at most.
+  reponse = '```plan\nTitre seul\n```'; assert.equal((await message(conv, 'a')).plan, undefined);
+  reponse = '```plan\nLong\n' + Array.from({ length: 30 }, (_, i) => `[ ] étape ${i}`).join('\n') + '\n```'; assert.equal((await message(conv, 'b')).plan.etapes.length, 20);
+});

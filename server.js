@@ -492,6 +492,34 @@ function cliPrompt(job, resuming) {
   const hist = prior.map(m => `[${m.role === 'user' ? 'Utilisateur' : 'Assistant'}]\n${m.content}`).join('\n\n');
   return `<historique_de_la_conversation>\n${hist}\n</historique_de_la_conversation>\n\n${last}`;
 }
+/* The progress of a long task (like Claude): a title and its steps, from a ```plan block any AI can write, or from
+   the CLI's own list (Claude Code's TodoWrite, Codex's todo list). Plain text only, at most 20 steps. */
+const PLAN_MAX = 20;
+const PLAN_NOTE = '# Progress\nFor a task of 3 steps or more (several commands, a build, a release…), show your progress with a ```plan block: first line a short title of the task (2 to 5 words, in the user\'s language), then one step per line starting with [x] done, [>] in progress or [ ] to do. Write it at the start, then the whole block again, updated, each time a step is done. MuxAI shows it as a progress bar, not as text. No plan for a short answer.';
+const net1 = v => String(v ?? '').replace(/\s+/g, ' ').trim();
+function planPropre(list, titre = '') {
+  const etapes = (Array.isArray(list) ? list : []).filter(t => t && typeof t === 'object').slice(0, PLAN_MAX).map(t => ({
+    texte: net1(t.content ?? t.text).slice(0, 160),
+    actif: net1(t.activeForm).slice(0, 160),
+    etat: t.status === 'completed' || t.completed === true ? 'fait' : t.status === 'in_progress' ? 'encours' : 'attente',
+  })).filter(t => t.texte);
+  if (!etapes.length) return null;
+  // Codex only says done or not: the first step not done is the one in progress.
+  if (!etapes.some(t => t.etat === 'encours')) { const t = etapes.find(x => x.etat === 'attente'); if (t) t.etat = 'encours'; }
+  return { titre: net1(titre).slice(0, 80), etapes };
+}
+/** The last complete ```plan block of a text. */
+function planDuTexte(texte) {
+  const b = [...String(texte || '').matchAll(/```plan[^\n]*\n([\s\S]*?)\n```/g)].at(-1);
+  if (!b) return null;
+  let titre = ''; const list = [];
+  for (const l of b[1].split('\n').map(x => x.trim()).filter(Boolean)) {
+    const m = /^(?:[-*]\s*)?\[( |x|X|>|~|-)\]\s*(.+)$/.exec(l);
+    if (m) list.push({ content: m[2], status: /x/i.test(m[1]) ? 'completed' : m[1] === ' ' ? 'pending' : 'in_progress' });
+    else if (!titre && !list.length) titre = l.replace(/^#+\s*/, '');
+  }
+  return planPropre(list, titre);
+}
 function toolDetail(input) {
   if (!input || typeof input !== 'object') return '';
   return String(input.command || input.file_path || input.path || input.pattern || input.url || input.query || input.description || input.code || JSON.stringify(input)).replace(/^\{\}$/, '');
@@ -571,7 +599,8 @@ const drivers = {
           else if (e.type === 'content_block_delta' && e.delta && e.delta.type === 'text_delta') { sawDelta = any = true; job.onText(e.delta.text); }
         } else if (j.type === 'assistant') {
           for (const b of (j.message && j.message.content) || []) {
-            if (b.type === 'tool_use') { job.onTool(b.name, toolDetail(b.input)); if (/^(Write|Edit|MultiEdit|NotebookEdit)$/.test(b.name) && b.input && (b.input.file_path || b.input.notebook_path) && job.onFile) job.onFile(b.input.file_path || b.input.notebook_path); }
+            if (b.type === 'tool_use' && b.name === 'TodoWrite') { if (job.onPlan) job.onPlan(planPropre(b.input && b.input.todos)); }
+            else if (b.type === 'tool_use') { job.onTool(b.name, toolDetail(b.input)); if (/^(Write|Edit|MultiEdit|NotebookEdit)$/.test(b.name) && b.input && (b.input.file_path || b.input.notebook_path) && job.onFile) job.onFile(b.input.file_path || b.input.notebook_path); }
             else if (b.type === 'text' && !sawDelta && b.text) { job.onText((any ? '\n\n' : '') + b.text); any = true; }
           }
         }
@@ -600,6 +629,7 @@ const drivers = {
         if (j.type === 'thread.started') { session = j.thread_id; if (job.onSession && session) job.onSession(session); }
         else if (j.type === 'turn.failed') fail = (j.error && j.error.message) || 'Le tour a échoué';
         else if (j.type === 'error') fail = j.message || 'Erreur Codex';
+        else if (/^item\.(started|updated|completed)$/.test(j.type) && j.item && j.item.type === 'todo_list') { if (job.onPlan) job.onPlan(planPropre(j.item.items)); }
         else if (j.type === 'item.completed' && j.item) {
           const it = j.item;
           if (it.type === 'agent_message' && it.text) { job.onText((any ? '\n\n' : '') + it.text); any = true; }
@@ -737,7 +767,7 @@ function attach(run, res) {
   res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' });
   const sub = { send: ev => res.write('data: ' + JSON.stringify(ev) + '\n\n'), end: () => { clearInterval(hb); res.end(); } };
   const hb = setInterval(() => res.write(': hb\n\n'), 20000);
-  sub.send({ t: 'snapshot', text: run.text, tools: run.tools, head: run.head });
+  sub.send({ t: 'snapshot', text: run.text, tools: run.tools, head: run.head, plan: run.plan || null, debut: run.debut, maintenant: Date.now() });
   run.subs.add(sub);
   res.on('close', () => { clearInterval(hb); run.subs.delete(sub); });
 }
@@ -754,7 +784,7 @@ const DESIGN_CLI = 'Write the page to design.html in the working folder (create 
 const QUESTIONS_NOTE = '# Asking questions\nWhen you need answers from the user before going on (a choice between options, missing details), do not list the questions in prose: write ONE fenced code block whose language is `questions`, holding JSON, then end your turn. MuxAI shows it as a step-by-step form, one question at a time, with your suggested answers and a free field; the answers come back as the next message. Format:\n```questions\n{"questions": [{"question": "Which layout?", "options": ["Sidebar", "Top bar"], "multiple": false}, {"question": "Anything else to know?"}]}\n```\nAt most 8 questions, at most 6 short options each (omit options for an open question; "multiple": true when several can be chosen). Ask only what you truly need. Do not use the AskUserQuestion tool: it cannot be shown here.';
 /** Telegram has no form: the questions are shown as a numbered list with their suggested answers, answered in text. */
 function questionsEnTexte(t) {
-  return String(t || '').replace(/```memory[^\n]*\n[\s\S]*?\n```/g, '').replace(/```questions[^\n]*\n([\s\S]*?)\n```/g, (x, j) => {
+  return String(t || '').replace(/```(memory|plan)[^\n]*\n[\s\S]*?\n```/g, '').replace(/```questions[^\n]*\n([\s\S]*?)\n```/g, (x, j) => {
     let l; try { l = JSON.parse(j); l = Array.isArray(l) ? l : l.questions; } catch { return x; }
     if (!Array.isArray(l)) return x;
     return l.filter(q => q && typeof q.question === 'string').slice(0, 8).map((q, i) => {
@@ -1284,7 +1314,7 @@ function histoireCompacte(msgs) {
   const avant = msgs.slice(0, -1).map(m => (m.role !== 'assistant' || typeof m.content !== 'string' ? m : { ...m, content: m.content
     .replace(/```html[^\n]*\n[\s\S]*?\n```/gi, '[HTML page given here, kept by MuxAI as a design version]')
     .replace(/```file:([^\n`]+)\n[\s\S]*?\n```/g, '[file $1 given here]')
-    .replace(/```(memory|questions|image)[^\n]*\n[\s\S]*?\n```/g, '') }));
+    .replace(/```(memory|questions|image|plan)[^\n]*\n[\s\S]*?\n```/g, '') }));
   let total = 0, i = avant.length;
   while (i > 0 && total + String(avant[i - 1].content || '').length <= HISTOIRE_MAX) total += String(avant[--i].content || '').length;
   const garde = avant.slice(i);
@@ -1319,6 +1349,7 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
     conv.recherche && CLI.has(provider.type) && RECHERCHE_NOTE,
     !CLI.has(provider.type) && FICHIER_NOTE,
     QUESTIONS_NOTE,
+    PLAN_NOTE,
   ].filter(Boolean).join('\n\n');
   const avecSkills = [system, texteSkills(conv)].filter(Boolean).join('\n\n');
   // A CLI on a linked machine gets a publish ticket that lives as long as this run: muxai-push can only ASK with it.
@@ -1338,9 +1369,10 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
       if (JSON.stringify(slash) !== JSON.stringify(provider.slash || [])) { provider.slash = slash; save(); }
       emit({ t: 'commands', providerId: provider.id, list: slash });
     },
-    onText: t => { run.text += t; emit({ t: 'delta', text: t }); },
+    onText: t => { run.text += t; emit({ t: 'delta', text: t }); if (t.includes('`') && run.text.includes('```plan')) job.onPlan(planDuTexte(run.text)); },
     onSession: id => { run.session = String(id).slice(0, 200); },
     onTool: (name, detail) => { notePublication(conv, detail); const tool = { name: String(name).slice(0, 80), detail: String(detail || '').slice(0, 300) }; run.tools.push(tool); emit({ t: 'tool', tool }); },
+    onPlan: plan => { if (!plan) return; run.plan = plan; emit({ t: 'plan', plan }); },
     onFile: p => { p = String(p || '').slice(0, 1000); if (p && !run.files.includes(p) && run.files.length < FICHIERS_MAX) run.files.push(p); },
   };
   (async () => {
@@ -1382,6 +1414,7 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
       catch (e) { if (ac.signal.aborted) break; message.error = [message.error, texteErreur(e)].filter(Boolean).join('\n'); }
     }
     if (run.tools.length) message.tools = run.tools;
+    if (run.plan) { message.plan = run.plan; message.duree = Date.now() - run.debut; }
     if (error) message.error = [error, message.error].filter(Boolean).join('\n');
     if (ac.signal.aborted) message.stopped = true;
     if (db.convs.includes(conv)) {
@@ -2847,7 +2880,7 @@ R('DELETE', '/api/conversations/:id/partage', c => {
 const echapper = t => String(t).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 function pageConversation(conv, jusqua) {
   const msgs = loadMsgs(conv.id).filter(m => m.ts <= jusqua && m.content && !m.attente && !m.manuel);
-  const net = t => String(t).replace(/\n\n\[Attached file: [\s\S]*$/, '').replace(/```(memory|questions|image)[^\n]*\n[\s\S]*?\n```/g, '').replace(/```html[^\n]*\n[\s\S]*?\n```/gi, '[page]').trim();
+  const net = t => String(t).replace(/\n\n\[Attached file: [\s\S]*$/, '').replace(/```(memory|questions|image|plan)[^\n]*\n[\s\S]*?\n```/g, '').replace(/```html[^\n]*\n[\s\S]*?\n```/gi, '[page]').trim();
   const corps = msgs.map(m => `<div class="${m.role === 'user' ? 'u' : 'a'}"><b>${m.role === 'user' ? 'You' : echapper(m.modelLabel || m.providerName || 'AI')}</b><p>${echapper(net(m.content))}</p>${(m.files || []).length ? `<small>${m.files.length} file(s)</small>` : ''}</div>`).join('');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${echapper(conv.title || 'Conversation')}</title><style>
 :root{color-scheme:light dark;--bg:#fff;--fg:#1d1d1f;--mu:#6e6e73;--bu:#f2f2f4}@media(prefers-color-scheme:dark){:root{--bg:#111113;--fg:#ececf0;--mu:#9a9aa2;--bu:#232327}}
