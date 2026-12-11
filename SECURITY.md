@@ -206,3 +206,7 @@ No control changes status. The gitleaks check of 0.24.0 stopped on `test/publica
 - Files from an AI without file tools (```file:name blocks): at most 5 per answer, within the existing size limit, names cleaned like received files, `.html` saved as `.txt`; they are served by the existing download route (attachment, sandbox), never rendered.
 - Dictation uses the browser's own speech recognition: on Chrome and Edge the audio goes to the browser vendor's speech service, not to MuxAI. Screenshots use `getDisplayMedia`, which always asks the user what to share.
 - Outputs panel: built in the client from the conversation's own files (no new route, no new data). The artifact thumbnail is the same sandboxed frame as the canvas (`?voir=1`, CSP `sandbox`, no pointer events); file names are inserted as text; previews and downloads use the existing file routes. The memory line shows only the number of facts, read from the existing `/api/memoire` of the signed-in account.
+
+## Follow-up 2026-12-11 (0.27.2): no password autofill on text fields
+
+- The message field and the other free-text fields (message edits, queued messages, answers, conversation title, searches, form text areas) carry `autocomplete="off"`, so browsers and password managers no longer offer saved passwords there, and a password picked by mistake cannot end up in a message sent to an AI. Sign-in and password fields keep their `current-password` / `new-password` hints; no control changes.

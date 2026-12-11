@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.27.2",
+    "date": "2026-12-11",
+    "points": [
+      "iPhone: typing a message no longer brings up the password suggestions. The message field and the other text fields (search, rename, answers) are no longer taken for a sign-in field."
+    ]
+  },
+  {
     "version": "0.27.1",
     "date": "2026-12-10",
     "points": [

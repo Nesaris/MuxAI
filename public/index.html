@@ -834,7 +834,7 @@ function form(fields, vals, o) {
     }
     let el;
     if (d.type === 'select') el = h('select', { name: d.k, onchange: d.onchange }, d.options.map(([val, label]) => h('option', { value: val, selected: String(v ?? '') === String(val) }, label)));
-    else if (d.type === 'textarea') el = h('textarea', { name: d.k, value: v || '', placeholder: d.ph, rows: d.rows || 4, class: d.code ? 'code' : '', spellcheck: !d.code });
+    else if (d.type === 'textarea') el = h('textarea', { name: d.k, autocomplete: 'off', value: v || '', placeholder: d.ph, rows: d.rows || 4, class: d.code ? 'code' : '', spellcheck: !d.code });
     else if (d.type === 'checkbox') el = h('input', { type: 'checkbox', name: d.k, checked: !!v });
     else el = h('input', { type: d.type || 'text', name: d.k, value: v ?? '', placeholder: d.ph, autocomplete: d.ac || 'off', list: d.list, spellcheck: false });
     f.append(d.type === 'checkbox'
@@ -1026,7 +1026,7 @@ function renderSide() {
   const navItem = (ic, label, view, on) => h('button', { class: 'item' + (on ? ' on' : ''), type: 'button', onclick: () => (view === 'new' ? newChat() : go(view)) }, icon(ic), label);
   const convRow = c => {
     if (S.renaming === c.id) {
-      const inp = h('input', { value: c.title || '', 'aria-label': 'Titre de la conversation', onkeydown: e => { if (e.key === 'Enter') inp.blur(); if (e.key === 'Escape') { S.renaming = null; renderSide(); } },
+      const inp = h('input', { value: c.title || '', autocomplete: 'off', 'aria-label': 'Titre de la conversation', onkeydown: e => { if (e.key === 'Enter') inp.blur(); if (e.key === 'Escape') { S.renaming = null; renderSide(); } },
         onblur: async () => { if (S.renaming !== c.id) return; S.renaming = null; try { await api('PATCH', '/api/conversations/' + c.id, { title: inp.value }); await refreshConvs(); } catch (e) { toast(e.message); renderSide(); } } });
       setTimeout(() => { inp.focus(); inp.select(); });
       return h('div', { class: 'r on' }, inp);
@@ -1049,7 +1049,7 @@ function renderSide() {
       ib('search', 'Rechercher', () => { S.searching = !S.searching; if (!S.searching) S.results = null; renderSide(); const i = $('.find input'); if (i) i.focus(); }),
       ib('panel', 'Replier le panneau', fold)),
     h('div', { class: 'scroll' },
-    S.searching && h('div', { class: 'find' }, h('input', { type: 'search', placeholder: 'Rechercher dans les conversations', 'aria-label': 'Rechercher', oninput: e => {
+    S.searching && h('div', { class: 'find' }, h('input', { type: 'search', autocomplete: 'off', placeholder: 'Rechercher dans les conversations', 'aria-label': 'Rechercher', oninput: e => {
       clearTimeout(searchTimer); const v = e.target.value.trim();
       searchTimer = setTimeout(async () => { try { S.results = v ? await api('GET', '/api/conversations?q=' + encodeURIComponent(v)) : null; drawRecents(); } catch (ex) { toast(ex.message); } }, 220);
     } })),
@@ -1118,7 +1118,7 @@ function drawModelMenu() {
     const ms = d.models.filter(m => m.id);
     if (!fams.length || fams.length > 14) {
       const box = h('div', { class: 'modeles' }, ms.map(leafItem));
-      rest = [ms.length > 10 && h('input', { class: 'filter', type: 'search', placeholder: `Filtrer ${ms.length} modèles`, 'aria-label': 'Filtrer les modèles', onclick: e => e.stopPropagation(),
+      rest = [ms.length > 10 && h('input', { class: 'filter', type: 'search', autocomplete: 'off', placeholder: `Filtrer ${ms.length} modèles`, 'aria-label': 'Filtrer les modèles', onclick: e => e.stopPropagation(),
         oninput: e => { const q = e.target.value.toLowerCase(); $$('.item', box).forEach(b => { b.style.display = (b.textContent + b.title).toLowerCase().includes(q) ? '' : 'none'; }); } }), box];
     } else rest = [...ms.filter(m => !m.family).map(leafItem),
       ...fams.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)).map(fam => { const fm = ms.filter(m => m.family === fam); return sub(null, h('span', {}, fam), h('div', { class: 'fly leaf' }, fm.map(leafItem)), fm.some(m => m.id === k.model), 'f:' + p.id + ':' + fam); })];
@@ -1495,7 +1495,7 @@ function questionnaireNode(qs, cle) {
     else { r.choix = r.choix[0] === o ? [] : [o]; if (r.choix.length && !dernier) { z.i++; } }
     renderMain();
   };
-  const libre = h('input', { type: 'text', placeholder: q.options.length ? 'Autre réponse…' : 'Ta réponse…', 'aria-label': 'Réponse libre', value: r.libre,
+  const libre = h('input', { type: 'text', autocomplete: 'off', placeholder: q.options.length ? 'Autre réponse…' : 'Ta réponse…', 'aria-label': 'Réponse libre', value: r.libre,
     oninput: e => { r.libre = e.target.value; }, onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); r.libre = e.target.value; dernier ? envoyer() : aller(1); } } });
   setTimeout(() => { if (!q.options.length && !mobile() && document.contains(libre)) libre.focus(); });
   return h('div', { class: 'qz', role: 'group', 'aria-label': 'Questions de l’IA' },
@@ -1538,7 +1538,7 @@ function messageNode(m, last) {
 }
 /* Editing a sent message: the new text starts another branch from there; the old one stays (‹ 1/2 ›). */
 function editionNode(m, texte) {
-  const ta = h('textarea', { rows: 2, value: texte, 'aria-label': 'Modifier le message', oninput: e => { e.target.style.height = 'auto'; e.target.style.height = e.target.scrollHeight + 'px'; },
+  const ta = h('textarea', { rows: 2, value: texte, autocomplete: 'off', 'aria-label': 'Modifier le message', oninput: e => { e.target.style.height = 'auto'; e.target.style.height = e.target.scrollHeight + 'px'; },
     onkeydown: e => { if (e.key === 'Escape') annuler(); else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); valider(); } } });
   const annuler = () => { S.editMsg = null; renderMain(); };
   const valider = () => { const t = ta.value.trim(); if (!t) return; S.editMsg = null; if (t === String(texte).trim()) return renderMain(); envoyerEdition(m, t); };
@@ -1845,7 +1845,7 @@ function renderMain() {
   const prev = $('#input'), draft = prev ? prev.value : '';
   const conv = S.cur && S.cur.conv, busy = !!S.live, k = pick(), prov = k && providerById(k.providerId), agent = currentAgent();
   if (k && prov && !S.models[k.providerId]) loadModels(k.providerId);
-  const input = h('textarea', { id: 'input', rows: 1, placeholder: prov ? (busy ? 'Écrire la suite (envoyée après la réponse)' : 'Demander à ' + iaNom(prov)) : 'Ajoute d’abord un connecteur', 'aria-label': 'Message', disabled: !prov, value: draft,
+  const input = h('textarea', { id: 'input', rows: 1, autocomplete: 'off', placeholder: prov ? (busy ? 'Écrire la suite (envoyée après la réponse)' : 'Demander à ' + iaNom(prov)) : 'Ajoute d’abord un connecteur', 'aria-label': 'Message', disabled: !prov, value: draft,
     oninput: e => { e.target.style.height = 'auto'; e.target.style.height = e.target.scrollHeight + 'px'; slashIdx = 0; slashUpdate(e.target); },
     onblur: () => setTimeout(() => { if (document.activeElement === $('#input')) return; const b = $('#slash'); if (b) b.classList.remove('show'); slashList = []; }, 120),
     onpaste: e => { const f = [...(e.clipboardData && e.clipboardData.files || [])]; if (f.length) { e.preventDefault(); joindre(f); } },
@@ -2003,7 +2003,7 @@ function fileNode() {
   return f.map(q => S.editQ === q.id ? editNode(q) : h('div', { class: 'u enfile' }, q.fichiers && q.fichiers.length ? filesNode({ files: q.fichiers.map(x => ({ ...x, size: 0 })) }) : null, q.texte === SANS_TEXTE ? null : q.texte, h('div', { class: 'fq' }, 'En attente', h('button', { type: 'button', title: 'Interrompt la réponse en cours, donne ce message à l’IA, puis elle reprend son travail là où elle en était', onclick: () => envoyerMaintenant(q.id) }, 'Envoyer maintenant'), h('button', { type: 'button', onclick: () => { S.editQ = q.id; renderMain(); } }, 'Modifier'), h('button', { type: 'button', onclick: () => annulerFile(q.id) }, 'Retirer'))));
 }
 function editNode(q) {
-  const t = h('textarea', { class: 'qedit', rows: 3, 'aria-label': 'Modifier le message en attente' }); t.value = q.texte === SANS_TEXTE ? '' : q.texte;
+  const t = h('textarea', { class: 'qedit', rows: 3, autocomplete: 'off', 'aria-label': 'Modifier le message en attente' }); t.value = q.texte === SANS_TEXTE ? '' : q.texte;
   const fin = () => { S.editQ = null; renderMain(); };
   const ok = async () => {
     try { const conv = await api('PATCH', `/api/conversations/${S.cur.conv.id}/attente/${q.id}`, { content: t.value.trim() }); S.cur.conv.attente = conv.attente || []; fin(); }
@@ -2516,7 +2516,7 @@ const pages = {
     return [
       h('p', {}, 'Décris l’image voulue. Toutes les IA de MuxAI peuvent aussi en créer dans leurs réponses, et « /image » marche dans n’importe quelle conversation.'),
       h('div', { class: 'studio' },
-        h('textarea', { 'aria-label': 'Description de l’image', placeholder: 'ex. un phare sur une falaise au crépuscule, peinture à l’huile, lumière chaude', value: F.prompt, oninput: set('prompt'),
+        h('textarea', { autocomplete: 'off', 'aria-label': 'Description de l’image', placeholder: 'ex. un phare sur une falaise au crépuscule, peinture à l’huile, lumière chaude', value: F.prompt, oninput: set('prompt'),
           onkeydown: e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { F.prompt = e.target.value; generer(); } } }),
         h('details', { open: !!F.negative }, h('summary', {}, 'À éviter (prompt négatif)'), h('textarea', { 'aria-label': 'Prompt négatif', placeholder: g.type === 'comfyui' ? 'flou, texte, filigrane…' : 'ignoré par les API OpenAI', value: F.negative, oninput: set('negative') })),
         h('div', { class: 'opts' },
