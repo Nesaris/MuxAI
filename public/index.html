@@ -954,8 +954,10 @@ function maintenir(btn, faire) {
 }
 /* The pending requests stay above the message field, in every conversation: decide without leaving the chat. */
 async function majValidations() {
+  const avant = S.vlist.map(v => v.id).join();
   try { const l = await api('GET', '/api/validations'); S.vlist = l.filter(v => v.statut === 'attente'); S.validations = S.vlist.length; } catch { return; }
-  renderSide(); paintValidBar();
+  if (S.vlist.map(v => v.id).join() !== avant) renderSide();
+  paintValidBar();
 }
 /* Each request shows in its own conversation only; one without a conversation (or whose conversation is gone) everywhere. */
 const vIci = () => S.vlist.filter(v => !v.convId || !S.convs.some(c => c.id === v.convId) || (S.view === 'chat' && S.cur && S.cur.conv.id === v.convId));
@@ -1018,6 +1020,9 @@ function newChat(agentId, design, incognito) {
 let searchTimer;
 function renderSide() {
   const side = $('#side'); if (!side) return;
+  // Redrawn by the 5-second refresh too: the list keeps its scroll, the search field its text and cursor.
+  const sc = side.querySelector('.scroll'), haut = sc ? sc.scrollTop : 0, fi = side.querySelector('.find input');
+  const cherche = fi && { v: fi.value, focus: document.activeElement === fi, a: fi.selectionStart, b: fi.selectionEnd };
   const navItem = (ic, label, view, on) => h('button', { class: 'item' + (on ? ' on' : ''), type: 'button', onclick: () => (view === 'new' ? newChat() : go(view)) }, icon(ic), label);
   const convRow = c => {
     if (S.renaming === c.id) {
@@ -1066,6 +1071,9 @@ function renderSide() {
     h('div', { class: 'foot' }, h('span', { class: 'av' }, S.me.name.slice(0, 2)), h('span', { class: 'n' }, S.me.name, h('small', {}, isAdmin() ? 'Administrateur' : 'Utilisateur')),
       ib('out', 'Se déconnecter', async () => { await api('POST', '/api/auth/logout'); location.reload(); })));
   drawRecents();
+  const fi2 = side.querySelector('.find input');
+  if (fi2 && cherche) { fi2.value = cherche.v; if (cherche.focus) { fi2.focus(); try { fi2.setSelectionRange(cherche.a, cherche.b); } catch {} } }
+  const sc2 = side.querySelector('.scroll'); if (sc2 && haut) sc2.scrollTop = haut;
 }
 
 /* ───────── Menus ───────── */
