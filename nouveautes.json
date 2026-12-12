@@ -1,8 +1,11 @@
 [
   {
-    "version": "0.27.2",
-    "date": "2026-12-11",
+    "version": "0.28.0",
+    "date": "2026-12-12",
     "points": [
+      "Voice mode, like the Claude app: when the message field is empty, the send button becomes the voice button. Talk to the conversation's own AI out loud; it answers out loud, sentence by sentence while it writes, in the same conversation. Needs VOX, installed from the Hub.",
+      "Voice mode: hands-free (it hears when you have finished) or tap to talk, interrupt the answer just by speaking, mute the microphone, and pick the voice (your imported voices and ElevenLabs from VOX), the speed and the spoken language in its settings.",
+      "Telegram: send a voice message to the bot. MuxAI writes it down, the AI answers, and the answer comes back as text and as a voice message.",
       "Progress tracking: on a task of several steps, the reply shows a progress card like Claude's — the task title, the time spent, one segment per step and the step under way. Tap it to see every step. It stays on the reply once done, with its total time. Works with every AI (Claude Code, Codex, Ollama, APIs).",
       "A message you just sent no longer shows as being edited (« Cancel / Send ») while the answer is being written.",
       "iPhone: typing a message no longer brings up the password suggestions. The message field and the other text fields (search, rename, answers) are no longer taken for a sign-in field."
