@@ -105,6 +105,32 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 .uw{margin:18px 0}.uw>.u{margin:0 0 0 auto}.uacts{display:flex;justify-content:flex-end;align-items:center;gap:2px;margin-top:4px;opacity:0;transition:opacity .15s}.uw:hover .uacts,.uw:focus-within .uacts{opacity:1}
 @media (hover:none){.uacts{opacity:1}}.bnav{display:inline-flex;align-items:center;gap:2px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}.bnav .ib.off{opacity:.3;pointer-events:none}.uw:has(.bnav) .uacts{opacity:1}
 .uedit{margin:18px 0 18px auto;width:min(620px,100%);background:var(--pill);border-radius:20px;padding:10px 14px}.uedit textarea{width:100%;background:none;border:0;outline:0;resize:none;color:inherit;font:inherit;line-height:1.5;max-height:50vh}.uedit .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
+.rb.send.vocal{background:#fff;color:#000}
+.vx{position:fixed;inset:0;z-index:40;background:var(--main);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:calc(14px + env(safe-area-inset-top)) 18px calc(26px + env(safe-area-inset-bottom))}
+.vx .vtop{width:100%;max-width:680px;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:40px}
+.vx .vtitre{font-size:14px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vx .vmid{flex:1;width:100%;max-width:680px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;min-height:0}
+.vx .orb{--n:0;width:min(44vw,200px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;padding:0}
+.vx .orb i{width:100%;height:100%;border-radius:50%;background:var(--text);transform:scale(calc(.78 + var(--n) * .22));transition:transform .09s linear,opacity .3s,background .3s}
+.vx .orb[data-etat=pret] i,.vx .orb[data-etat=attente] i{opacity:.35}
+.vx .orb[data-etat=ecrit] i,.vx .orb[data-etat=pense] i{animation:vxp 1.4s ease-in-out infinite;transform:scale(.7)}
+@keyframes vxp{50%{opacity:.45}}
+.vx .vs{font-size:15px;color:var(--muted);min-height:1.5em;text-align:center}
+.vx .vtx{width:100%;text-align:center;min-height:6em;max-height:30vh;overflow:hidden}
+.vx .vtx p{margin:0 0 8px;overflow-wrap:anywhere}.vx .vu{color:var(--muted);font-size:15px}.vx .va{font-size:17px;line-height:1.45}
+.vx .vbas{display:flex;gap:22px;align-items:center}
+.vx .vb{width:58px;height:58px;border-radius:50%;background:var(--pill);display:grid;place-items:center}
+.vx .vb:hover{background:#2f2f2f}.vx .vb svg{width:24px;height:24px}
+.vx .vb.on{background:#fff;color:#000}.vx .vb.on svg{opacity:.55}
+.vx .vb.fin{background:#e5484d;color:#fff}.vx .vb.fin:hover{background:#d13d42}
+.vx .vreg{position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:min(100%,520px);max-height:86vh;overflow:auto;background:var(--side);border:1px solid var(--line);border-bottom:0;border-radius:18px 18px 0 0;padding:14px 18px calc(18px + env(safe-area-inset-bottom))}
+.vx .vrh{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;font-size:16px}
+.vx .vrow{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 0;border-top:1px solid var(--line)}
+.vx .vrow>span{display:flex;flex-direction:column;gap:2px;min-width:0}.vx .vrow small{color:var(--muted);font-size:12.5px}
+.vx .vrow select{max-width:56%;background:var(--pill);border:1px solid var(--line);border-radius:10px;padding:7px 9px}
+.vx .vrow input[type=range]{width:46%}.vx .vrow input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:#fff}
+.vx .vnote{color:var(--warn);font-size:13px;margin:6px 0}
+@media (prefers-reduced-motion:reduce){.vx .orb i{transition:none;animation:none}}
 .rb.mic.on{background:#e5484d;color:#fff}.rb.mic.on svg{animation:pulse 1.2s ease-in-out infinite}@keyframes pulse{50%{opacity:.45}}
 .tag.incog{padding:0 10px;gap:6px}.tag.incog svg{width:15px;height:15px}
 .keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px 18px;margin:0 0 8px}.keys div{display:flex;align-items:center;gap:10px;font-size:13px}.keys kbd{min-width:72px;font:12px ui-monospace,monospace;padding:3px 7px;border:1px solid var(--line);border-radius:6px;color:var(--muted);text-align:center}
@@ -466,7 +492,7 @@ const P = {
   tool: 'M10.04 15.94L15.94 10.04A3.7 3.7 0 0 0 20.85 5.35L18.19 8L16 5.81L18.65 3.15A3.7 3.7 0 0 0 13.96 8.06L8.06 13.96A3.7 3.7 0 0 0 3.15 18.65L5.81 16L8 18.19L5.35 20.85A3.7 3.7 0 0 0 10.04 15.94Z', dots: 'M5 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM19 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z',
   folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', out: 'M10 5H5v14h5M14 8l4 4-4 4M18 12H9',
   mic: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3', globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.4 2.5 3.5 5.5 3.5 9s-1.1 6.5-3.5 9c-2.4-2.5-3.5-5.5-3.5-9s1.1-6.5 3.5-9z', ghost: 'M3 3l18 18M10.6 6.1A10 10 0 0 1 12 6c5 0 9 6 9 6a16 16 0 0 1-2.6 3.2M6.6 6.6C4.3 8.1 3 12 3 12s4 6 9 6c1.6 0 3-.4 4.3-1.1', mark: 'M6 3h12v18l-6-4-6 4z', camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
-  plus: 'M12 5v14M5 12h14', clip: 'M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8', up: 'M12 19V5M6 11l6-6 6 6', stop: 'M7 7h10v10H7z', down: 'M6 9l6 6 6-6', right: 'M9 6l6 6-6 6', left: 'M15 6l-6 6 6 6', gauge: 'M4 16a8 8 0 1 1 16 0M12 16l4-5', check: 'M5 12l5 5 9-10',
+  plus: 'M12 5v14M5 12h14', wave: 'M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4', clip: 'M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8', up: 'M12 19V5M6 11l6-6 6 6', stop: 'M7 7h10v10H7z', down: 'M6 9l6 6 6-6', right: 'M9 6l6 6-6 6', left: 'M15 6l-6 6 6 6', gauge: 'M4 16a8 8 0 1 1 16 0M12 16l4-5', check: 'M5 12l5 5 9-10',
   x: 'M6 6l12 12M18 6L6 18', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', pen: 'M4 20h4L19 9l-4-4L4 16z', copy: 'M9 9h11v11H9zM5 15V5a1 1 0 0 1 1-1h9',
   doc: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5', sorties: 'M6.5 4.5h11a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3v-9a3 3 0 0 1 3-3zM14.5 4.5v15',
   image: 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM4 16l5-5 4 4 2-2 5 5M15.5 8.5h.01', design: 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM4 9h16M10 9v11',
@@ -1583,6 +1609,269 @@ function dicter(btn) {
   r.onend = () => { dictee = null; const b = $('[data-mic]'); if (b) b.classList.remove('on'); };
   dictee = r; r.start(); btn.classList.add('on');
 }
+/* ───────── Voice mode (VOX) ─────────
+   Like the Claude app: the send button becomes the voice button while the field is empty. Full screen, the same
+   conversation and the same AI: you speak, VOX writes it down, the AI answers, VOX reads the answer sentence by
+   sentence while it is still being written. Hands-free (it hears when you stop) or tap to talk; speaking over the
+   answer interrupts it. The microphone is only open while this screen is. */
+const VX = { ouvert: false };
+const VX_REG = () => ({ voice: '', rate: 1, lang: 'auto', mains: true, couper: true, ...(store.get('muxai.voix') || {}) });
+const VX_LANGUES = [['auto', 'Détection automatique'], ['fr', 'Français'], ['en', 'English'], ['es', 'Español'], ['de', 'Deutsch'], ['pt', 'Português'], ['it', 'Italiano']];
+const VX_ETATS = { pret: 'Touche le cercle pour parler', ecoute: 'À l’écoute', entend: 'Je t’écoute…', ecrit: 'Transcription…', pense: 'Réflexion…', parle: 'Réponse', muet: 'Micro coupé', attente: 'Une réponse est en cours…' };
+// What can be read aloud of a text still being written: closed code blocks and thoughts removed, an open one cut off.
+const vxLisible = t => String(t || '').replace(/<think>[\s\S]*?(<\/think>|$)/gi, ' ').replace(/```[\s\S]*?(```|$)/g, ' ');
+const vxPropre = t => t.replace(/`([^`]*)`/g, '$1').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/https?:\/\/\S+/g, ' ').replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, '').replace(/[*_~|#]+/g, ' ').replace(/\s+/g, ' ').trim();
+function vxEtat(e) {
+  VX.etat = e; if (!VX.ouvert) return;
+  const s = $('#vxs'); if (s) s.textContent = VX.muet && e !== 'parle' && e !== 'pense' && e !== 'ecrit' ? VX_ETATS.muet : VX_ETATS[e] || '';
+  const o = $('#vxo'); if (o) o.dataset.etat = e;
+}
+function vxTexte(qui, t) {
+  const b = $(qui === 'u' ? '#vxu' : '#vxa'); if (!b) return;
+  b.textContent = t.length > 320 ? '…' + t.slice(-320) : t;
+}
+async function vxOuvrir() {
+  if (VX.ouvert) return;
+  if (!S.voix) return toast('Le mode vocal demande VOX : installe-le depuis le Hub.');
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return toast('Ce navigateur ne donne pas accès au micro (il faut une adresse en HTTPS).');
+  if (dictee) dictee.stop();
+  const reg = VX_REG();
+  Object.assign(VX, { ouvert: true, reg, muet: false, etat: '', suivi: null, lu: 0, file: [], sources: new Set(), t: 0, capte: null, avant: [], bruit: 0.01, voix: false, fin: false, gen: 0 });
+  const ov = h('div', { class: 'vx', id: 'vx', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Mode vocal' },
+    h('div', { class: 'vtop' },
+      h('span', { class: 'vtitre' }, (S.cur && S.cur.conv.title) || 'Nouvelle conversation'),
+      ib('sliders', 'Réglages de la voix', () => vxReglages())),
+    h('div', { class: 'vmid' },
+      h('button', { class: 'orb', id: 'vxo', type: 'button', 'aria-label': 'Parler, ou interrompre la réponse', onclick: vxOrbe }, h('i')),
+      h('div', { class: 'vs', id: 'vxs', role: 'status', 'aria-live': 'polite' }, ''),
+      h('div', { class: 'vtx' }, h('p', { class: 'vu', id: 'vxu' }), h('p', { class: 'va', id: 'vxa' }))),
+    h('div', { class: 'vbas' },
+      h('button', { class: 'vb', id: 'vxm', type: 'button', title: 'Couper le micro', 'aria-label': 'Couper le micro', 'aria-pressed': 'false', onclick: vxMuet }, icon('mic')),
+      h('button', { class: 'vb fin', type: 'button', title: 'Terminer le mode vocal', 'aria-label': 'Terminer le mode vocal', onclick: vxFermer }, icon('x'))));
+  document.body.append(ov);
+  vxEtat('ecrit'); $('#vxs').textContent = 'Ouverture du micro…';
+  try {
+    VX.flux = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+  } catch (e) { vxFermer(); return toast(e && e.name === 'NotAllowedError' ? 'Micro refusé par le navigateur : autorise-le pour ce site.' : 'Micro indisponible.'); }
+  if (!VX.ouvert) { VX.flux.getTracks().forEach(t => t.stop()); return; }
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  VX.ctx = new Ctx(); if (VX.ctx.state === 'suspended') VX.ctx.resume().catch(() => {});
+  VX.sortie = VX.ctx.createGain(); VX.ana = VX.ctx.createAnalyser(); VX.ana.fftSize = 512;
+  VX.sortie.connect(VX.ana); VX.ana.connect(VX.ctx.destination);
+  const src = VX.ctx.createMediaStreamSource(VX.flux), proc = VX.ctx.createScriptProcessor(4096, 1, 1), nul = VX.ctx.createGain(); nul.gain.value = 0;
+  src.connect(proc); proc.connect(nul); nul.connect(VX.ctx.destination);
+  proc.onaudioprocess = e => vxMicro(e.inputBuffer.getChannelData(0));
+  Object.assign(VX, { src, proc, nul, niveau: 0 });
+  vxEtat(S.live ? 'attente' : reg.mains ? 'ecoute' : 'pret');
+  if (S.live && S.cur && S.live.convId === S.cur.conv.id) vxTexte('a', vxPropre(vxLisible(S.live.text)));
+  (function anime() {
+    if (!VX.ouvert) return;
+    const o = $('#vxo');
+    let n = VX.niveau;
+    if (VX.etat === 'parle' && VX.ana) { const d = new Uint8Array(VX.ana.fftSize); VX.ana.getByteTimeDomainData(d); let s = 0; for (const x of d) s += ((x - 128) / 128) ** 2; n = Math.sqrt(s / d.length) * 3; }
+    if (o) o.style.setProperty('--n', Math.min(1, n * 4).toFixed(3));
+    // The answer is written and read: back to listening.
+    if (VX.etat === 'parle' && VX.fin && !VX.file.length && !VX.charge && VX.ctx && VX.ctx.currentTime >= VX.t - 0.05) { VX.fin = false; vxEtat(VX.reg.mains ? 'ecoute' : 'pret'); }
+    if (VX.etat === 'attente' && !S.live) vxEtat(VX.reg.mains ? 'ecoute' : 'pret');
+    requestAnimationFrame(anime);
+  })();
+  document.addEventListener('keydown', vxClavier);
+  if (!VX.liste) api('GET', '/api/voix').then(j => { VX.liste = j; }).catch(() => {});
+}
+function vxClavier(e) { if (e.key === 'Escape' && VX.ouvert && !$('#vxr')) vxFermer(); }
+function vxFermer() {
+  if (!VX.ouvert) return;
+  VX.ouvert = false;
+  vxCouper(false);
+  try { VX.proc && (VX.proc.onaudioprocess = null); VX.src && VX.src.disconnect(); } catch {}
+  if (VX.flux) VX.flux.getTracks().forEach(t => t.stop());
+  if (VX.ctx) VX.ctx.close().catch(() => {});
+  Object.assign(VX, { flux: null, ctx: null, src: null, proc: null, capte: null, suivi: null });
+  document.removeEventListener('keydown', vxClavier);
+  const ov = $('#vx'); if (ov) ov.remove();
+  if (S.view === 'chat') renderMain();
+}
+function vxMuet() {
+  VX.muet = !VX.muet; VX.capte = null; VX.voix = false;
+  const b = $('#vxm'); if (b) { b.classList.toggle('on', VX.muet); b.setAttribute('aria-pressed', String(VX.muet)); b.title = b.ariaLabel = VX.muet ? 'Rallumer le micro' : 'Couper le micro'; }
+  vxEtat(VX.etat);
+}
+// The circle: interrupts the answer; in tap-to-talk, starts then sends what was said.
+function vxOrbe() {
+  if (VX.etat === 'parle' || VX.etat === 'pense') { vxCouper(true); return vxEtat(VX.reg.mains ? 'ecoute' : 'pret'); }
+  if (VX.reg.mains || VX.muet) return;
+  if (VX.etat === 'pret') { VX.capte = []; VX.force = true; return vxEtat('entend'); }
+  if (VX.etat === 'entend' && VX.force) { VX.force = false; return vxFinPhrase(); }
+}
+/* Listening: the level of each block (≈ 85 ms) against the room's background noise. Speech starts above it,
+   the turn ends after a short silence. While the answer is read, a louder and longer sound interrupts it. */
+function vxMicro(d) {
+  if (!VX.ouvert || !VX.ctx) return;
+  let s = 0; for (let i = 0; i < d.length; i++) s += d[i] * d[i];
+  const rms = Math.sqrt(s / d.length), bloc = d.length / VX.ctx.sampleRate;
+  if (VX.etat !== 'parle') VX.niveau = VX.niveau * 0.6 + rms * 0.4;
+  if (VX.muet) return;
+  const copie = new Float32Array(d);
+  if (VX.force) { VX.capte.push(copie); return; }
+  if (!VX.reg.mains && VX.etat !== 'parle') return;
+  const seuil = Math.max(0.015, VX.bruit * 3);
+  if (VX.etat === 'parle' || VX.etat === 'pense') {
+    if (!VX.reg.couper) return;
+    VX.fort = rms > Math.max(0.05, seuil * 2.5) ? (VX.fort || 0) + 1 : 0;
+    VX.avant.push(copie); if (VX.avant.length > 6) VX.avant.shift();
+    if (VX.fort >= 4) { vxCouper(true); VX.capte = VX.avant.slice(); VX.avant = []; VX.silence = 0; VX.duree = VX.capte.length * bloc; VX.fort = 0; vxEtat('entend'); }
+    return;
+  }
+  if (VX.etat !== 'ecoute' && VX.etat !== 'entend') return;
+  if (!VX.capte) {
+    if (rms < seuil) { VX.bruit = VX.bruit * 0.95 + rms * 0.05; VX.avant.push(copie); if (VX.avant.length > 3) VX.avant.shift(); VX.haut = 0; return; }
+    VX.haut = (VX.haut || 0) + 1; VX.avant.push(copie);
+    if (VX.haut < 2) return;
+    VX.capte = VX.avant.slice(); VX.avant = []; VX.silence = 0; VX.duree = 0; vxEtat('entend');
+    return;
+  }
+  VX.capte.push(copie); VX.duree += bloc;
+  VX.silence = rms < seuil ? VX.silence + bloc : 0;
+  if ((VX.silence > 0.9 && VX.duree > 0.4) || VX.duree > 30) vxFinPhrase();
+}
+function vxWav(blocs, taux) {
+  const n = blocs.reduce((a, b) => a + b.length, 0), tout = new Float32Array(n); let o = 0;
+  for (const b of blocs) { tout.set(b, o); o += b.length; }
+  const pas = taux / 16000, m = Math.floor(n / pas), buf = new ArrayBuffer(44 + m * 2), v = new DataView(buf);
+  const ecr = (p, s) => { for (let i = 0; i < s.length; i++) v.setUint8(p + i, s.charCodeAt(i)); };
+  ecr(0, 'RIFF'); v.setUint32(4, 36 + m * 2, true); ecr(8, 'WAVE'); ecr(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 16000, true); v.setUint32(28, 32000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); ecr(36, 'data'); v.setUint32(40, m * 2, true);
+  for (let i = 0; i < m; i++) { const x = tout[Math.min(n - 1, Math.round(i * pas))]; v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, x)) * 0x7fff, true); }
+  const u8 = new Uint8Array(buf); let bin = '';
+  for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+async function vxFinPhrase() {
+  const blocs = VX.capte; VX.capte = null; VX.force = false;
+  if (!blocs || !blocs.length || !VX.ctx) return vxEtat(VX.reg.mains ? 'ecoute' : 'pret');
+  vxEtat('ecrit');
+  const gen = ++VX.gen;
+  let r;
+  try { r = await api('POST', '/api/voix/transcrire', { audio: vxWav(blocs, VX.ctx.sampleRate), lang: VX.reg.lang }); }
+  catch (e) { if (VX.ouvert) { toast(e.message); vxEtat(VX.reg.mains ? 'ecoute' : 'pret'); } return; }
+  if (!VX.ouvert || gen !== VX.gen) return;
+  const texte = String(r.text || '').trim();
+  if (!texte || /^[\s.…,!?-]*$/.test(texte)) { vxEtat(VX.reg.mains ? 'ecoute' : 'pret'); const st = $('#vxs'); if (st) st.textContent = 'Je n’ai rien entendu.'; return; }
+  vxTexte('u', texte); vxTexte('a', '');
+  vxEtat('pense');
+  // A reply still running in this conversation (it was just interrupted): its end comes first.
+  for (let i = 0; i < 50 && S.live; i++) await new Promise(ok => setTimeout(ok, 200));
+  if (!VX.ouvert || gen !== VX.gen) return;
+  if (S.live) { toast('Une réponse est déjà en cours.'); return vxEtat('attente'); }
+  Object.assign(VX, { lu: 0, file: [], fin: false });
+  await send(texte, false, [], { vocal: true });
+  if (S.live && S.cur) VX.suivi = S.cur.conv.id; else vxEtat(VX.reg.mains ? 'ecoute' : 'pret');
+}
+// The answer as it is written: each finished sentence goes to VOX, in order.
+function vxFlux(texte, fini) {
+  if (!VX.ouvert) return;
+  const lisible = vxLisible(texte);
+  vxTexte('a', vxPropre(lisible));
+  let reste = lisible.slice(VX.lu);
+  for (;;) {
+    const re = /[.!?…:;](?=\s)|\n/g; let m, coupe = -1;
+    while ((m = re.exec(reste))) { if (m.index + 1 >= (VX.file.length || VX.charge || VX.sources.size ? 60 : 24)) { coupe = m.index + 1; break; } }
+    if (coupe < 0) { if (!fini) break; coupe = reste.length; if (!coupe) break; }
+    const phrase = vxPropre(reste.slice(0, coupe));
+    VX.lu += coupe; reste = reste.slice(coupe);
+    if (phrase.replace(/[\s.…,!?:;-]/g, '')) VX.file.push(phrase);
+  }
+  if (VX.file.length && VX.etat !== 'parle' && VX.etat !== 'entend') vxEtat('parle');
+  vxPompe();
+}
+function vxFini(message) {
+  if (!VX.ouvert) return;
+  VX.suivi = null;
+  if (message && message.error) { vxTexte('a', message.error); return vxEtat(VX.reg.mains ? 'ecoute' : 'pret'); }
+  VX.fin = true;
+  vxFlux((message && message.content) || '', true);
+  if (!VX.file.length && !VX.charge && VX.etat === 'pense') { VX.fin = false; vxEtat(VX.reg.mains ? 'ecoute' : 'pret'); }
+}
+// One sentence at a time from VOX (the next one is made while this one plays), played back to back.
+async function vxPompe() {
+  if (VX.charge || !VX.file.length || !VX.ctx) return;
+  const phrase = VX.file.shift(), gen = VX.gen;
+  VX.charge = new AbortController();
+  try {
+    const r = await fetch('/api/voix/dire', { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: VX.charge.signal,
+      body: JSON.stringify({ text: phrase, voice: VX.reg.voice || undefined, rate: VX.reg.rate, format: 'pcm' }) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'VOX : erreur ' + r.status);
+    await vxJouer(r, gen);
+  } catch (e) { if (e.name !== 'AbortError' && VX.ouvert) toast(e.message); }
+  VX.charge = null;
+  if (VX.ouvert && gen === VX.gen) vxPompe();
+}
+async function vxJouer(r, gen) {
+  const type = r.headers.get('content-type') || '';
+  const place = buf => {
+    if (!VX.ctx || gen !== VX.gen) return;
+    const s = VX.ctx.createBufferSource(); s.buffer = buf; s.connect(VX.sortie);
+    const quand = Math.max(VX.ctx.currentTime + 0.05, VX.t); s.start(quand); VX.t = quand + buf.duration;
+    VX.sources.add(s); s.onended = () => VX.sources.delete(s);
+  };
+  if (/^audio\/L16/i.test(type)) {
+    // Raw 16-bit PCM as it comes out of the engine: played by pieces, the first words start before the sentence is done.
+    const taux = Number(r.headers.get('x-vox-rate')) || 24000, lecteur = r.body.getReader();
+    let reste = new Uint8Array(0);
+    for (;;) {
+      const { done, value } = await lecteur.read(); if (done) break;
+      if (gen !== VX.gen) { lecteur.cancel().catch(() => {}); return; }
+      const tout = new Uint8Array(reste.length + value.length); tout.set(reste); tout.set(value, reste.length);
+      const n = tout.length >> 1; reste = tout.slice(n * 2);
+      if (n < 1) continue;
+      const dv = new DataView(tout.buffer, 0, n * 2), buf = VX.ctx.createBuffer(1, n, taux), c = buf.getChannelData(0);
+      for (let i = 0; i < n; i++) c[i] = dv.getInt16(i * 2, true) / 0x8000;
+      place(buf);
+    }
+    return;
+  }
+  const brut = await r.arrayBuffer();
+  if (gen !== VX.gen || !VX.ctx) return;
+  place(await new Promise((ok, ko) => VX.ctx.decodeAudioData(brut, ok, ko)));
+}
+// Stops the voice at once; « arreter » also stops the reply being written (interrupted by speaking).
+function vxCouper(arreter) {
+  VX.gen = (VX.gen || 0) + 1; VX.file = []; VX.fin = false;
+  if (VX.charge) { VX.charge.abort(); VX.charge = null; }
+  for (const s of VX.sources || []) { try { s.stop(); } catch {} }
+  if (VX.sources) VX.sources.clear(); VX.t = 0;
+  if (arreter && VX.suivi && S.live && S.live.convId === VX.suivi) api('POST', `/api/conversations/${VX.suivi}/stop`).catch(() => {});
+  VX.suivi = null;
+}
+function vxReglages() {
+  const reg = VX.reg, l = VX.liste || {};
+  const fermer = () => { const x = $('#vxr'); if (x) x.remove(); };
+  const garder = () => { store.set('muxai.voix', VX.reg); };
+  const voix = (l.voices || []);
+  const sel = h('select', { 'aria-label': 'Voix', onchange: e => { reg.voice = e.target.value; garder(); } },
+    h('option', { value: '' }, 'Celle de VOX' + (l.courante ? ` (${(voix.find(v => v.id === l.courante) || {}).nom || l.courante})` : '')),
+    voix.map(v => h('option', { value: v.id, selected: v.id === reg.voice }, v.nom + (v.moteur ? ` · ${v.moteur === 'fichier' ? 'importée' : v.moteur}` : ''))));
+  const vit = h('input', { type: 'range', min: '0.75', max: '1.5', step: '0.05', value: String(reg.rate), 'aria-label': 'Vitesse', oninput: e => { reg.rate = Number(e.target.value); $('#vxv').textContent = '×' + reg.rate.toFixed(2); garder(); } });
+  const essai = async b => {
+    if (!VX.ctx) return; b.disabled = true; vxCouper(false);
+    try { const r = await fetch('/api/voix/dire', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'Bonjour, voici ma voix. Je te lirai mes réponses comme ceci.', voice: reg.voice || undefined, rate: reg.rate, format: 'pcm' }) });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'VOX : erreur ' + r.status);
+      await vxJouer(r, VX.gen); } catch (e) { toast(e.message); }
+    b.disabled = false;
+  };
+  const bascule = (cle, titre, aide) => h('label', { class: 'vrow' }, h('span', {}, h('b', {}, titre), h('small', {}, aide)), h('input', { type: 'checkbox', checked: !!reg[cle], onchange: e => { reg[cle] = e.target.checked; garder(); if (cle === 'mains') { VX.capte = null; VX.force = false; vxEtat(reg.mains ? 'ecoute' : 'pret'); } } }));
+  fermer();
+  $('#vx').append(h('div', { class: 'vreg', id: 'vxr', role: 'dialog', 'aria-label': 'Réglages de la voix' },
+    h('div', { class: 'vrh' }, h('b', {}, 'Voix'), ib('x', 'Fermer', fermer)),
+    l.joignable === false ? h('p', { class: 'vnote' }, 'VOX ne répond pas : la voix par défaut sera utilisée.') : null,
+    h('label', { class: 'vrow' }, h('span', {}, h('b', {}, 'Voix'), h('small', {}, 'Les voix importées et ElevenLabs se règlent dans VOX.')), sel),
+    h('div', { class: 'vrow' }, h('span', {}, h('b', {}, 'Vitesse'), h('small', { id: 'vxv' }, '×' + Number(reg.rate).toFixed(2))), vit),
+    h('div', { class: 'vrow' }, h('span', {}, h('b', {}, 'Écouter la voix')), h('button', { class: 'btn', type: 'button', onclick: e => essai(e.currentTarget) }, icon('play'), 'Essayer')),
+    h('label', { class: 'vrow' }, h('span', {}, h('b', {}, 'Langue parlée'), h('small', {}, 'Automatique : VOX la reconnaît à chaque phrase.')),
+      h('select', { 'aria-label': 'Langue parlée', onchange: e => { reg.lang = e.target.value; garder(); } }, VX_LANGUES.map(([v, n]) => h('option', { value: v, selected: v === reg.lang }, n)))),
+    bascule('mains', 'Mains libres', 'Il entend quand tu as fini de parler. Sinon : touche le cercle pour parler, puis pour envoyer.'),
+    bascule('couper', 'Interrompre en parlant', 'Parler pendant la réponse l’arrête. À couper avec des haut-parleurs bruyants.')));
+}
 /* Progress of a long task (like Claude): the title, the time spent, one segment per step and the step under way;
    the steps open below. From the AI's ```plan block or the CLI's own list. */
 const chrono = ms => { const x = Math.max(0, Math.round(ms / 1000)), hh = Math.floor(x / 3600), mm = Math.floor(x % 3600 / 60), ss = x % 60;
@@ -1866,6 +2155,15 @@ function sortiesNode(conv) {
           recus.map(f => ligne(f))),
         mem && h('button', { class: 'sf', type: 'button', onclick: () => go('settings') }, h('span', { class: 'si' }, icon('mark')), h('span', { class: 'sn' }, 'Mémoire'), h('span', { class: 'sx' }, String(S.mem.items.length)))]));
 }
+/* Empty field (no text, no file) and VOX installed: the send button is the voice mode button, like in the Claude app. */
+const vocalPossible = () => { const i = $('#input'); return !!S.voix && !S.live && !!i && !i.value.trim() && !S.pj.length && !(S.cur && S.cur.conv.design); };
+function majEnvoi() {
+  const b = $('[data-send]'); if (!b) return;
+  const v = vocalPossible(); if (b.dataset.vocal === String(v)) return;
+  b.dataset.vocal = String(v); b.classList.toggle('vocal', v);
+  b.title = b.ariaLabel = v ? 'Mode vocal' : S.live ? 'Envoyer (en attente)' : 'Envoyer';
+  b.querySelector('path').setAttribute('d', P[v ? 'wave' : 'up']);
+}
 function renderMain() {
   const main = $('#main'); if (!main) return;
   if (S.view !== 'chat') return renderPage(main);
@@ -1873,7 +2171,7 @@ function renderMain() {
   const conv = S.cur && S.cur.conv, busy = !!S.live, k = pick(), prov = k && providerById(k.providerId), agent = currentAgent();
   if (k && prov && !S.models[k.providerId]) loadModels(k.providerId);
   const input = h('textarea', { id: 'input', rows: 1, autocomplete: 'off', placeholder: prov ? (busy ? 'Écrire la suite (envoyée après la réponse)' : 'Demander à ' + iaNom(prov)) : 'Ajoute d’abord un connecteur', 'aria-label': 'Message', disabled: !prov, value: draft,
-    oninput: e => { e.target.style.height = 'auto'; e.target.style.height = e.target.scrollHeight + 'px'; slashIdx = 0; slashUpdate(e.target); },
+    oninput: e => { e.target.style.height = 'auto'; e.target.style.height = e.target.scrollHeight + 'px'; slashIdx = 0; slashUpdate(e.target); majEnvoi(); },
     onblur: () => setTimeout(() => { if (document.activeElement === $('#input')) return; const b = $('#slash'); if (b) b.classList.remove('show'); slashList = []; }, 120),
     onpaste: e => { const f = [...(e.clipboardData && e.clipboardData.files || [])]; if (f.length) { e.preventDefault(); joindre(f); } },
     onkeydown: e => { if (slashKey(e, e.target)) return; if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } } });
@@ -1887,7 +2185,7 @@ function renderMain() {
     Dictee && prov && h('button', { class: 'rb mic' + (dictee ? ' on' : ''), type: 'button', 'data-mic': true, title: 'Dicter', 'aria-label': 'Dicter le message', onclick: e => dicter(e.currentTarget) }, icon('mic')),
     prov && h('button', { class: 'agent', type: 'button', 'data-pick': true, title: 'Choisir le modèle', onclick: e => openModelMenu(e.currentTarget, true) }, h('span', { 'data-label': true }, modelBtnLabel()), icon('down', 'chev')),
     busy && h('button', { class: 'rb send', type: 'button', title: 'Arrêter la réponse', 'aria-label': 'Arrêter la réponse', onclick: () => api('POST', `/api/conversations/${S.live.convId}/stop`).catch(e => toast(e.message)) }, icon('stop')),
-    h('button', { class: 'rb send', type: 'button', title: busy ? 'Envoyer (en attente)' : 'Envoyer', 'aria-label': 'Envoyer', disabled: !prov, onclick: submit }, icon('up')));
+    h('button', { class: 'rb send', type: 'button', 'data-send': true, title: busy ? 'Envoyer (en attente)' : 'Envoyer', 'aria-label': 'Envoyer', disabled: !prov, onclick: () => (vocalPossible() ? vxOuvrir() : submit()) }, icon('up')));
   const chatNode = () => h('div', { class: 'chat', id: 'chat', onclick: e => { const b = e.target.closest('.copy'); if (!b) return; copyText(b.parentNode.querySelector('code').textContent); b.textContent = 'Copié'; setTimeout(() => { b.textContent = 'Copier'; }, 1500); } },
     h('div', { class: 'col' }, S.cur.messages.map((m, i) => messageNode(m, !busy && i === S.cur.messages.length - 1 && m.role === 'assistant')), busy && liveNode(), fileNode()));
   const dockNode = () => h('div', { class: 'dock' }, h('div', {}, validBarre(), codeProposition(), horsLigneNode(conv, prov), pill, h('div', { class: 'hint' }, conv.design ? 'Demande des changements : chaque réponse donne une nouvelle version.' : 'La réponse continue côté serveur même si l’onglet est fermé.')));
@@ -1923,6 +2221,7 @@ function renderMain() {
     h('div', { class: 'menu', id: 'menu' }));
   if (conv) { const sc = $('#chat'); sc.scrollTop = sc.scrollHeight; }
   if (draft) input.dispatchEvent(new Event('input'));
+  majEnvoi();
   if (!mobile()) input.focus();
   if (k) loadModels(k.providerId);
 }
@@ -1983,9 +2282,9 @@ function onEvent(ev, id) {
   else if (ev.t === 'plan') { S.live.plan = ev.plan; paintLive(); }
   else if (ev.t === 'head') { S.live.head = ev.head; delete S.models[S.cur.conv.providerId]; paintLive(); }
   else if (ev.t === 'commands') { const p = providerById(ev.providerId); if (p) p.slash = ev.list; }
-  else if (ev.t === 'delta') { S.live.text += ev.text; paintLive(); }
+  else if (ev.t === 'delta') { S.live.text += ev.text; paintLive(); if (VX.ouvert && VX.suivi === id) vxFlux(S.live.text); }
   else if (ev.t === 'tool') { S.live.tools.push(ev.tool); paintLive(); }
-  else if (ev.t === 'done') { S.cur.messages.push(ev.message); if (S.dz && (ev.message.files || []).some(f => f.type === 'text/html')) { Object.assign(S.dz, { grp: null, fid: null, edit: false }); if (mobile()) S.dz.voir = true; } S.live = null; S.ac = null; if (S.view === 'chat') renderMain(); refreshConvs().catch(() => {}); setTimeout(() => { if (S.cur && S.cur.conv.id === id && !S.live) openConv(id); }, 400); }
+  else if (ev.t === 'done') { if (VX.ouvert && VX.suivi === id) vxFini(ev.message); S.cur.messages.push(ev.message); if (S.dz && (ev.message.files || []).some(f => f.type === 'text/html')) { Object.assign(S.dz, { grp: null, fid: null, edit: false }); if (mobile()) S.dz.voir = true; } S.live = null; S.ac = null; if (S.view === 'chat') renderMain(); refreshConvs().catch(() => {}); setTimeout(() => { if (S.cur && S.cur.conv.id === id && !S.live) openConv(id); }, 400); }
 }
 async function listen(respPromise, id) {
   try {
@@ -2122,7 +2421,7 @@ async function imageChat(prompt) {
     listen(fetch(`/api/conversations/${id}/images`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt }), signal: (S.ac = new AbortController()).signal }), id);
   } catch (e) { toast(e.message); }
 }
-async function send(text, regenerate, pj) {
+async function send(text, regenerate, pj, opts = {}) {
   if (S.live) return;
   const k = pick(); if (!k) return toast('Ajoute d’abord un connecteur');
   const prov = providerById(k.providerId), agent = currentAgent();
@@ -2133,7 +2432,7 @@ async function send(text, regenerate, pj) {
     else {
       const der = S.cur.messages.at(-1);
       if (der && der.role === 'user' && der.attente) { delete der.attente; der.content = text + '\n\n' + der.content; }
-      else S.cur.messages.push({ role: 'user', content: text || SANS_TEXTE, ts: Date.now(), ...(pj && pj.length ? { files: pj.map(f => ({ id: 'local', name: f.name, type: f.type, size: f.size, vue: f.vue || '' })) } : {}) });
+      else S.cur.messages.push({ role: 'user', content: text || SANS_TEXTE, ts: Date.now(), ...(opts.vocal ? { vocal: true } : {}), ...(pj && pj.length ? { files: pj.map(f => ({ id: 'local', name: f.name, type: f.type, size: f.size, vue: f.vue || '' })) } : {}) });
     }
     if (!S.cur.conv.title && S.cur.messages[0]) S.cur.conv.title = S.cur.messages[0].content.replace(/\s+/g, ' ').slice(0, 60);
     Object.assign(S.cur.conv, { agentId: agent ? agent.id : null, providerId: k.providerId, model: k.model });
@@ -2144,7 +2443,7 @@ async function send(text, regenerate, pj) {
     stopListening();
     const files = await Promise.all((pj || []).map(async f => ({ name: f.name || 'fichier', data: await enBase64(f) })));
     listen(fetch(`/api/conversations/${id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...(regenerate ? { regenerate: true } : { content: text, files }), ...baseDesign(), providerId: k.providerId, model: effModel(k), agentId: agent ? agent.id : null, ...(S.forcer ? { forcer: true } : {}) }), signal: (S.ac = new AbortController()).signal }), id);
+      body: JSON.stringify({ ...(regenerate ? { regenerate: true } : { content: text, files, ...(opts.vocal ? { vocal: true } : {}) }), ...baseDesign(), providerId: k.providerId, model: effModel(k), agentId: agent ? agent.id : null, ...(S.forcer ? { forcer: true } : {}) }), signal: (S.ac = new AbortController()).signal }), id);
     S.forcer = false;
   } catch (e) { toast(e.message); }
 }

@@ -233,6 +233,7 @@ function bootData(user) {
     github: isAdmin(user) ? ghView() : null,
     imagers: IMAGES ? db.imagers.map(g => imagerView(g, user)) : [],
     validations: (db.validations || []).filter(v => v.userId === user.id && statutDe(v) === 'attente').length,
+    voix: voxPret(),
   };
 }
 
@@ -781,6 +782,8 @@ const DESIGN_BASE = '# Design mode\nThis conversation is a design canvas: the pa
 const DESIGN_CLI = 'Write the page to design.html in the working folder (create it, then overwrite it at each change): MuxAI shows that file. Directions go to design-a.html, design-b.html and design-c.html instead. Do not paste the HTML in your answer.';
 /* Questions: any AI can ask the person a few questions as a step-by-step form (like Claude's), with suggested answers
    and a free field. The answers come back as the next message. */
+// The user talks out loud (voice mode on the web, a voice message on Telegram): the answer is read aloud by VOX.
+const VOCAL_NOTE = '# Voice\nThe user is talking to you out loud (MuxAI voice mode) and your answer will be read aloud. Answer as in a spoken conversation, in the language the user speaks: short (two to four sentences unless asked for more), plain sentences, no markdown, no lists, no tables, no code blocks, no links, no emoji. When the task needs code, files or commands, do the work with your tools as usual and only say briefly what you did and what comes next.';
 const QUESTIONS_NOTE = '# Asking questions\nWhen you need answers from the user before going on (a choice between options, missing details), do not list the questions in prose: write ONE fenced code block whose language is `questions`, holding JSON, then end your turn. MuxAI shows it as a step-by-step form, one question at a time, with your suggested answers and a free field; the answers come back as the next message. Format:\n```questions\n{"questions": [{"question": "Which layout?", "options": ["Sidebar", "Top bar"], "multiple": false}, {"question": "Anything else to know?"}]}\n```\nAt most 8 questions, at most 6 short options each (omit options for an open question; "multiple": true when several can be chosen). Ask only what you truly need. Do not use the AskUserQuestion tool: it cannot be shown here.';
 /** Telegram has no form: the questions are shown as a numbered list with their suggested answers, answered in text. */
 function questionsEnTexte(t) {
@@ -1194,7 +1197,8 @@ function suivant(conv) {
     if (horsLigne(provider)) { conv.file.unshift(f); save(); return; }   // waits for its machine: resumed when it is back
     const agent = f.agentId ? visibleAgents(user).find(a => a.id === f.agentId) || null : null;
     const model = str(f.model ?? conv.model ?? '', 160), msgs = loadMsgs(conv.id);
-    ajouterPieces(messageUtilisateur(msgs, f.texte), f.pieces);
+    const msg = ajouterPieces(messageUtilisateur(msgs, f.texte), f.pieces);
+    if (msg) { if (f.vocal) msg.vocal = true; else delete msg.vocal; }
     Object.assign(conv, { agentId: agent ? agent.id : null, providerId: provider.id, model, modelLabel: modelLabel(provider, model), updatedAt: Date.now() });
     saveMsgs(conv.id, msgs); save();
     startRun(conv, msgs, agent, provider, model, false, !!f.reprise);
@@ -1348,8 +1352,8 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
     IMAGES && db.imagers.length > 0 && IMAGE_NOTE(db.imagers[0]),
     conv.recherche && CLI.has(provider.type) && RECHERCHE_NOTE,
     !CLI.has(provider.type) && FICHIER_NOTE,
-    QUESTIONS_NOTE,
-    PLAN_NOTE,
+    msgs.at(-1)?.role === 'user' && msgs.at(-1).vocal ? VOCAL_NOTE : QUESTIONS_NOTE,
+    !(msgs.at(-1)?.role === 'user' && msgs.at(-1).vocal) && PLAN_NOTE,
   ].filter(Boolean).join('\n\n');
   const avecSkills = [system, texteSkills(conv)].filter(Boolean).join('\n\n');
   // A CLI on a linked machine gets a publish ticket that lives as long as this run: muxai-push can only ASK with it.
@@ -2951,7 +2955,7 @@ R('POST', '/api/conversations/:id/messages', async c => {
     if (surServeur(choisi)) bad('Claude Code and Codex on the MuxAI server only do internal tasks: pick a linked machine', 403);
     const pieces = await preparerPieces(conv, choisi, b.files);
     const content = str(b.content, 400000) || (pieces.length ? '(see the attached files)' : bad('Empty message'));
-    mettreEnFile(conv, { source: 'web', texte: content, pieces, providerId: str(b.providerId, 40) || null, model: 'model' in b ? str(b.model, 160) : null, agentId: str(b.agentId, 40) || null });
+    mettreEnFile(conv, { source: 'web', texte: content, pieces, providerId: str(b.providerId, 40) || null, model: 'model' in b ? str(b.model, 160) : null, agentId: str(b.agentId, 40) || null, ...(b.vocal === true ? { vocal: true } : {}) });
     return convView(conv);
   }
   const agentId = 'agentId' in b ? b.agentId : conv.agentId;
@@ -2992,7 +2996,9 @@ R('POST', '/api/conversations/:id/messages', async c => {
   } else {
     const pieces = await preparerPieces(conv, provider, b.files);
     const content = str(b.content, 400000) || (pieces.length ? '(see the attached files)' : bad('Empty message'));
-    ajouterPieces(messageUtilisateur(msgs, content), pieces);
+    const msg = ajouterPieces(messageUtilisateur(msgs, content), pieces);
+    // Spoken in voice mode: the AI is told its answer will be read aloud.
+    if (b.vocal === true && msg) msg.vocal = true; else if (msg) delete msg.vocal;
   }
   if (!conv.title) { conv.title = msgs[0].content.replace(/\n\n\[Attached file: [\s\S]*$/, '').replace(/\s+/g, ' ').slice(0, 60); conv.titreAuto = true; }
   Object.assign(conv, { agentId: agent ? agent.id : null, providerId: provider.id, model, modelLabel: modelLabel(provider, model), updatedAt: Date.now() });
@@ -3150,6 +3156,85 @@ R('POST', '/api/conversations/:id/attente/:qid/maintenant', c => {
    MuxAI ouverte ET signature Telegram vérifiée. Un inconnu qui écrit au bot
    n'obtient rien. Connexion sortante seulement (long-polling) : rien à ouvrir. */
 const TG_TOKEN = String(process.env.TELEGRAM_BOT_TOKEN || '').trim();
+/* ───────────── Voice (VOX) ─────────────
+   Set by the Hub when VOX is installed: its address and a token the Hub derives for MuxAI alone
+   (VOX checks it without storing it). The browser never sees that token: MuxAI relays, signed-in
+   accounts only, with a per-account rate. Without VOX the voice button stays hidden. */
+const VOX_URL = (() => { try { const u = new URL(String(process.env.MUXAI_VOX_URL || '')); return /^https?:$/.test(u.protocol) ? u.href.replace(/\/+$/, '') : ''; } catch { return ''; } })();
+const VOX_JETON = /^cer_[\w.-]{1,64}_[0-9a-f]{64}$/.test(String(process.env.MUXAI_VOX_JETON || '')) ? String(process.env.MUXAI_VOX_JETON) : '';
+const voxPret = () => !!(VOX_URL && VOX_JETON);
+const VOIX_AUDIO = 8 * 1024 * 1024;   // one spoken turn (or one Telegram voice message), already compressed or 16 kHz WAV
+const voixRythme = new Map();
+function voixQuota(cle, max) {
+  const now = Date.now(), r = voixRythme.get(cle);
+  if (!r || now - r.t > 60000) { if (voixRythme.size > 5000) voixRythme.clear(); voixRythme.set(cle, { t: now, n: 1 }); return; }
+  if (++r.n > max) bad('Too many voice requests: wait a minute', 429);
+}
+async function vox(chemin, o = {}) {
+  if (!voxPret()) bad('Voice needs VOX: install it from the Hub', 503);
+  let r;
+  try {
+    r = await fetch(VOX_URL + chemin, { method: o.method || 'GET', headers: { authorization: 'Bearer ' + VOX_JETON, ...(o.type ? { 'content-type': o.type } : {}) }, body: o.body,
+      signal: o.signal ? AbortSignal.any([o.signal, AbortSignal.timeout(o.delai || 60000)]) : AbortSignal.timeout(o.delai || 60000) });
+  } catch { bad('VOX is unreachable', 502); }
+  if (r.status === 429) bad('Too many voice requests: wait a minute', 429);
+  if (!r.ok) { console.log('[vox]', chemin.replace(/\?.*$/, ''), 'HTTP', r.status); bad('VOX could not do it', 502); }
+  return r;
+}
+const langueVoix = v => /^([a-z]{2}|auto)$/.test(String(v || '')) ? String(v) : 'auto';
+async function transcrireVoix(audio, lang) {
+  const r = await vox(`/v1/transcrire?lang=${langueVoix(lang)}`, { method: 'POST', type: 'application/octet-stream', body: audio, delai: 120000 });
+  const j = await r.json().catch(() => ({}));
+  return { text: String(j.text || '').trim().slice(0, 20000), lang: /^[a-z]{2}$/.test(j.lang || '') ? j.lang : '' };
+}
+// What is read aloud: the answer without its markdown, code, links or MuxAI blocks.
+function texteParle(t) {
+  return String(t || '')
+    .replace(/<think>[\s\S]*?<\/think>/gi, ' ')
+    .replace(/```[\s\S]*?(```|$)/g, ' ')
+    .replace(/`([^`]*)`/g, '$1')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, '')
+    .replace(/[*_~|#]+/g, ' ')
+    .replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim();
+}
+
+R('GET', '/api/voix', async c => {
+  if (!voxPret()) return { actif: false };
+  try {
+    const j = await (await vox('/v1/dire/voix', { delai: 8000 })).json();
+    const voices = (Array.isArray(j.voices) ? j.voices : []).slice(0, 200).map(v => ({ id: str(v.id ?? v.voice ?? v, 100), nom: str(v.name ?? v.nom ?? v.label ?? v.id ?? v, 80), moteur: str(v.engine ?? v.moteur ?? '', 20), langue: str(v.lang ?? v.langue ?? '', 20) })).filter(v => /^[\w:.-]{2,100}$/.test(v.id));
+    const cur = j.current || {};
+    return { actif: true, joignable: true, courante: str(cur.voice || '', 100), vitesse: Number(cur.rate) || 1, voices };
+  } catch { return { actif: true, joignable: false, voices: [] }; }
+});
+R('POST', '/api/voix/transcrire', async c => {
+  voixQuota('t:' + c.user.id, 40);
+  const b64 = typeof c.body.audio === 'string' ? c.body.audio : '';
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) bad('Empty message');
+  const audio = Buffer.from(b64, 'base64');
+  if (audio.length < 1000 || audio.length > VOIX_AUDIO) bad('Empty message');
+  return transcrireVoix(audio, c.body.lang);
+}, { max: Math.ceil(VOIX_AUDIO * 4 / 3) + 4096 });
+// One sentence of the answer, as sound: raw 16-bit PCM streamed as it is made (imported voices), else a whole file.
+R('POST', '/api/voix/dire', async c => {
+  voixQuota('d:' + c.user.id, 150);
+  const text = texteParle(c.body.text).slice(0, 1500);
+  if (!text) bad('Empty message');
+  const voice = typeof c.body.voice === 'string' && /^[\w:.-]{2,100}$/.test(c.body.voice) ? c.body.voice : undefined;
+  const rate = Math.min(2, Math.max(0.5, Number(c.body.rate) || 1));
+  const ac = new AbortController();
+  c.res.on('close', () => ac.abort());
+  const r = await vox('/v1/dire', { method: 'POST', type: 'application/json', body: JSON.stringify({ text, voice, rate, format: c.body.format === 'pcm' ? 'pcm' : 'auto' }), signal: ac.signal, delai: 120000 });
+  const type = String(r.headers.get('content-type') || '');
+  if (!/^audio\/(L16|wav|x-wav|wave|mpeg|ogg|opus|webm|flac)\b/i.test(type)) bad('VOX could not do it', 502);
+  c.res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-store', ...(r.headers.get('x-vox-rate') ? { 'X-Vox-Rate': String(Number(r.headers.get('x-vox-rate')) || 24000) } : {}) });
+  try { for await (const morceau of r.body) { if (c.res.destroyed) break; c.res.write(morceau); } } catch {}
+  c.res.end();
+  return RAW;
+});
+
 const TG_API = String(process.env.MUXAI_TELEGRAM_API || 'https://api.telegram.org').replace(/\/+$/, '');
 const PUBLIC_URL = String(process.env.MUXAI_PUBLIC_URL || '').trim().replace(/\/+$/, '');
 const tg = { bot: null, conflit: false, depart: Math.floor(Date.now() / 1000) };
@@ -3166,6 +3251,36 @@ async function tgApi(method, body) {
   } catch { return null; }
 }
 const tgDire = (chat, text, extra = {}) => tgApi('sendMessage', { chat_id: chat, text: String(text).slice(0, 4000), ...extra });
+// A voice message (Ogg/Opus from VOX): a file upload, so multipart instead of JSON.
+async function tgVocal(chat, ogg) {
+  if (!TG_TOKEN) return null;
+  try {
+    const f = new FormData();
+    f.append('chat_id', String(chat));
+    f.append('voice', new Blob([ogg], { type: 'audio/ogg' }), 'muxai.ogg');
+    const r = await fetch(`${TG_API}/bot${TG_TOKEN}/sendVoice`, { method: 'POST', body: f, signal: AbortSignal.timeout(60000) });
+    const j = await r.json().catch(() => null);
+    return j && j.ok ? j.result : null;
+  } catch { return null; }
+}
+// The answer read aloud by VOX (Ogg/Opus, what Telegram plays as a voice message), split when it is long.
+async function tgRepondreEnVoix(chat, texte) {
+  const parle = texteParle(questionsEnTexte(texte));
+  if (!parle) return;
+  const morceaux = [];
+  let reste = parle.slice(0, 6000);
+  while (reste) {
+    if (reste.length <= 1400) { morceaux.push(reste); break; }
+    const coupe = Math.max(reste.lastIndexOf('. ', 1400), reste.lastIndexOf('\n', 1400), reste.lastIndexOf('? ', 1400), reste.lastIndexOf('! ', 1400));
+    const i = coupe > 400 ? coupe + 1 : 1400;
+    morceaux.push(reste.slice(0, i).trim()); reste = reste.slice(i).trim();
+  }
+  for (const m of morceaux.slice(0, 4)) {
+    const r = await vox('/v1/dire', { method: 'POST', type: 'application/json', body: JSON.stringify({ text: m, format: 'ogg' }), delai: 180000 });
+    const son = Buffer.from(await r.arrayBuffer());
+    if (son.length) await tgVocal(chat, son);
+  }
+}
 
 /* initData de la mini-application : signée par Telegram avec le jeton du bot
    (HMAC-SHA256, clé dérivée de « WebAppData »), fraîche (24 h au plus). */
@@ -3255,12 +3370,12 @@ function demarrerTelegram() {
     const kb = ids.map((id, i) => [{ text: (id === actuel ? '✅ ' : '') + (id ? modelLabel(provider, id) : I18N.t(lang, 'Default model')).slice(0, 48), callback_data: 'm:' + i }]);
     return tgDire(chat, I18N.t(lang, 'Which model of {name}?', { name: provider.name }), { reply_markup: { inline_keyboard: kb } });
   }
-  async function envoyer(chat, { l, u }, texte, lang, convImposee = null, tgDe = null) {
+  async function envoyer(chat, { l, u }, texte, lang, convImposee = null, tgDe = null, vocal = false) {
     if (ressembleCode(u, texte)) return tgDire(chat, '⚠️ ' + I18N.t(lang, 'This looks like a validation code: it was not sent to the AI. Type it in the validation box above the message field.'));
     let conv = convImposee || db.convs.find(c => c.id === l.conv && c.userId === u.id);
     if (!conv) { conv = tgNouvelleConv(u, l.prov); l.conv = conv.id; save(); }
     if (runs.has(conv.id)) {
-      try { mettreEnFile(conv, { source: 'telegram', texte, chat, lang, from: tgDe || chat }); }
+      try { mettreEnFile(conv, { source: 'telegram', texte, chat, lang, from: tgDe || chat, ...(vocal ? { vocal: true } : {}) }); }
       catch (e) { return tgDire(chat, '⚠️ ' + I18N.t(lang, e.message)); }
       return tgDire(chat, I18N.t(lang, '⏳ Queued ({n} waiting): sent as soon as the current reply ends.', { n: conv.file.length }));
     }
@@ -3269,13 +3384,14 @@ function demarrerTelegram() {
     // Its machine is offline: the message waits for it, nothing runs on another machine.
     if (horsLigne(provider)) {
       if (conv.providerId !== provider.id) Object.assign(conv, { providerId: provider.id, model: '', modelLabel: modelLabel(provider, '') });
-      try { mettreEnFile(conv, { source: 'telegram', texte, chat, lang, from: tgDe || chat, providerId: provider.id }); }
+      try { mettreEnFile(conv, { source: 'telegram', texte, chat, lang, from: tgDe || chat, providerId: provider.id, ...(vocal ? { vocal: true } : {}) }); }
       catch (e) { return tgDire(chat, '⚠️ ' + I18N.t(lang, e.message)); }
       return tgDire(chat, I18N.t(lang, '⏸ {machine} is offline: your message waits and goes as soon as it is back. Nothing runs on another machine.', { machine: db.devices.find(d => d.id === provider.deviceId).name }));
     }
     const msgs = loadMsgs(conv.id);
     // Files received just before go with this message (they are already in the conversation, waiting for it).
-    messageUtilisateur(msgs, texte);
+    const msg = messageUtilisateur(msgs, texte);
+    if (vocal) msg.vocal = true; else delete msg.vocal;
     if (!conv.title) { conv.title = texte.replace(/\s+/g, ' ').slice(0, 60); conv.titreAuto = true; }
     // No model picked anywhere yet: the first chat model the connector offers (Telegram has no model picker).
     const model = (conv.providerId === provider.id && conv.model) || derniere(u, c => c.providerId === provider.id && c.model)?.model || await modeleParDefaut(provider);
@@ -3309,6 +3425,11 @@ function demarrerTelegram() {
         (async () => {
           if (mid) await tgApi('deleteMessage', { chat_id: chat, message_id: mid });
           for (let i = 0; i < final.length; i += 3900) await tgDire(chat, final.slice(i, i + 3900));
+          // Asked out loud: the answer comes back as a voice message too.
+          if (vocal && run.text.trim() && !(ev.message && ev.message.error) && voxPret()) {
+            tgApi('sendChatAction', { chat_id: chat, action: 'record_voice' });
+            await tgRepondreEnVoix(chat, run.text).catch(e => tgDire(chat, '⚠️ ' + I18N.t(lang, e.message || 'VOX could not do it')));
+          }
         })().catch(() => {});
         const fichiers = (ev.message && ev.message.files) || [];
         if (fichiers.length) {
@@ -3343,10 +3464,31 @@ function demarrerTelegram() {
     if (texte) return envoyer(chat, rl, texte, lang);
     return tgDire(chat, `${accuse} ${I18N.t(lang, 'Tell me what to do with it.')}`);
   }
+  async function ecouter(chat, rl, voix, lang, tgDe) {
+    if (!voxPret()) return tgDire(chat, I18N.t(lang, 'Voice messages need VOX: install it from the Hub.'));
+    if (Number(voix.file_size) > VOIX_AUDIO || Number(voix.duration) > 600) return tgDire(chat, I18N.t(lang, 'Voice message too long (10 minutes at most).'));
+    try { voixQuota('t:' + rl.u.id, 40); } catch (e) { return tgDire(chat, '⚠️ ' + I18N.t(lang, e.message)); }
+    let audio;
+    try {
+      const f = await tgApi('getFile', { file_id: String(voix.file_id || '') });
+      if (!f || typeof f.file_path !== 'string' || !/^[\w./-]{1,300}$/.test(f.file_path) || f.file_path.includes('..')) throw new Error('chemin');
+      const res = await fetch(`${TG_API}/file/bot${TG_TOKEN}/${f.file_path}`, { signal: AbortSignal.timeout(60000) });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      audio = Buffer.from(await res.arrayBuffer());
+    } catch { return tgDire(chat, I18N.t(lang, 'Could not download this file from Telegram.')); }
+    if (!audio.length || audio.length > VOIX_AUDIO) return tgDire(chat, I18N.t(lang, 'Voice message too long (10 minutes at most).'));
+    tgApi('sendChatAction', { chat_id: chat, action: 'typing' });
+    let t;
+    try { t = await transcrireVoix(audio, 'auto'); }
+    catch (e) { return tgDire(chat, '⚠️ ' + I18N.t(lang, e.message)); }
+    if (!t.text) return tgDire(chat, I18N.t(lang, 'I could not hear anything in this voice message.'));
+    await tgDire(chat, `🎙 ${t.text.slice(0, 3900)}`);
+    return envoyer(chat, rl, t.text, lang, null, tgDe, true);
+  }
   tgReprendre = (conv, f) => {
     const rl = tgLien(f.from);
     if (!rl || rl.u.id !== conv.userId) return suivant(conv);
-    envoyer(f.chat, rl, f.texte, f.lang, conv, f.from).catch(e => console.error('Telegram :', e.message));
+    envoyer(f.chat, rl, f.texte, f.lang, conv, f.from, !!f.vocal).catch(e => console.error('Telegram :', e.message));
   };
   async function traiter(u) {
     if (u.callback_query) {
@@ -3393,6 +3535,8 @@ function demarrerTelegram() {
     const photo = Array.isArray(m.photo) && m.photo.length ? m.photo[m.photo.length - 1] : null;
     const doc = (m.document && typeof m.document === 'object' && m.document) || (photo && { ...photo, file_name: `photo-${m.message_id}.jpg` });
     if (doc) return recevoir(m.chat.id, r, doc, texte, lang);
+    // A voice message: VOX writes it down, the AI answers it, and the answer comes back spoken too.
+    if (m.voice && typeof m.voice === 'object') return ecouter(m.chat.id, r, m.voice, lang, m.from && m.from.id);
     if (!texte) return;
     if (/^\/start\b/.test(texte)) return tgDire(m.chat.id, I18N.t(lang, 'MuxAI linked (account {name}). /chat to pick a conversation, /new to open one, /ai to choose which AI answers, or just type.', { name: r.u.name }));
     if (/^\/chat\b/.test(texte)) return listerChats(m.chat.id, r.u, lang);
@@ -3469,7 +3613,7 @@ const server = http.createServer(async (req, res) => {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
-  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=(), payment=(), usb=(), interest-cohort=()');
   try {
     hostOf(req);
     if (isHttps(req)) res.setHeader('Strict-Transport-Security', 'max-age=31536000');

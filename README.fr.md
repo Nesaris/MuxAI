@@ -135,6 +135,12 @@ Dans le Hub, pose le jeton de @BotFather dans **MuxAI → Réglages → Token du
 
 Un compte Telegram n’est relié qu’en passant par la mini-application, session MuxAI ouverte, signature de Telegram vérifiée ; un inconnu qui écrit au bot n’obtient que la marche à suivre. Installé seul : variables `TELEGRAM_BOT_TOKEN` et `MUXAI_PUBLIC_URL` (adresse HTTPS publique).
 
+## Mode vocal (VOX)
+
+Avec VOX installé dans le même Hub (puis MuxAI redéployé), le bouton d’envoi devient le bouton du mode vocal quand le champ est vide. On parle à l’IA de la conversation, elle répond à voix haute, phrase par phrase pendant qu’elle écrit, dans la même conversation. Mains libres ou toucher pour parler ; parler pendant la réponse l’interrompt. Les voix (importées depuis un fichier audio, ou ElevenLabs) se règlent dans VOX ; la voix, la vitesse et la langue se choisissent dans les réglages du mode vocal. Sur Telegram, un message vocal reçoit sa réponse en texte et en vocal.
+
+Installé seul : `MUXAI_VOX_URL` (adresse de VOX) et `MUXAI_VOX_JETON` (jeton de service que le Hub dérive pour MuxAI).
+
 ## Hub Nesaris
 
 Dans le [Hub](https://github.com/Nesaris/Hub) : **Extensions → MuxAI → Installer**. Les comptes se créent depuis **Comptes services** ; le premier est administrateur.

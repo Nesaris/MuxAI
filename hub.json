@@ -3,7 +3,7 @@
   "id": "muxai",
   "name": "MuxAI",
   "version": "0.27.2",
-  "description": "Interface web façon ChatGPT pour piloter Claude Code, Codex, Ollama et les API compatibles OpenAI : projets, agents, appareils reliés, outils MCP.",
+  "description": "Interface web façon ChatGPT pour piloter Claude Code, Codex, Ollama et les API compatibles OpenAI : projets, agents, appareils reliés, outils MCP, mode vocal.",
   "icon": "chat",
   "repository": "https://github.com/Nesaris/MuxAI",
   "replaces": [
@@ -43,7 +43,7 @@
     "remove": { "method": "DELETE", "path": "/api/hub/comptes/{{params.id}}" }
   },
   "api": { "baseUrl": "{{service.url}}", "auth": { "type": "none" } },
-  "capabilities": { "provides": [], "requires": [], "accepts": ["llm.chat"] },
+  "capabilities": { "provides": [], "requires": [], "accepts": ["llm.chat", "voice.stt", "voice.tts"] },
   "triggers": [],
   "actions": [],
   "probes": [
@@ -56,5 +56,5 @@
     "capAdd": [],
     "egress": ["claude.ai", "api.anthropic.com", "chatgpt.com", "api.openai.com", "github.com", "api.github.com", "registry.npmjs.org", "api.telegram.org"]
   },
-  "ai": { "exposeActions": false, "hints": "MuxAI est une interface de conversation : elle lance Claude Code et Codex dans son propre conteneur et n'expose aucune action au Hub. Ses comptes se gèrent depuis le Hub (Comptes services) ; les comptes des IA et l'accès GitHub se règlent dans MuxAI." }
+  "ai": { "exposeActions": false, "hints": "MuxAI est une interface de conversation : elle lance Claude Code et Codex dans son propre conteneur et n'expose aucune action au Hub. Avec VOX installé, elle a un mode vocal (web et messages vocaux Telegram) : redéployer MuxAI après avoir installé VOX. Ses comptes se gèrent depuis le Hub (Comptes services) ; les comptes des IA et l'accès GitHub se règlent dans MuxAI." }
 }

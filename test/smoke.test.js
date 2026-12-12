@@ -27,6 +27,7 @@ test('le manifeste du Hub suit la version du paquet', () => {
   assert.equal(hub.version, paquet.version);
   assert.equal(hub.config.find(c => c.key === 'IMAGE_TAG').default, paquet.version);
   assert.equal(JSON.parse(fs.readFileSync(path.join(racine, 'nouveautes.json'), 'utf8'))[0].version, paquet.version);
+  assert.ok(hub.description.length <= 160, 'le Hub refuse une description de plus de 160 caractères');
 });
 
 test('en local, le premier compte se crée sans jeton', async () => {
