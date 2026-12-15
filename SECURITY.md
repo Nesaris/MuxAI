@@ -251,3 +251,7 @@ No control changes status. The gitleaks check of 0.24.0 stopped on `test/publica
 ## Follow-up 2026-12-15 (0.29.5): binary names on text files
 
 - A ```` ```file: ```` block from an AI without file tools is always stored as text. When its name ends in a binary type (.zip, .pdf, .png, .exe…), `.txt` is added, as was already done for `.html`: a model cannot hand the user a file whose name misstates its type, and the download keeps the existing text/attachment headers. Same size and count limits as before.
+
+## Follow-up 2026-12-15 (0.29.6): Ollama request fitted to the context
+
+- Requests to an Ollama connector are cut to fit its context before they are sent (32768 tokens by default, `MUXAI_OLLAMA_CTX` to change it, 8192 minimum), with a prudent estimate of 2.5 characters per token and 2048 tokens kept for the reply. Oldest messages go first; then the longest message is shortened in its middle with a visible note. Nothing new is sent and nothing is stored: only the copy sent to the model is shorter. This removes a failure mode where a long conversation made every later message fail.

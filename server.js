@@ -576,15 +576,38 @@ async function withResume(job, attempt) {
 
 /* Ollama keeps a small context window unless told otherwise and silently drops the start of a longer prompt (the
    instructions, an attached file): a long conversation asks for a window that fits it, up to 32k tokens. */
+/* An Ollama server often has a fixed context (32768 tokens for a llama.cpp backend started with -c): the request is
+   cut to fit, with a prudent estimate of 2.5 characters per token and room left for the reply. The oldest messages go
+   first, then the longest one is shortened in its middle; the system prompt and the last message stay as long as
+   anything else can go. */
+const OLLAMA_CTX_MAX = Math.max(8192, Number(process.env.MUXAI_OLLAMA_CTX) || 32768), OLLAMA_REPONSE = 2048, CAR_PAR_JETON = 2.5;
+const tailleMsgs = messages => messages.reduce((n, m) => n + String(m.content || '').length, 0);
+function ajusterOllama(messages, ctxMax = OLLAMA_CTX_MAX) {
+  const budget = Math.floor((ctxMax - OLLAMA_REPONSE) * CAR_PAR_JETON);
+  let out = messages.slice();
+  if (tailleMsgs(out) <= budget) return out;
+  const debut = out[0] && out[0].role === 'system' ? 1 : 0;
+  let coupe = false;
+  while (tailleMsgs(out) > budget && out.length - debut > 1) { out.splice(debut, 1); coupe = true; }
+  if (coupe && out[debut] && out[debut].role === 'assistant') out.splice(debut, 1);
+  if (coupe && out.length - debut > 1) out.splice(debut, 0, { role: 'user', content: '[Earlier messages of this conversation omitted]' }, { role: 'assistant', content: 'OK.' });
+  for (let n = 0; tailleMsgs(out) > budget && n < 8; n++) {
+    let k = 0;
+    out.forEach((m, j) => { if (String(m.content || '').length > String(out[k].content || '').length) k = j; });
+    const t = String(out[k].content || ''), trop = tailleMsgs(out) - budget + 200, garde = Math.max(0, t.length - trop);
+    if (garde < 400) { out[k] = { ...out[k], content: t.slice(0, 400) + '\n[… cut by MuxAI: too long for the context of this model …]' }; continue; }
+    out[k] = { ...out[k], content: t.slice(0, Math.ceil(garde / 2)) + '\n\n[… ' + (t.length - garde) + ' characters cut by MuxAI to fit the context of this model …]\n\n' + t.slice(t.length - Math.floor(garde / 2)) };
+  }
+  return out;
+}
 function contexteOllama(messages) {
-  const car = messages.reduce((n, m) => n + String(m.content || '').length, 0);
-  const jetons = Math.ceil(car / 3) + 2048;
-  return jetons <= 4096 ? 0 : Math.min(32768, Math.ceil(jetons / 4096) * 4096);
+  const jetons = Math.ceil(tailleMsgs(messages) / CAR_PAR_JETON) + OLLAMA_REPONSE;
+  return jetons <= 4096 ? 0 : Math.min(OLLAMA_CTX_MAX, Math.ceil(jetons / 4096) * 4096);
 }
 const drivers = {
   async ollama(job) {
     if (!job.model) throw new Error('Pick a model for this connector');
-    const messages = chatMessages(job), ctx = contexteOllama(messages);
+    const messages = ajusterOllama(chatMessages(job)), ctx = contexteOllama(messages);
     const r = await fetch(baseUrl(job.provider) + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders(job.provider) }, body: JSON.stringify({ model: job.model, messages, stream: true, ...(ctx ? { options: { num_ctx: ctx } } : {}) }), signal: job.signal });
     if (!r.ok) throw await failText(r, 'Ollama');
     for await (const l of lines(r.body)) {

@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.29.6",
+    "date": "2026-12-15",
+    "points": [
+      "An Ollama connector whose server has a fixed context (32768 tokens, like the Hub AI) no longer fails with « request exceeds the available context size » on a long conversation: MuxAI drops the oldest messages first, then shortens the longest one in its middle, so the request always fits."
+    ]
+  },
+  {
     "version": "0.29.5",
     "date": "2026-12-15",
     "points": [
