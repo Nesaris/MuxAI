@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.29.0",
+    "date": "2026-12-15",
+    "points": [
+      "Built-in browser: on a linked machine with Chrome, Edge or Chromium, the AI can now browse for you — open a site, read it, click, fill in forms, scroll, check a page it built at phone size, take screenshots.",
+      "You watch it live: the browser opens next to the conversation (full screen on a phone) as soon as the AI uses it, with the address bar, back and reload. The globe button in the top bar shows or hides it.",
+      "Take control at any time: click, scroll or type in the page yourself (to sign in, or accept a cookie banner), then hand it back to the AI. Sending a new message hands it back too. The AI is told never to type passwords for you.",
+      "Linked machines get the browser with the new agent (version 8): run the install command of the device again.",
+      "Sources: when the AI cites the web, the list of sources at the end of its answer becomes a small Sources button with a globe; click it to unfold the links.",
+      "Drag and drop: drop files anywhere on a conversation to attach them to your message.",
+      "Ollama and API connectors now read what you attach: a .zip archive is opened (its file list plus the text and code files inside), code files of any kind are read, and Ollama gets a context window large enough for them instead of silently cutting the start of the message."
+    ]
+  },
+  {
     "version": "0.28.0",
     "date": "2026-12-12",
     "points": [

@@ -12,11 +12,11 @@ const racine = path.join(__dirname, '..');
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
 // Fake Ollama: answers what the test put in `reponse`, and remembers the system prompt it got.
-let reponse = '', systeme = '', echanges = [];
+let reponse = '', systeme = '', echanges = [], corpsOllama = {};
 const ollama = http.createServer((rq, rs) => {
   let b = ''; rq.on('data', d => { b += d; }); rq.on('end', () => {
     if (rq.url === '/api/tags') { rs.writeHead(200, { 'Content-Type': 'application/json' }); return rs.end(JSON.stringify({ models: [{ name: 'essai' }] })); }
-    const j = JSON.parse(b || '{}'); echanges = (j.messages || []).filter(m => m.role !== 'system'); systeme = ((j.messages || []).find(m => m.role === 'system') || {}).content || '';
+    const j = JSON.parse(b || '{}'); corpsOllama = j; echanges = (j.messages || []).filter(m => m.role !== 'system'); systeme = ((j.messages || []).find(m => m.role === 'system') || {}).content || '';
     rs.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
     rs.end(JSON.stringify({ message: { content: reponse } }) + '\n' + JSON.stringify({ done: true }) + '\n');
   });
@@ -163,4 +163,36 @@ test('suivi de progression : un bloc plan devient titre et étapes, gardé avec 
   // Junk is dropped: no step, no plan; 20 steps at most.
   reponse = '```plan\nTitre seul\n```'; assert.equal((await message(conv, 'a')).plan, undefined);
   reponse = '```plan\nLong\n' + Array.from({ length: 30 }, (_, i) => `[ ] étape ${i}`).join('\n') + '\n```'; assert.equal((await message(conv, 'b')).plan.etapes.length, 20);
+});
+
+// A .zip made here: stored and deflated entries, a folder, a binary file and macOS clutter.
+function zip(entrees) {
+  const zlib = require('node:zlib'); const locs = [], cent = []; let o = 0;
+  for (const [nom, contenu, deflate] of entrees) {
+    const d = Buffer.from(contenu), c = deflate ? zlib.deflateRawSync(d) : d, n = Buffer.from(nom);
+    const l = Buffer.alloc(30); l.writeUInt32LE(0x04034b50, 0); l.writeUInt16LE(deflate ? 8 : 0, 8); l.writeUInt32LE(c.length, 18); l.writeUInt32LE(d.length, 22); l.writeUInt16LE(n.length, 26);
+    const h = Buffer.alloc(46); h.writeUInt32LE(0x02014b50, 0); h.writeUInt16LE(deflate ? 8 : 0, 10); h.writeUInt32LE(c.length, 20); h.writeUInt32LE(d.length, 24); h.writeUInt16LE(n.length, 28); h.writeUInt32LE(o, 42);
+    locs.push(l, n, c); cent.push(h, n); o += 30 + n.length + c.length;
+  }
+  const cd = Buffer.concat(cent), e = Buffer.alloc(22); e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(entrees.length, 8); e.writeUInt16LE(entrees.length, 10); e.writeUInt32LE(cd.length, 12); e.writeUInt32LE(o, 16);
+  return Buffer.concat([...locs, cd, e]);
+}
+
+test('pièces jointes pour Ollama : un .zip est lu (liste + fichiers texte), un fichier de code aussi, le contexte suit', async () => {
+  const conv = (await req('POST', '/api/conversations', {})).corps;
+  const archive = zip([['cineva/', '', false], ['cineva/README.md', '# Cineva\nA movie night planner.', true], ['cineva/package.json', '{"name":"cineva"}', false],
+    ['cineva/logo.png', PNG, false], ['__MACOSX/cineva/._README.md', 'x', false], ['cineva/src/app.kt', 'fun main() = println("hi")', true]]);
+  reponse = 'vu';
+  await envoyer(conv, { content: 'À quoi sert cette app ?', files: [{ name: 'Cineva.zip', data: archive.toString('base64') }, { name: 'outil.py', data: Buffer.from('print("bonjour")').toString('base64') }] });
+  const u = echanges.at(-1).content;
+  assert.match(u, /\[Attached file: Cineva\.zip, a zip archive of 5 files\]/);
+  assert.match(u, /- cineva\/logo\.png \(\d+ bytes\)/);
+  assert.match(u, /File cineva\/README\.md:\n````\n# Cineva\nA movie night planner\./);
+  assert.match(u, /File cineva\/src\/app\.kt:/);
+  assert.doesNotMatch(u, /File cineva\/logo\.png:|File __MACOSX/);
+  assert.match(u, /\[Attached file: outil\.py\]\n````\nprint\("bonjour"\)/);
+  assert.doesNotMatch(u, /not readable/);
+  assert.equal(corpsOllama.options, undefined, 'a short prompt keeps the default window');
+  await envoyer(conv, { content: 'Et ce long texte ?', files: [{ name: 'long.txt', data: Buffer.from('mot '.repeat(15000)).toString('base64') }] });
+  assert.ok(corpsOllama.options.num_ctx >= 16384 && corpsOllama.options.num_ctx <= 32768, String(corpsOllama.options.num_ctx));
 });

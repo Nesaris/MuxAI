@@ -170,6 +170,24 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 .md h2,.md h3,.md h4,.md h5{margin:22px 0 8px;line-height:1.25;font-weight:600}
 .md h2{font-size:22px}.md h3{font-size:18px}.md h4,.md h5{font-size:15px}
 .md ul,.md ol{padding-left:22px}.md li{margin:3px 0}
+.depot{position:fixed;inset:10px;z-index:90;display:grid;place-items:center;border:2px dashed var(--acc,#6ea8ff);border-radius:18px;background:rgba(0,0,0,.55);pointer-events:none;opacity:0;transition:opacity .12s}
+.depot.on{opacity:1}
+.depot>div{display:flex;flex-direction:column;align-items:center;gap:10px;padding:22px 30px;border-radius:14px;background:var(--bg,#111);border:1px solid var(--line);font-size:15px}
+.depot svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.6}
+.depot small{opacity:.6;font-size:13px}
+.src{margin:10px 0 0}
+.src>summary{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px 0 9px;border:1px solid var(--line);border-radius:999px;font-size:13px;color:var(--mut,#9aa0a6);cursor:pointer;list-style:none;user-select:none}
+.src>summary::-webkit-details-marker{display:none}
+.src>summary:hover,.src[open]>summary{background:var(--hover);color:inherit}
+.src>summary svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8}
+.src>summary b{font-weight:500;opacity:.7}
+.src ol{margin:8px 0 0;padding:0;list-style:none;display:grid;gap:2px}
+.src li{margin:0}
+.src a{display:flex;gap:8px;align-items:baseline;padding:5px 8px;border-radius:8px;text-decoration:none;color:inherit;font-size:14px;min-width:0}
+.src a:hover{background:var(--hover)}
+.src a>i{font-style:normal;opacity:.55;flex:none;font-size:12px}
+.src a>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.src a>small{opacity:.55;flex:none;font-size:12px;margin-left:auto}
 .md code{font-family:var(--mono);font-size:.88em;background:#1a1a1a;border-radius:5px;padding:1px 5px}
 .md pre{position:relative;background:#0f0f0f;border:1px solid var(--line);border-radius:12px;padding:32px 14px 12px;overflow:auto}
 .md pre code{background:none;padding:0;font-size:13px;line-height:1.5;white-space:pre}
@@ -327,6 +345,27 @@ code.inl{font:13px var(--mono);background:#1a1a1a;border-radius:5px;padding:2px 
 .so .sf,.so .su summary{display:flex;align-items:center;gap:10px;width:100%;height:40px;padding:0 8px;border-radius:10px;color:var(--text);font-size:13.5px;text-align:left;cursor:pointer;list-style:none}
 .so .su summary::-webkit-details-marker{display:none}.so .su summary .chev{width:16px;height:16px;color:var(--muted)}.so .su[open] summary .chev{transform:rotate(180deg)}.so .su .sf{padding-left:20px}
 @media (hover:hover){.so .sf:hover,.so .su summary:hover{background:var(--hover)}.so .art .pv:hover{opacity:.92}}
+.nv{flex:0 0 min(46%,760px);display:flex;flex-direction:column;min-height:0;min-width:0;border-left:1px solid var(--line);background:var(--side)}
+.nv .nh{display:flex;align-items:center;gap:4px;height:48px;padding:0 8px 0 10px;flex:none}
+.nv .nh .ib{flex:none}.nv .nh .ib.off{opacity:.3;pointer-events:none}
+.nv .nu{flex:1;min-width:0;height:32px;padding:0 12px;border-radius:9px;border:1px solid var(--line);background:var(--main);color:var(--text);font-size:13px}
+.nv .nu:focus{outline:none;border-color:#3a3a3a}
+.nv .nm{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 12px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:12.5px;color:var(--muted);flex:none}
+.nv .nm i{width:8px;height:8px;border-radius:50%;background:var(--blue);flex:none}.nv .nm.user i{background:var(--ok)}.nv .nm.ia.act i{animation:nvp 1.2s ease-in-out infinite}
+.nv .nm span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nv .nm .btn{height:28px;padding:0 10px;font-size:12.5px}
+@keyframes nvp{50%{opacity:.35}}
+.nv .nf{flex:1;min-height:0;overflow:auto;display:flex;align-items:flex-start;justify-content:center;padding:12px;background:#111}
+.nv .nf img{display:block;max-width:100%;height:auto;border-radius:6px;box-shadow:0 0 0 1px var(--line);background:#fff;cursor:pointer;outline:none}
+.nv .nf img:focus-visible{box-shadow:0 0 0 2px #0a84ff}
+.nv .nf.phone img,.nv .nf.tablet img{max-height:100%;width:auto}
+.nv .nf .vide{margin:auto;max-width:300px;text-align:center;color:var(--muted);font-size:13.5px;line-height:1.5}
+.nv .nk{display:flex;gap:6px;padding:8px 10px;border-top:1px solid var(--line);flex:none}
+.nv .nk input{flex:1;min-width:0;height:34px;padding:0 12px;border-radius:9px;border:1px solid var(--line);background:var(--main);color:var(--text);font-size:13.5px}
+.nv .nk .btn{height:34px;padding:0 10px;font-size:12.5px}
+.nvb{position:relative}.nvb.on{background:var(--pill);color:var(--text)}.nvb b{position:absolute;top:6px;right:6px;width:7px;height:7px;border-radius:50%;background:var(--blue)}
+@media (max-width:820px){.nv{position:fixed;inset:0;z-index:60;flex:none;border:0;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}.nv .nf{padding:8px}}
+@media (prefers-reduced-motion:reduce){.nv .nm.ia.act i{animation:none}}
 .so .si{flex:none;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;color:#6aa3f5;background:rgba(106,163,245,.14)}.so .si svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .so .sn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.so .sx,.so .su summary .sx{flex:none;color:var(--muted);font:600 10.5px var(--mono)}
 .so .svide{color:var(--muted);font-size:13px;line-height:1.5;padding:8px}.so .sm2{font-size:13px;margin:6px 8px}
@@ -1498,6 +1537,43 @@ async function apercu(f, url) {
   } catch (e) { put(corps, h('p', {}, e.message)); }
 }
 /* What the AI wrote for MuxAI (a ```image request, the page of a design) is shown as a short line, not as code. */
+/* A « Sources » list at the end of an answer becomes a small chip (globe + Sources) that unfolds the links. */
+const RE_SOURCES = /^\s{0,3}(?:#{1,6}\s*)?(?:\*\*|__)?\s*(?:sources?|références?|references?|fuentes|quellen|fontes|fonti)\s*(?:\*\*|__)?\s*:?\s*(?:\*\*|__)?\s*$/i;
+function sourcesDe(t) {
+  const L = String(t || '').split('\n');
+  let k = L.length - 1; while (k >= 0 && !L[k].trim()) k--;
+  const liens = [];
+  for (let i = k; i >= 0; i--) {
+    const l = L[i];
+    if (RE_SOURCES.test(l)) {
+      if (!liens.length) return null;
+      return { corps: L.slice(0, i).join('\n').replace(/\n\s*(?:-{3,}|\*{3,}|_{3,})\s*$/, '').trimEnd(), liens: liens.reverse() };
+    }
+    if (!l.trim()) continue;
+    const u = /\]\((https?:\/\/[^\s)]+)\)|<(https?:\/\/[^\s>]+)>|(https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"»])/.exec(l);
+    if (!u) return null;
+    const url = u[1] || u[2] || u[3];
+    const md = /\[([^\]\n]+)\]\(https?:/.exec(l);
+    let titre = (md ? md[1] : l.replace(u[0], ''))
+      .replace(/^\s*(?:[-*+]|\d{1,3}[.)])\s+/, '').replace(/^\s*\[(\d{1,3})\]\s*/, '').replace(/[*_`]/g, '')
+      .replace(/\s*[—–:\-|(,;]\s*$/, '').replace(/^\s*[—–:\-|]\s*/, '').trim();
+    const n = (/^\s*(?:[-*+]\s+)?\[(\d{1,3})\]/.exec(l) || /^\s*(\d{1,3})[.)]\s/.exec(l) || [])[1];
+    let hote = ''; try { hote = new URL(url).hostname.replace(/^www\./, ''); } catch { return null; }
+    liens.push({ url, titre: titre || hote, hote, n });
+    if (liens.length > 40) return null;
+  }
+  return null;
+}
+// Unfolded lists stay unfolded when the conversation is drawn again.
+const SRC_OUVERTES = new Set();
+document.addEventListener('toggle', e => { const d = e.target; if (d.classList && d.classList.contains('src')) SRC_OUVERTES[d.open ? 'add' : 'delete'](d.dataset.cle); }, true);
+function mdSources(t) {
+  const s = sourcesDe(t);
+  if (!s) return md(t);
+  const li = s.liens.map((x, i) => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer" title="${esc(x.url)}"><i>${esc(x.n || String(i + 1))}</i><span>${esc(x.titre)}</span>${x.titre !== x.hote ? `<small>${esc(x.hote)}</small>` : ''}</a></li>`).join('');
+  const cle = s.liens.map(x => x.url).join(' ');
+  return md(s.corps) + `<details class="src" data-cle="${esc(cle)}"${SRC_OUVERTES.has(cle) ? ' open' : ''}><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${P.globe}"/></svg>Sources <b>${s.liens.length}</b></summary><ol>${li}</ol></details>`;
+}
 function lisible(t, design, enCours) {
   t = String(t || '').replace(/```image[^\n]*\n([\s\S]*?)(?:```|$)/g, (_, j) => { let q = ''; try { q = JSON.parse(j).prompt || ''; } catch { q = enCours ? '' : j.trim(); } return `\n\n*Image demandée${q ? ' : ' + q.replace(/[*_`]/g, '') : '…'}*\n\n`; });
   t = t.replace(/```questions[^\n]*\n[\s\S]*?(```|$)/g, (_, fin) => (fin ? '' : '\n\n*Préparation des questions…*\n\n'));
@@ -1561,7 +1637,7 @@ function messageNode(m, last) {
         ib('pen', 'Modifier le message', () => { S.editMsg = m.id; renderMain(); const t = $('.uedit textarea'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } }, 'sm')));
   }
   return h('div', { class: 'a' }, who(m), planNode(m.plan, { duree: m.duree }), toolsNode(m.tools),
-    m.content && h('div', { class: 'md', html: md(lisible(m.content, S.cur && S.cur.conv.design)) }),
+    m.content && h('div', { class: 'md', html: mdSources(lisible(m.content, S.cur && S.cur.conv.design)) }),
     filesNode(m),
     (() => { const qs = m.content && questionsDe(m.content); if (!qs) return null; const cle = S.cur.conv.id + ':' + (m.id || m.ts);
       return last && !(S.qz && S.qz.cle === cle && S.qz.envoye) ? questionnaireNode(qs, cle) : h('div', { class: 'dzlab' }, icon('check'), `${qs.length} question${qs.length > 1 ? 's' : ''} posée${qs.length > 1 ? 's' : ''}`); })(),
@@ -1892,7 +1968,7 @@ function planNode(plan, o = {}) {
 }
 function liveNode() {
   const l = S.live, last = l.tools.at(-1);
-  return h('div', { class: 'a', id: 'live' }, who(l.head), planNode(l.plan, { debut: l.debut || Date.now(), outil: last }), toolsNode(l.tools), h('div', { class: 'md', html: md(lisible(l.text, S.cur && S.cur.conv.design, true)) }),
+  return h('div', { class: 'a', id: 'live' }, who(l.head), planNode(l.plan, { debut: l.debut || Date.now(), outil: last }), toolsNode(l.tools), h('div', { class: 'md', html: mdSources(lisible(l.text, S.cur && S.cur.conv.design, true)) }),
     h('div', { class: 'status' }, h('i'), last ? `${last.name} ${last.detail}`.slice(0, 90) : l.text ? 'Écriture…' : l.head && l.head.providerType === 'image' ? 'Génération de l’image…' : 'En attente de la réponse…'));
 }
 let rafLive = 0;
@@ -2204,11 +2280,12 @@ function renderMain() {
         h('button', { type: 'button', class: dz.voir ? 'on' : '', 'aria-pressed': String(dz.voir), onclick: () => { dz.voir = true; renderMain(); } }, 'Aperçu')))(dzDe(conv)),
       (conv ? conv.incognito : S.draftIncognito) && h('span', { class: 'tag incog', title: 'Ni historique ni mémoire : effacée quand tu la quittes' }, icon('ghost'), 'Incognito'),
       conv && !conv.incognito && !(conv.design && mobile()) && ib('share', 'Partager la conversation', () => partagerConv(conv)),
+      navBouton(conv),
       conv && (n => h('button', { class: 'sot' + (S.sorties ? ' on' : ''), type: 'button', title: S.sorties ? 'Fermer les sorties' : 'Afficher les sorties', 'aria-label': 'Sorties', 'aria-pressed': String(!!S.sorties), onclick: () => { S.sorties = !S.sorties; soPlus = false; store.set('muxai.sorties', S.sorties); renderMain(); } }, icon('sorties'), n > 0 && h('span', {}, String(n))))(sortiesDe(conv).n),
       conv && !(conv.design && mobile()) && ib('save', 'Exporter en Markdown', () => exportConv())),
     conv ? h('div', { class: 'corps' }, h('div', { class: 'cc' },
       conv.design ? h('div', { class: 'split' + (dzDe(conv).voir ? ' voir' : '') }, h('div', { class: 'left' }, chatNode(), dockNode()), canvasNode(conv)) : [chatNode(), dockNode()]),
-      S.sorties && sortiesNode(conv))
+      S.sorties && sortiesNode(conv), NV.ouvert && NV.conv === conv.id && navNode(conv))
       : h('div', { class: 'home' + (proj && projConvs.length ? ' proj' : '') }, h('div', {},
           h('h2', {}, !S.providers.length ? 'Il manque un connecteur' : S.draftDesign ? 'Que veux-tu dessiner ?' : S.draftIncognito ? 'Discussion incognito' : proj ? proj.name : agent ? agent.name : 'On commence par quoi ?'),
           S.providers.length > 0 && S.draftIncognito && h('p', {}, 'Elle n’apparaît pas dans l’historique, n’utilise pas la mémoire et est effacée quand tu la quittes.'),
@@ -2219,6 +2296,7 @@ function renderMain() {
             projConvs.map(c => h('button', { class: 'pc', type: 'button', onclick: () => openConv(c.id) }, h('span', { class: 't' }, c.title || 'Nouveau chat'),
               attendAction(c.id) ? h('span', { class: 'attend', title: 'Attend ta validation' }) : c.running ? h('span', { class: 'run', title: 'Réponse en cours' }) : h('span', { class: 'd' }, quand(c.updatedAt))))))),
     h('div', { class: 'menu', id: 'menu' }));
+  if (conv) { navPour(conv); navPeindre(); }
   if (conv) { const sc = $('#chat'); sc.scrollTop = sc.scrollHeight; }
   if (draft) input.dispatchEvent(new Event('input'));
   majEnvoi();
@@ -2226,6 +2304,114 @@ function renderMain() {
   if (k) loadModels(k.providerId);
 }
 
+/* ───────── Built-in browser ─────────
+   The AI drives a real browser on its machine (muxai-nav); here the owner sees it live, next to the chat (full screen
+   on a phone), and can take control: click in the page, scroll, type, change the address. Sending a new message hands
+   it back to the AI. Only the last frame travels, as a JPEG. */
+const NV = { conv: null, etat: { actif: false }, possible: false, ouvert: false, ferme: false, tick: 0, texte: '', molette: 0 };
+const NV_TAILLES = { desktop: [1280, 800], tablet: [820, 1180], phone: [390, 844] };
+function navPour(conv) {
+  if (NV.conv === conv.id) return;
+  Object.assign(NV, { conv: conv.id, etat: { actif: false }, possible: false, ouvert: false, ferme: false });
+  api('GET', `/api/conversations/${conv.id}/navigateur?image=0`).then(j => {
+    if (NV.conv !== conv.id) return;
+    const { possible, ...etat } = j; NV.possible = !!possible; NV.etat = etat;
+    if (S.view === 'chat' && S.cur && S.cur.conv.id === conv.id && $('.bar')) renderMain();
+  }).catch(() => {});
+}
+async function navImage(frais) {
+  const id = NV.conv; if (!id || !NV.etat.actif) return;
+  try {
+    const j = frais ? await api('POST', `/api/conversations/${id}/navigateur`, { action: 'voir' }) : await api('GET', `/api/conversations/${id}/navigateur?depuis=${NV.etat.image ? NV.etat.ts || 0 : 0}`);
+    if (NV.conv !== id) return;
+    const { possible, ...etat } = j; NV.etat = { ...NV.etat, ...etat }; navPeindre();
+  } catch {}
+}
+async function navAction(corps) {
+  const id = NV.conv; if (!id) return;
+  NV.occupe = (NV.occupe || 0) + 1; navPeindre();
+  try {
+    const j = await api('POST', `/api/conversations/${id}/navigateur`, corps);
+    if (NV.conv === id) { const { possible, ...etat } = j; NV.etat = { ...NV.etat, ...etat }; }
+  } catch (e) { toast(e.message); }
+  NV.occupe--; navPeindre();
+}
+function navOuvrir(ouvrir = !NV.ouvert) {
+  NV.ouvert = ouvrir; NV.ferme = !ouvrir;
+  renderMain();
+  if (ouvrir) navImage(!S.live);
+}
+// While the panel is open: the AI's frames as they come (no work for the machine), or a fresh one every 3 s otherwise.
+setInterval(() => {
+  if (!NV.ouvert || document.hidden || !NV.etat.actif || NV.occupe || S.view !== 'chat' || !S.cur || S.cur.conv.id !== NV.conv) return;
+  NV.tick++;
+  const ia = S.live && S.live.convId === NV.conv && NV.etat.main !== 'user';
+  if (ia) navImage(false); else if (NV.tick % 3 === 0) navImage(true);
+}, 1000);
+function navEvenement(ev) {
+  if (ev.ferme) { NV.etat = { actif: false }; return navPeindre(); }
+  NV.etat = { ...NV.etat, actif: true, url: ev.url, titre: ev.titre, main: ev.main };
+  NV.possible = true;
+  if (!NV.ouvert && !NV.ferme) { NV.ouvert = true; renderMain(); }
+  else if (!NV.ouvert) { const b = $('.nvb'); if (b && !b.querySelector('b')) b.append(h('b')); }
+  navImage(false);
+}
+function navBouton(conv) {
+  if (!conv || !(NV.possible || NV.etat.actif)) return null;
+  const b = h('button', { class: 'ib nvb' + (NV.ouvert ? ' on' : ''), type: 'button', title: NV.ouvert ? 'Fermer le navigateur' : 'Navigateur', 'aria-label': 'Navigateur', 'aria-pressed': String(NV.ouvert), onclick: () => navOuvrir() }, icon('globe'));
+  if (NV.etat.actif && !NV.ouvert) b.append(h('b'));
+  return b;
+}
+const navCoords = (e, img) => [Math.round(e.offsetX * img.naturalWidth / img.clientWidth), Math.round(e.offsetY * img.naturalHeight / img.clientHeight)];
+const NV_TOUCHES = new Set(['Enter', 'Tab', 'Escape', 'Backspace', 'Delete', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End']);
+function navNode(conv) {
+  const allerA = v => { v = v.trim(); if (!v) return; if (!/^https?:\/\//i.test(v)) v = (/^(localhost|127\.|\[::1\])/i.test(v) ? 'http://' : 'https://') + v; navAction({ action: 'ouvrir', url: v }); };
+  const url = h('input', { class: 'nu', id: 'nvu', type: 'text', inputmode: 'url', autocomplete: 'off', spellcheck: false, placeholder: 'Adresse (https://…)', 'aria-label': 'Adresse de la page', value: NV.etat.url || '',
+    onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); allerA(e.target.value); e.target.blur(); } }, onfocus: e => e.target.select() });
+  const champ = h('input', { type: 'text', autocomplete: 'off', placeholder: 'Taper dans la page…', 'aria-label': 'Texte à taper dans la page',
+    onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); const t = e.target.value; e.target.value = ''; navAction({ action: 'taper', texte: t, entree: true }); } } });
+  const envoyer = () => { const t = champ.value; if (!t) return; champ.value = ''; navAction({ action: 'taper', texte: t }); };
+  return h('div', { class: 'nv', id: 'nv', role: 'region', 'aria-label': 'Navigateur' },
+    h('div', { class: 'nh' },
+      ib('left', 'Page précédente', () => navAction({ action: 'retour' }), 'nvr'),
+      ib('redo', 'Recharger', () => navAction({ action: 'recharger' }), 'nvr'),
+      url,
+      ib('screen', 'Taille de la page', () => { const o = ['desktop', 'tablet', 'phone'], i = o.indexOf(NV.etat.taille || 'desktop'); navAction({ action: 'taille', taille: o[(i + 1) % 3] }); }, 'nvr nvt'),
+      ib('x', 'Fermer le panneau', () => navOuvrir(false))),
+    h('div', { class: 'nm', id: 'nvm' }),
+    h('div', { class: 'nf', id: 'nvf' }),
+    h('div', { class: 'nk', id: 'nvk' }, champ,
+      h('button', { class: 'btn', type: 'button', onclick: envoyer }, 'Taper'),
+      h('button', { class: 'btn', type: 'button', title: 'Touche Entrée', onclick: () => navAction({ action: 'touche', touche: 'Enter' }) }, 'Entrée')));
+}
+function navPeindre() {
+  const nv = $('#nv'); if (!nv) { const b = $('.nvb'); if (b && NV.etat.actif && !NV.ouvert && !b.querySelector('b')) b.append(h('b')); return; }
+  const e = NV.etat, actif = !!e.actif, user = e.main === 'user', ia = !!(S.live && S.live.convId === NV.conv);
+  const u = $('#nvu'); if (u && document.activeElement !== u) u.value = e.url || '';
+  nv.querySelectorAll('.nvr').forEach(b => b.classList.toggle('off', !actif));
+  const t = nv.querySelector('.nvt'); if (t) put(t, icon(e.taille === 'phone' ? 'phone' : e.taille === 'tablet' ? 'tablet' : 'screen'));
+  const m = $('#nvm');
+  m.className = 'nm ' + (user ? 'user' : 'ia') + (ia && !user ? ' act' : '');
+  put(m, h('i'), h('span', {}, !actif ? 'Navigateur fermé' : NV.occupe ? 'Chargement…' : user ? 'Tu as la main : clique, fais défiler et tape dans la page' : ia ? 'L’IA pilote le navigateur' : (e.titre || 'Navigateur prêt')),
+    actif && h('button', { class: 'btn', type: 'button', onclick: () => api('POST', `/api/conversations/${NV.conv}/navigateur`, { action: 'main', prendre: !user }).then(j => { NV.etat.main = j.main; navPeindre(); }).catch(x => toast(x.message)) }, user ? 'Rendre la main à l’IA' : 'Prendre la main'));
+  const f = $('#nvf'); f.className = 'nf ' + (e.taille || 'desktop');
+  $('#nvk').hidden = !actif;
+  if (!actif) return put(f, h('div', { class: 'vide' }, 'Le navigateur s’ouvre quand l’IA en a besoin. Tu peux aussi saisir une adresse ci-dessus.'));
+  let img = f.querySelector('img');
+  if (!img) {
+    img = h('img', { alt: 'Page affichée par le navigateur', tabindex: 0, draggable: false,
+      onclick: ev => { img.focus(); const [x, y] = navCoords(ev, img); navAction({ action: 'cliquer', x, y }); },
+      onwheel: ev => { ev.preventDefault(); NV.molette += ev.deltaY; clearTimeout(NV.tm); NV.tm = setTimeout(() => { const dy = Math.round(NV.molette); NV.molette = 0; if (dy) navAction({ action: 'defiler', dy }); }, 180); },
+      onkeydown: ev => {
+        if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+        if (NV_TOUCHES.has(ev.key)) { ev.preventDefault(); clearTimeout(NV.tt); if (NV.texte) { const t = NV.texte; NV.texte = ''; navAction({ action: 'taper', texte: t }); } navAction({ action: 'touche', touche: ev.key }); }
+        else if (ev.key.length === 1) { ev.preventDefault(); NV.texte += ev.key; clearTimeout(NV.tt); NV.tt = setTimeout(() => { const t = NV.texte; NV.texte = ''; if (t) navAction({ action: 'taper', texte: t }); }, 300); }
+      } });
+    put(f, img);
+  }
+  if (e.image && img.dataset.ts !== String(e.ts)) { img.src = 'data:image/jpeg;base64,' + e.image; img.dataset.ts = String(e.ts); }
+  img.title = e.titre || '';
+}
 /* ───────── Conversations et flux ───────── */
 async function refreshConvs() {
   S.convs = await api('GET', '/api/conversations'); renderSide();
@@ -2284,6 +2470,7 @@ function onEvent(ev, id) {
   else if (ev.t === 'commands') { const p = providerById(ev.providerId); if (p) p.slash = ev.list; }
   else if (ev.t === 'delta') { S.live.text += ev.text; paintLive(); if (VX.ouvert && VX.suivi === id) vxFlux(S.live.text); }
   else if (ev.t === 'tool') { S.live.tools.push(ev.tool); paintLive(); }
+  else if (ev.t === 'nav') navEvenement(ev);
   else if (ev.t === 'done') { if (VX.ouvert && VX.suivi === id) vxFini(ev.message); S.cur.messages.push(ev.message); if (S.dz && (ev.message.files || []).some(f => f.type === 'text/html')) { Object.assign(S.dz, { grp: null, fid: null, edit: false }); if (mobile()) S.dz.voir = true; } S.live = null; S.ac = null; if (S.view === 'chat') renderMain(); refreshConvs().catch(() => {}); setTimeout(() => { if (S.cur && S.cur.conv.id === id && !S.live) openConv(id); }, 400); }
 }
 async function listen(respPromise, id) {
@@ -2391,6 +2578,25 @@ function joindre(fichiers) {
   }
   renderMain(); const i = $('#input'); if (i) i.focus();
 }
+/* Drag and drop: files dropped anywhere on a conversation join the message being written, like the + button. */
+(() => {
+  let n = 0, voile = null;
+  const fichiers = e => !!e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
+  const cible = () => !!$('#input') && !$('.modal, dialog[open]');
+  const montrer = on => {
+    if (on && !voile) { voile = h('div', { class: 'depot', 'aria-hidden': 'true' }, h('div', {}, icon('clip'), 'Dépose tes fichiers ici', h('small', {}, '10 fichiers, 10 Mo chacun au plus'))); document.body.append(voile); requestAnimationFrame(() => voile && voile.classList.add('on')); }
+    if (!on && voile) { voile.remove(); voile = null; n = 0; }
+  };
+  document.addEventListener('dragenter', e => { if (!fichiers(e)) return; e.preventDefault(); n++; if (cible()) montrer(true); });
+  document.addEventListener('dragover', e => { if (!fichiers(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = cible() ? 'copy' : 'none'; });
+  document.addEventListener('dragleave', e => { if (!fichiers(e)) return; if (--n <= 0) montrer(false); });
+  document.addEventListener('drop', e => {
+    if (!fichiers(e)) return; e.preventDefault(); montrer(false);
+    const f = [...(e.dataTransfer.files || [])];
+    if (f.length && cible()) joindre(f);
+  });
+  window.addEventListener('blur', () => montrer(false));
+})();
 function chipNode(f) {
   const img = /^image\/(png|jpeg|gif|webp)$/.test(f.type);
   const taille = n => n < 1024 ? n + ' o' : n < 1048576 ? Math.round(n / 1024) + ' Ko' : (n / 1048576).toFixed(1) + ' Mo';

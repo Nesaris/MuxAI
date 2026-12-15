@@ -308,10 +308,30 @@ async function preparerFichier(conv, provider, nomBrut, data) {
     ou = await deposerSurAppareil(provider, nom, data, (project && project.cwd) || null);
     note = `[Attached file: ${nom}, saved on this machine at ${ou.chemin}]`;
   } else {
-    const lisible = data.length <= 200 * 1024 && /^(text\/|application\/json)/.test(fichier.type) && !data.includes(0);
-    note = lisible ? `[Attached file: ${nom}]\n\`\`\`\n${data.toString('utf8')}\n\`\`\`` : `[Attached file: ${nom} (${fichier.type}, ${data.length} bytes), not readable by this connector]`;
+    note = noteLisible(nom, fichier.type, data);
   }
   return { nom, fichier, ou, note };
+}
+/* For connectors that only read text (Ollama, OpenAI-compatible APIs): text and code files are given in full, a .zip
+   archive as its list of files plus the text files inside it, within a budget, so the model can work on them. */
+const PJ_TEXTE = 200 * 1024, PJ_ZIP_TEXTE = 96 * 1024;
+const estTexte = d => !d.includes(0) && !d.toString('utf8').includes('\uFFFD');
+const bloc = (titre, d) => `${titre}\n\`\`\`\`\n${d.toString('utf8').replace(/^\uFEFF/, '')}\n\`\`\`\``;
+function noteLisible(nom, type, data) {
+  if (type === 'application/zip' || data.slice(0, 4).toString('hex') === '504b0304') {
+    let entrees = null; try { entrees = lireZip(data, { garder: p => p, total: 16 * 1024 * 1024 }); } catch { entrees = null; }
+    if (entrees) {
+      const textes = entrees.filter(e => e.data.length && e.data.length <= PJ_TEXTE && estTexte(e.data) && !/(^|\/)(__MACOSX|\.git|node_modules)\//.test(e.path) && !/(^|\/)\.DS_Store$/.test(e.path));
+      let reste = PJ_ZIP_TEXTE; const lus = [];
+      for (const e of textes) { if (e.data.length > reste) continue; reste -= e.data.length; lus.push(e); }
+      const liste = entrees.slice(0, 300).map(e => `- ${e.path} (${e.data.length} bytes)`).join('\n') + (entrees.length > 300 ? `\n- … ${entrees.length - 300} more` : '');
+      const omis = textes.length - lus.length;
+      return `[Attached file: ${nom}, a zip archive of ${entrees.length} files]\nFiles in the archive:\n${liste}\n\n` +
+        lus.map(e => bloc(`File ${e.path}:`, e.data)).join('\n\n') + (omis > 0 ? `\n\n(${omis} more text files not included: too large for one message)` : '');
+    }
+  }
+  if (data.length <= PJ_TEXTE && (/^(text\/|application\/json)/.test(type) || estTexte(data))) return bloc(`[Attached file: ${nom}]`, data);
+  return `[Attached file: ${nom} (${type}, ${data.length} bytes), not readable by this connector]`;
 }
 async function joindreFichier(conv, provider, nomBrut, data) {
   if (runs.has(conv.id)) bad('A reply is already running in this conversation', 409);
@@ -540,10 +560,18 @@ async function withResume(job, attempt) {
   }
 }
 
+/* Ollama keeps a small context window unless told otherwise and silently drops the start of a longer prompt (the
+   instructions, an attached file): a long conversation asks for a window that fits it, up to 32k tokens. */
+function contexteOllama(messages) {
+  const car = messages.reduce((n, m) => n + String(m.content || '').length, 0);
+  const jetons = Math.ceil(car / 3) + 2048;
+  return jetons <= 4096 ? 0 : Math.min(32768, Math.ceil(jetons / 4096) * 4096);
+}
 const drivers = {
   async ollama(job) {
     if (!job.model) throw new Error('Pick a model for this connector');
-    const r = await fetch(baseUrl(job.provider) + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders(job.provider) }, body: JSON.stringify({ model: job.model, messages: chatMessages(job), stream: true }), signal: job.signal });
+    const messages = chatMessages(job), ctx = contexteOllama(messages);
+    const r = await fetch(baseUrl(job.provider) + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders(job.provider) }, body: JSON.stringify({ model: job.model, messages, stream: true, ...(ctx ? { options: { num_ctx: ctx } } : {}) }), signal: job.signal });
     if (!r.ok) throw await failText(r, 'Ollama');
     for await (const l of lines(r.body)) {
       let j; try { j = JSON.parse(l); } catch { continue; }
@@ -1142,7 +1170,7 @@ async function skillsGithub(lien) {
   return skillsDepuis(fichiers, `https://github.com/${owner}/${repo}${sous ? `/tree/${ref}/${sous}` : ''}`);
 }
 /** The entries of a .zip / .skill archive (stored or deflated), without any dependency. */
-function lireZip(buf) {
+function lireZip(buf, { garder = cheminSkill, total = 64 * 1024 * 1024 } = {}) {
   let e = buf.length - 22;
   while (e >= 0 && buf.readUInt32LE(e) !== 0x06054b50) e--;
   if (e < 0) bad('Not a zip archive');
@@ -1155,7 +1183,7 @@ function lireZip(buf) {
     if (nom.endsWith('/') || usize > 1024 * 1024) continue;
     const d = loc + 30 + buf.readUInt16LE(loc + 26) + buf.readUInt16LE(loc + 28), brut = buf.slice(d, d + csize);
     let data; try { data = meth === 0 ? brut : meth === 8 ? zlib.inflateRawSync(brut, { maxOutputLength: 1024 * 1024 }) : null; } catch { data = null; }
-    const p = cheminSkill(nom); if (data && p) out.push({ path: p, data });
+    const p = garder(nom); if (data && p) { out.push({ path: p, data }); total -= data.length; if (total <= 0) break; }
   }
   return out;
 }
@@ -1326,6 +1354,9 @@ function histoireCompacte(msgs) {
   return [...(i > 0 ? [{ role: 'user', content: '[Earlier messages of this conversation omitted]' }, { role: 'assistant', content: 'OK.' }] : []), ...garde, msgs.at(-1)];
 }
 // The device agent (version 7 and later) puts muxai-push in the CLI's PATH.
+// The device agent (version 8 and later) drives a browser when the machine has Chrome, Edge or Chromium.
+const navSurAppareil = p => { const d = p.deviceId && db.devices.find(x => x.id === p.deviceId); return !!d && Number((d.info || {}).version) >= 8 && !!(d.info || {}).navigateur; };
+const NAV_NOTE = '# Built-in browser\nYou have a real web browser that the user watches live in this conversation (and can take over), driven with the `muxai-nav` command: `muxai-nav open <url>` · `read` (page text and its numbered elements) · `click <n | "text" | x y>` · `type "text" [--in n] [--enter]` · `key Enter|Tab|Escape|ArrowDown|…` · `scroll [down|up|px]` · `back` · `reload` · `shot [--full]` (saves a PNG and prints its path: read the file to see the page) · `size desktop|tablet|phone` · `theme light|dark` · `js "expression"` · `close`. Use it when the user asks you to browse, look something up on a site, fill a form, or check a web page you built (serve it locally, then open http://localhost:port). Prefer `read` to find what to click; take a `shot` to check layout. Never type a password, a code or a card number the user did not give you for that purpose: when a login, a captcha or a payment is needed, tell the user to take control in the browser panel and end your turn. If a command says the user has control, end your turn and ask them to hand it back.';
 const pousseSurAppareil = p => { const d = p.deviceId && db.devices.find(x => x.id === p.deviceId); return !!d && Number((d.info || {}).version) >= 7; };
 /* « Send now » during a reply: the reply stops, the AI gets the new message in the same session (all it did so far
    is kept), and is told to carry on with its task afterwards. The note goes to the AI only, never into the history. */
@@ -1337,6 +1368,8 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
   const head = { agentName: agent ? agent.name : '', providerType: provider.type, providerName: provider.name, model, modelLabel: modelLabel(provider, model) };
   const run = { msgId: newId(), text: '', tools: [], files: [], subs: new Set(), ac, head, debut: Date.now(), appareil: !!provider.deviceId };
   runs.set(conv.id, run);
+  // A new message hands the browser back to the AI.
+  { const n = navs.get(conv.id); if (n) n.main = 'ia'; }
   const emit = ev => { for (const s of run.subs) s.send(ev); };
   const project = db.projects.find(p => p.id === conv.projectId);
   const system = [
@@ -1351,6 +1384,7 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
     noteBase(conv, CLI.has(provider.type)),
     IMAGES && db.imagers.length > 0 && IMAGE_NOTE(db.imagers[0]),
     conv.recherche && CLI.has(provider.type) && RECHERCHE_NOTE,
+    CLI.has(provider.type) && navSurAppareil(provider) && NAV_NOTE,
     !CLI.has(provider.type) && FICHIER_NOTE,
     msgs.at(-1)?.role === 'user' && msgs.at(-1).vocal ? VOCAL_NOTE : QUESTIONS_NOTE,
     !(msgs.at(-1)?.role === 'user' && msgs.at(-1).vocal) && PLAN_NOTE,
@@ -2033,7 +2067,7 @@ R('DELETE', '/api/devices/:id', c => {
 R('POST', '/api/device/poll', c => {
   const d = c.device, s = dev(d), i = c.body.info || {};
   for (const [k, v] of pairs) if (v.id === d.id) pairs.delete(k); // l'appareil est relié : son code de liaison ne sert plus
-  const info = { hostname: str(i.hostname, 80), platform: str(i.platform, 40), version: str(i.version, 20), clis: (Array.isArray(i.clis) ? i.clis : []).slice(0, 8).map(x => str(x, 80)) };
+  const info = { hostname: str(i.hostname, 80), platform: str(i.platform, 40), version: str(i.version, 20), clis: (Array.isArray(i.clis) ? i.clis : []).slice(0, 8).map(x => str(x, 80)), ...(i.navigateur ? { navigateur: str(i.navigateur, 60) } : {}) };
   if (JSON.stringify(info) !== JSON.stringify(d.info)) { d.info = info; save(); }
   if (s.waiter) s.waiter();
   let timer = null;
@@ -2047,10 +2081,94 @@ R('POST', '/api/device/done', c => {
   const j = dev(c.device).jobs.get(String(c.body.id)); if (!j) return { ok: false };
   if (c.body.error) j.fail(str(c.body.error, 500));
   else if (typeof c.body.chemin === 'string' && c.body.chemin) j.done({ chemin: str(c.body.chemin, 500) });
+  else if (c.body.nav && typeof c.body.nav === 'object') j.done({ nav: navPropre(c.body.nav) });
   else if (c.body.fichier && typeof c.body.fichier === 'object') j.done({ fichier: { name: str(c.body.fichier.name, 200), data: String(c.body.fichier.data || '').slice(0, Math.ceil(FICHIER_OCTETS * 4 / 3) + 8) } });
   else j.done({ code: Number(c.body.code) || 0, err: str(c.body.err, 2000) });
   return { ok: true };
-}, { device: true });
+}, { device: true, max: 16 * 1024 * 1024 });
+
+/* ───────────── Built-in browser ─────────────
+   The browser runs on the linked device (the agent drives a headless Chrome); the AI uses it with muxai-nav (its run
+   ticket), the owner watches the last frame in the conversation and can take control. The server keeps only the last
+   frame of each conversation, in memory. */
+const navs = new Map();   // convId → { deviceId, url, titre, taille, theme, image, main: 'ia' | 'user', ts }
+const NAV_ACTIONS = new Set(['ouvrir', 'voir', 'lire', 'cliquer', 'taper', 'touche', 'defiler', 'retour', 'recharger', 'taille', 'theme', 'js', 'capture', 'fermer']);
+const b64 = (v, max) => { v = String(v || ''); return v.length <= max && /^[A-Za-z0-9+/]*={0,2}$/.test(v) ? v : ''; };
+function navPropre(n) {
+  return {
+    url: str(n.url, 2000), titre: str(n.titre, 300), taille: ['desktop', 'tablet', 'phone'].includes(n.taille) ? n.taille : 'desktop', theme: n.theme === 'dark' ? 'dark' : 'light',
+    ...(n.ferme ? { ferme: true } : {}),
+    ...(n.image ? { image: b64(n.image, 3 * 1024 * 1024) } : {}), ...(n.png ? { png: b64(n.png, 12 * 1024 * 1024) } : {}),
+    ...(typeof n.texte === 'string' ? { texte: n.texte.slice(0, 13000), elements: String(n.elements || '').slice(0, 30000), defilement: str(n.defilement, 40) } : {}),
+    ...(typeof n.sortie === 'string' ? { sortie: n.sortie.slice(0, 8000) } : {}),
+  };
+}
+// One action: checked, sent to the device, the frame kept and announced to whoever watches the conversation.
+function specNav(b) {
+  const action = String(b.action || '');
+  if (!NAV_ACTIONS.has(action)) bad('Unknown browser action');
+  const spec = { action };
+  if (action === 'ouvrir' && b.url !== undefined) { let u = null; try { u = new URL(String(b.url)); } catch {} if (!u || !['http:', 'https:'].includes(u.protocol) || String(b.url).length > 2000) bad('Only http and https addresses can be opened'); spec.url = u.href; }
+  if (action === 'cliquer') { if (b.ref) spec.ref = Math.max(1, Math.min(1000, Number(b.ref) | 0)); else if (b.texte) spec.texte = str(b.texte, 200); else { spec.x = Math.max(0, Math.min(5000, Number(b.x) || 0)); spec.y = Math.max(0, Math.min(10000, Number(b.y) || 0)); } }
+  if (action === 'taper') { spec.texte = String(b.texte || '').slice(0, 5000); spec.entree = !!b.entree; spec.vider = b.vider !== false; if (b.ref) spec.ref = Math.max(1, Math.min(1000, Number(b.ref) | 0)); }
+  if (action === 'touche') spec.touche = str(b.touche, 20);
+  if (action === 'defiler') { if (b.dy !== undefined) spec.dy = Math.max(-20000, Math.min(20000, Number(b.dy) || 0)); if (b.x !== undefined) { spec.x = Number(b.x) || 0; spec.y = Number(b.y) || 0; } }
+  if (action === 'taille') spec.taille = ['desktop', 'tablet', 'phone'].includes(b.taille) ? b.taille : 'desktop';
+  if (action === 'theme') spec.theme = b.theme === 'dark' ? 'dark' : 'light';
+  if (action === 'js') spec.code = String(b.code || '').slice(0, 20000);
+  if (action === 'capture') spec.complete = !!b.complete;
+  return spec;
+}
+function appareilNav(device) {
+  if (!device) bad('The built-in browser needs a connector on a linked device', 409);
+  if (Number((device.info || {}).version) < 8) bad('Update the MuxAI agent on "{name}" to use the built-in browser', 409, { name: device.name });
+  if (!online(device)) bad('The device "{name}" is offline', 409, { name: device.name });
+  return device;
+}
+async function faireNav(conv, device, spec, qui) {
+  let r;
+  try { r = await runRemote(device, { nav: { conv: conv.id, ...spec } }, AbortSignal.timeout(60000), () => {}); }
+  catch (e) { bad('{detail}', 502, { detail: String(e.message || e).slice(0, 300) }); }
+  if (!r || !r.nav) bad('The browser did not answer', 502);
+  const run = runs.get(conv.id), emit = ev => { if (run) for (const s of run.subs) s.send(ev); };
+  if (spec.action === 'fermer') { navs.delete(conv.id); emit({ t: 'nav', ferme: true }); return r.nav; }
+  const n = navs.get(conv.id) || { main: 'ia' };
+  Object.assign(n, { deviceId: device.id, url: r.nav.url, titre: r.nav.titre, taille: r.nav.taille, theme: r.nav.theme, ts: Date.now(), ...(r.nav.image ? { image: r.nav.image } : {}) });
+  if (qui === 'user' && spec.action !== 'voir') n.main = 'user';
+  navs.set(conv.id, n);
+  if (qui === 'ia') { n.derniere = spec.action; emit({ t: 'nav', url: n.url, titre: n.titre, main: n.main, action: spec.action, ts: n.ts }); }
+  return r.nav;
+}
+const vueNav = (conv, n, image = true) => n ? { actif: true, url: n.url, titre: n.titre, taille: n.taille, theme: n.theme, main: n.main, ts: n.ts, ...(image && n.image ? { image: n.image } : {}) } : { actif: false };
+R('POST', '/api/nav', async c => {
+  const t = c.ticket;
+  const conv = db.convs.find(x => x.id === t.convId) || bad('Not found', 404);
+  const provider = db.providers.find(p => p.id === t.providerId);
+  const device = appareilNav(provider && provider.deviceId && db.devices.find(d => d.id === provider.deviceId));
+  const spec = specNav(c.body);
+  const n = navs.get(conv.id);
+  if (n && n.main === 'user' && !['lire', 'capture', 'voir'].includes(spec.action)) bad('The user has taken control of the browser: end your turn and ask them to hand it back', 409);
+  if ((t.nav = (t.nav || 0) + 1) > 600) bad('Too many browser actions from this run', 429);
+  const r = await faireNav(conv, device, spec, 'ia');
+  const { image, ...reste } = r;
+  return reste;
+}, { pousse: true, max: 256 * 1024 });
+R('GET', '/api/conversations/:id/navigateur', c => {
+  const conv = own(db.convs, c), n = navs.get(conv.id);
+  const p = db.providers.find(x => x.id === conv.providerId), d = p && p.deviceId && db.devices.find(x => x.id === p.deviceId);
+  return { ...vueNav(conv, n, c.query.get('image') !== '0' && !(n && Number(c.query.get('depuis')) >= n.ts)), possible: !!(n || (d && Number((d.info || {}).version) >= 8 && (d.info || {}).navigateur)) };
+});
+R('POST', '/api/conversations/:id/navigateur', async c => {
+  const conv = own(db.convs, c), n = navs.get(conv.id);
+  if (c.body.action === 'main') { if (!n) bad('The browser is not open', 409); n.main = c.body.prendre ? 'user' : 'ia'; return vueNav(conv, n, false); }
+  const spec = specNav(c.body);
+  if (spec.action === 'js' || spec.action === 'capture') bad('Unknown browser action');
+  let device = n && db.devices.find(d => d.id === n.deviceId);
+  if (!device) { const p = db.providers.find(x => x.id === conv.providerId); device = p && p.deviceId && db.devices.find(d => d.id === p.deviceId); }
+  if (!n && spec.action !== 'ouvrir') return { actif: false };
+  await faireNav(conv, appareilNav(device), spec, 'user');
+  return vueNav(conv, navs.get(conv.id));
+}, { max: 64 * 1024 });
 
 /* Serveurs MCP (admin) */
 function mcpFields(b, m) {
@@ -3639,6 +3757,11 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/muxai-push.js') {
       res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
       return res.end(fs.readFileSync(path.join(__dirname, 'agent', 'muxai-push.js')));
+    }
+    // muxai-nav, the built-in browser's command for the AIs (agent version 8 and later). No secret inside.
+    if (req.method === 'GET' && url.pathname === '/muxai-nav.js') {
+      res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });
+      return res.end(fs.readFileSync(path.join(__dirname, 'agent', 'muxai-nav.js')));
     }
     let route = null, m = null;
     for (const r of routes) if (r.method === req.method && (m = r.re.exec(url.pathname))) { route = r; break; }
