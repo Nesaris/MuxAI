@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.29.3",
+    "date": "2026-12-15",
+    "points": [
+      "The + menu is never cut off any more: when the message field sits high on the screen (a new chat, a project page), the menu opens below it; on a small screen it scrolls."
+    ]
+  },
+  {
     "version": "0.29.2",
     "date": "2026-12-15",
     "points": [

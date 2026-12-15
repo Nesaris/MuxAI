@@ -1152,6 +1152,7 @@ function renderSide() {
 
 /* ───────── Menus ───────── */
 function placeMenu(anchor, above, span) {
+  $('#menu').style.maxHeight = ''; $('#menu').style.overflowY = '';
   const m = $('#menu'), r = anchor.getBoundingClientRect(), mr = $('#main').getBoundingClientRect(), w = m.offsetWidth;
   const left = r.left - mr.left + span > mr.width;
   m.classList.toggle('left', left); m.classList.toggle('up', above);
@@ -1350,10 +1351,18 @@ function openAgentMenu(anchor, garder, vue = '') {
   const m = $('#menu'); if (!garder && m.classList.contains('show') && m.dataset.kind === 'agent') return closeMenu();
   m.dataset.kind = 'agent'; m.anchor = anchor;
   put(m, ...plusPage(vue).filter(Boolean));
-  m.classList.add('show'); placeMenu(anchor, true, 290);
-  // A long list (the connectors) never goes past the top of the screen: it scrolls instead.
+  m.style.maxHeight = ''; m.style.overflowY = '';
+  m.classList.add('show');
+  // Above the composer when it fits; below when the composer sits high (a new chat, a project page) and there is more
+  // room there; whatever does not fit scrolls, so no line is ever cut off the screen.
+  const r = anchor.getBoundingClientRect(), mr = $('#main').getBoundingClientRect();
+  const haut = r.top - Math.max(mr.top, 0) - 16, bas = Math.min(mr.bottom, innerHeight) - r.bottom - 16;
+  const dessus = m.offsetHeight <= haut || (m.offsetHeight > bas && haut >= bas);
+  placeMenu(anchor, dessus, 290);
+  const place = Math.max(160, dessus ? haut : bas);
   const pl = m.querySelector('.plist');
-  if (pl) { const trop = m.offsetHeight - (anchor.getBoundingClientRect().top - 16); if (trop > 0) pl.style.maxHeight = Math.max(140, pl.offsetHeight - trop) + 'px'; }
+  if (pl && m.offsetHeight > place) pl.style.maxHeight = Math.max(140, pl.offsetHeight - (m.offsetHeight - place)) + 'px';
+  if (m.offsetHeight > place) { m.style.maxHeight = place + 'px'; m.style.overflowY = 'auto'; }
 }
 document.addEventListener('click', e => { if (!e.target.closest('#menu,[data-pick],#modelBtn,[data-plus]')) closeMenu(); });
 
