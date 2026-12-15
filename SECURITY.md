@@ -255,3 +255,8 @@ No control changes status. The gitleaks check of 0.24.0 stopped on `test/publica
 ## Follow-up 2026-12-15 (0.29.6): Ollama request fitted to the context
 
 - Requests to an Ollama connector are cut to fit its context before they are sent (32768 tokens by default, `MUXAI_OLLAMA_CTX` to change it, 8192 minimum), with a prudent estimate of 2.5 characters per token and 2048 tokens kept for the reply. Oldest messages go first; then the longest message is shortened in its middle with a visible note. Nothing new is sent and nothing is stored: only the copy sent to the model is shorter. This removes a failure mode where a long conversation made every later message fail.
+
+## Follow-up 2026-12-15 (0.29.6): chat scroll and design preview
+
+- Interface only for the scroll: the chat remembers whether the reader is at the bottom and keeps its position otherwise. No data or request changes.
+- Closing the design preview stores a per-conversation flag (`designFerme`) that stops the server from switching the conversation to design on its own; only the owner of the conversation can set or clear it, through the existing authenticated PATCH. An answer to a message with attachments never switches a conversation to design by itself. Pages are still stored and served in the same sandbox as before.

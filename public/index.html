@@ -1986,9 +1986,8 @@ function paintLive() {
   rafLive = requestAnimationFrame(() => {
     rafLive = 0;
     const node = $('#live'), sc = $('#chat'); if (!node || !S.live) return;
-    const stick = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 120;
     node.replaceWith(liveNode());
-    if (stick) sc.scrollTop = sc.scrollHeight;
+    if (S.colle !== false) sc.scrollTop = sc.scrollHeight;
   });
 }
 /* Design: the pages the AI made in this conversation (one file per version), shown in a sandboxed frame at the
@@ -2181,7 +2180,8 @@ function canvasNode(conv) {
       h('span', { style: 'flex:1' }),
       dz.edit ? [h('span', { class: 'live' }, mobile() ? '' : 'Touche un texte pour le changer'),
         h('button', { class: 'btn', type: 'button', onclick: annuler }, 'Annuler'),
-        h('button', { class: 'btn go', type: 'button', onclick: sauver }, 'Enregistrer')] : outils),
+        h('button', { class: 'btn go', type: 'button', onclick: sauver }, 'Enregistrer')] : outils,
+      !dz.edit && ib('x', 'Fermer l’aperçu', () => basculerDesign(false))),
     h('div', { class: 'cb' + (pistes ? ' grille' : '') }, frame || pistes
       || (enCours ? h('div', { class: 'vide' }, h('span', { class: 'dzspin' }), h('b', {}, 'L’IA dessine la première version…'), 'Elle apparaîtra ici dès qu’elle est prête.')
         : h('div', { class: 'vide' }, h('b', {}, 'Le design apparaîtra ici'), 'Décris la page, l’écran ou le composant voulu ; chaque réponse en fait une nouvelle version. Ensuite : « Commenter » un élément, « Modifier » le texte, les réglages, présenter, partager ou exporter en PDF et PowerPoint.')),
@@ -2253,7 +2253,8 @@ function renderMain() {
   const main = $('#main'); if (!main) return;
   if (S.view !== 'chat') return renderPage(main);
   const prev = $('#input'), draft = prev ? prev.value : '';
-  const conv = S.cur && S.cur.conv, busy = !!S.live, k = pick(), prov = k && providerById(k.providerId), agent = currentAgent();
+  const chatAvant = $('#chat'), hautAvant = chatAvant ? chatAvant.scrollTop : 0;
+  const conv = S.cur && S.cur.conv, memeFil = !!(conv && chatAvant && S.filAffiche === conv.id), busy = !!S.live, k = pick(), prov = k && providerById(k.providerId), agent = currentAgent();
   if (k && prov && !S.models[k.providerId]) loadModels(k.providerId);
   const input = h('textarea', { id: 'input', rows: 1, autocomplete: 'off', placeholder: prov ? (busy ? 'Écrire la suite (envoyée après la réponse)' : 'Demander à ' + iaNom(prov)) : 'Ajoute d’abord un connecteur', 'aria-label': 'Message', disabled: !prov, value: draft,
     oninput: e => { e.target.style.height = 'auto'; e.target.style.height = e.target.scrollHeight + 'px'; slashIdx = 0; slashUpdate(e.target); majEnvoi(); },
@@ -2271,7 +2272,7 @@ function renderMain() {
     prov && h('button', { class: 'agent', type: 'button', 'data-pick': true, title: 'Choisir le modèle', onclick: e => openModelMenu(e.currentTarget, true) }, h('span', { 'data-label': true }, modelBtnLabel()), icon('down', 'chev')),
     busy && h('button', { class: 'rb send', type: 'button', title: 'Arrêter la réponse', 'aria-label': 'Arrêter la réponse', onclick: () => api('POST', `/api/conversations/${S.live.convId}/stop`).catch(e => toast(e.message)) }, icon('stop')),
     h('button', { class: 'rb send', type: 'button', 'data-send': true, title: busy ? 'Envoyer (en attente)' : 'Envoyer', 'aria-label': 'Envoyer', disabled: !prov, onclick: () => (vocalPossible() ? vxOuvrir() : submit()) }, icon('up')));
-  const chatNode = () => h('div', { class: 'chat', id: 'chat', onclick: e => { const b = e.target.closest('.copy'); if (!b) return; copyText(b.parentNode.querySelector('code').textContent); b.textContent = 'Copié'; setTimeout(() => { b.textContent = 'Copier'; }, 1500); } },
+  const chatNode = () => h('div', { class: 'chat', id: 'chat', onscroll: e => { const sc = e.target; S.colle = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 60; }, onclick: e => { const b = e.target.closest('.copy'); if (!b) return; copyText(b.parentNode.querySelector('code').textContent); b.textContent = 'Copié'; setTimeout(() => { b.textContent = 'Copier'; }, 1500); } },
     h('div', { class: 'col' }, S.cur.messages.map((m, i) => messageNode(m, !busy && i === S.cur.messages.length - 1 && m.role === 'assistant')), busy && liveNode(), fileNode()));
   const dockNode = () => h('div', { class: 'dock' }, h('div', {}, validBarre(), codeProposition(), horsLigneNode(conv, prov), pill, h('div', { class: 'hint' }, conv.design ? 'Demande des changements : chaque réponse donne une nouvelle version.' : 'La réponse continue côté serveur même si l’onglet est fermé.')));
   const proj = S.projects.find(p => p.id === S.project);
@@ -2306,7 +2307,9 @@ function renderMain() {
               attendAction(c.id) ? h('span', { class: 'attend', title: 'Attend ta validation' }) : c.running ? h('span', { class: 'run', title: 'Réponse en cours' }) : h('span', { class: 'd' }, quand(c.updatedAt))))))),
     h('div', { class: 'menu', id: 'menu' }));
   if (conv) { navPour(conv); navPeindre(); }
-  if (conv) { const sc = $('#chat'); sc.scrollTop = sc.scrollHeight; }
+  // The chat stays where the reader is: at the bottom it follows the answer, scrolled up it does not move.
+  if (conv) { const sc = $('#chat'); if (memeFil && S.colle === false) sc.scrollTop = hautAvant; else { S.colle = true; sc.scrollTop = sc.scrollHeight; } }
+  S.filAffiche = conv ? conv.id : null;
   if (draft) input.dispatchEvent(new Event('input'));
   majEnvoi();
   if (!mobile()) input.focus();
@@ -2637,6 +2640,7 @@ async function imageChat(prompt) {
   } catch (e) { toast(e.message); }
 }
 async function send(text, regenerate, pj, opts = {}) {
+  S.colle = true;
   if (S.live) return;
   const k = pick(); if (!k) return toast('Ajoute d’abord un connecteur');
   const prov = providerById(k.providerId), agent = currentAgent();

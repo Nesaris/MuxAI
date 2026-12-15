@@ -3,6 +3,16 @@
     "version": "0.29.6",
     "date": "2026-12-15",
     "points": [
+      "You can scroll up in a conversation while the AI is writing: the chat stays where you are and only follows the answer again once you are back at the bottom or send a message.",
+      "The design preview beside the chat has a close button; once closed, the AI does not reopen it by itself (turn Design back on in the + menu).",
+      "A page an AI writes back while reading files you attached (a project's index.html, for example) no longer opens the design preview."
+    ]
+  },
+
+  {
+    "version": "0.29.6",
+    "date": "2026-12-15",
+    "points": [
       "An Ollama connector whose server has a fixed context (32768 tokens, like the Hub AI) no longer fails with « request exceeds the available context size » on a long conversation: MuxAI drops the oldest messages first, then shortens the longest one in its middle, so the request always fits."
     ]
   },

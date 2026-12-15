@@ -1498,8 +1498,10 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
     // Design: an AI without file tools gives its page as an html block, kept as the next version of the design.
     if (!error && db.convs.includes(conv)) {
       // The AI opened the canvas by itself (design.html written, or a whole page given): the conversation becomes a design.
-      if (!conv.design && (message.files || []).some(f => /^design(-[a-z0-9]+)?\.html$/i.test(f.name))) conv.design = true;
-      if (!(message.files || []).some(f => f.type === 'text/html')) {
+      if (!conv.design && !conv.designFerme && (message.files || []).some(f => /^design(-[a-z0-9]+)?\.html$/i.test(f.name))) conv.design = true;
+      // A page in the answer to a message with attached files is most likely one of those files read back: it does not open the canvas.
+      const avecPj = /\[Attached file: /.test(String((msgs.filter(m => m.role === 'user').at(-1) || {}).content || ''));
+      if (!conv.designFerme && (conv.design || !avecPj) && !(message.files || []).some(f => f.type === 'text/html')) {
         try { const f = fichierDesign(conv, run.text); if (f.length) { message.files = [...(message.files || []), ...f]; conv.design = true; } } catch (e) { console.log('[design]', e.message); }
       }
       // A new page from the AI: it is the base from now on.
@@ -2940,7 +2942,8 @@ R('PATCH', '/api/conversations/:id', c => {
   if ('title' in c.body) { conv.title = str(c.body.title, 120); delete conv.titreAuto; }
   if ('projectId' in c.body) conv.projectId = ownProject(c, c.body.projectId);
   if ('archived' in c.body) conv.archived = !!c.body.archived;
-  if ('design' in c.body) conv.design = !!c.body.design;
+  // Closed by the user: the AI no longer reopens the canvas by itself until the user turns design back on.
+  if ('design' in c.body) { conv.design = !!c.body.design; if (conv.design) delete conv.designFerme; else conv.designFerme = true; }
   // Only taken back from here: « always » is given by answering a request to launch agents.
   if (c.body.agentsOk === false) { delete conv.agentsOk; audit('agents.retire', { compte: c.user.name }); }
   if ('skillIds' in c.body) conv.skillIds = skillsValides(c.body.skillIds);

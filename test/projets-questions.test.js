@@ -65,6 +65,22 @@ test('l’IA ouvre le design toute seule quand elle rend une page entière', asy
   const fin = t.split('\n').filter(l => l.startsWith('data: ')).map(l => JSON.parse(l.slice(6))).find(e => e.t === 'done').message;
   assert.ok((fin.files || []).some(f => f.type === 'text/html'), 'la page devient la première version');
   assert.equal((await req('GET', '/api/conversations/' + conv.id)).corps.conv.design, true);
+  // Closed by the user: the next page does not reopen it; turned back on, it opens again.
+  assert.equal((await req('PATCH', '/api/conversations/' + conv.id, { design: false })).corps.design, false);
+  reponse = 'Encore.\n```html\n<!doctype html><html><body><h1>v2</h1></body></html>\n```';
+  await (await fetch(base + `/api/conversations/${conv.id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json', cookie }, body: JSON.stringify({ content: 'une autre', providerId: prov.id, model: 'essai' }) })).text();
+  reponse = '';
+  assert.equal((await req('GET', '/api/conversations/' + conv.id)).corps.conv.design, false, 'fermé par l’utilisateur, il reste fermé');
+  assert.equal((await req('PATCH', '/api/conversations/' + conv.id, { design: true })).corps.design, true);
+});
+
+test('une page renvoyée en réponse à un fichier joint n’ouvre pas le design', async () => {
+  const conv = (await req('POST', '/api/conversations', {})).corps;
+  reponse = 'Voici index.html :\n```html\n<!doctype html><html><body><h1>Site</h1></body></html>\n```';
+  const files = [{ name: 'index.html', data: Buffer.from('<!doctype html><html><body><h1>Site</h1></body></html>').toString('base64') }];
+  await (await fetch(base + `/api/conversations/${conv.id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json', cookie }, body: JSON.stringify({ content: 'analyse ce projet', files, providerId: prov.id, model: 'essai' }) })).text();
+  reponse = '';
+  assert.equal((await req('GET', '/api/conversations/' + conv.id)).corps.conv.design, false);
 });
 
 test('la génération d’images est coupée pour l’instant', async () => {
