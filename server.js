@@ -502,8 +502,21 @@ const baseUrl = p => String(p.baseUrl || '').replace(/\/+$/, '');
 const authHeaders = p => (p.apiKey ? { Authorization: 'Bearer ' + p.apiKey } : {});
 function chatMessages(job) {
   const out = job.system ? [{ role: 'system', content: job.system }] : [];
-  for (const m of job.msgs) if (m.content) out.push({ role: m.role, content: m.content });
+  for (const m of job.msgs) if (m.content) out.push({ role: m.role, content: m.role === 'user' ? relirePieces(job.conv, m) : m.content });
   return out;
+}
+/* A file joined before this connector could read it (a .zip, code) stays marked « not readable » in the message:
+   it is read again from the stored copy, so the AI sees it without the user sending it again. */
+const RE_ILLISIBLE = /\[Attached file: ([^\]\n]+?) \(([^,()\n]+), \d+ bytes\), not readable by this connector\]/g;
+function relirePieces(conv, m) {
+  const t = String(m.content);
+  if (!conv || !conv.id || !(m.files && m.files.length) || !t.includes('not readable by this connector')) return t;
+  return t.replace(RE_ILLISIBLE, (x, nom, type) => {
+    const f = m.files.find(f => f && f.name === nom), d = f && pageDe(conv, f);
+    if (!d) return x;
+    const n = noteLisible(nom, type, d);
+    return /not readable by this connector\]$/.test(n) ? x : n;
+  });
 }
 async function failText(r, label) { return new Error(`${label} a répondu ${r.status} : ${(await r.text().catch(() => '')).slice(0, 300)}`); }
 /* Sans session CLI à reprendre, on rejoue l'historique dans le prompt. */

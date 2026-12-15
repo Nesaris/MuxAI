@@ -196,3 +196,15 @@ test('pièces jointes pour Ollama : un .zip est lu (liste + fichiers texte), un 
   await envoyer(conv, { content: 'Et ce long texte ?', files: [{ name: 'long.txt', data: Buffer.from('mot '.repeat(15000)).toString('base64') }] });
   assert.ok(corpsOllama.options.num_ctx >= 16384 && corpsOllama.options.num_ctx <= 32768, String(corpsOllama.options.num_ctx));
 });
+
+test('un fichier joint avant la mise à jour (marqué illisible) est relu depuis sa copie gardée', async () => {
+  const conv = (await req('POST', '/api/conversations', {})).corps;
+  const archive = zip([['app/README.md', '# Cineva\nA movie night planner.', true]]);
+  reponse = 'vu';
+  // The old note, as 0.28 wrote it, next to the stored copy of the same file.
+  await envoyer(conv, { content: `Regarde.\n\n[Attached file: Cineva.zip (application/zip, ${archive.length} bytes), not readable by this connector]`, files: [{ name: 'Cineva.zip', data: archive.toString('base64') }] });
+  await envoyer(conv, { content: 'Tu peux le lire maintenant ?' });
+  const ancien = echanges.find(m => m.role === 'user' && m.content.startsWith('Regarde.')).content;
+  assert.doesNotMatch(ancien, /not readable/);
+  assert.match(ancien, /File app\/README\.md:\n````\n# Cineva/);
+});

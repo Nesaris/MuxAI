@@ -234,3 +234,7 @@ No control changes status. The gitleaks check of 0.24.0 stopped on `test/publica
 ## Follow-up 2026-12-15 (0.29.1): secret scan
 
 - The history scan (gitleaks) flagged the fake master key of the browser test server (`test/navigateur.test.js`), a test value that never protected real data. It is listed in `.gitleaksignore` by its exact fingerprint (commit, file, rule, line), like the other test keys, so any new finding still fails the check. No code change.
+
+## Follow-up 2026-12-15 (0.29.2): files joined earlier
+
+- For Ollama and OpenAI-compatible connectors, an attachment still marked « not readable » in an older message is read again from the copy MuxAI already keeps with the conversation (encrypted at rest, same owner, same conversation), with the same limits as a new attachment. Nothing is fetched or stored anew; files of other conversations are never reachable.

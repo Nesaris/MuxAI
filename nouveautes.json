@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.29.2",
+    "date": "2026-12-15",
+    "points": [
+      "Files sent before Ollama and API connectors could read them (a .zip, code files) are now read from their saved copy: ask again in the same conversation, no need to send the file again."
+    ]
+  },
+  {
     "version": "0.29.1",
     "date": "2026-12-15",
     "points": [
