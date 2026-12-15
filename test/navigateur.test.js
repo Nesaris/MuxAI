@@ -75,6 +75,8 @@ test('the AI learns muxai-nav only where the agent has a browser', async () => {
   assert.match(prompt, /# Built-in browser/);
   assert.match(prompt, /muxai-nav open <url>/);
   assert.match(prompt, /Never type a password/);
+  assert.match(prompt, /# Your tools in MuxAI\n[\s\S]*on the user's linked machine[\s\S]*saved on this machine at path[\s\S]*`muxai-nav` command/);
+  assert.doesNotMatch(prompt, /no shell, no file system/);
   const r7 = await lancer('Sans navigateur', p7, a7);
   assert.doesNotMatch(r7.job.args[r7.job.args.indexOf('--append-system-prompt') + 1], /muxai-nav/);
   assert.equal((await nav(r7.ticket, 'open', 'example.org')).code, 1, 'agent 7: refused');

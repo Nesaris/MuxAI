@@ -326,7 +326,7 @@ function noteLisible(nom, type, data) {
       for (const e of textes) { if (e.data.length > reste) continue; reste -= e.data.length; lus.push(e); }
       const liste = entrees.slice(0, 300).map(e => `- ${e.path} (${e.data.length} bytes)`).join('\n') + (entrees.length > 300 ? `\n- … ${entrees.length - 300} more` : '');
       const omis = textes.length - lus.length;
-      return `[Attached file: ${nom}, a zip archive of ${entrees.length} files]\nFiles in the archive:\n${liste}\n\n` +
+      return `[Attached file: ${nom}, a zip archive of ${entrees.length} files. MuxAI has already opened it for you: its list of files and the full text of its text files are given below, so read them and answer from them; never say you cannot open the zip.]\nFiles in the archive:\n${liste}\n\n` +
         lus.map(e => bloc(`File ${e.path}:`, e.data)).join('\n\n') + (omis > 0 ? `\n\n(${omis} more text files not included: too large for one message)` : '');
     }
   }
@@ -509,7 +509,8 @@ function chatMessages(job) {
    it is read again from the stored copy, so the AI sees it without the user sending it again. */
 const RE_ILLISIBLE = /\[Attached file: ([^\]\n]+?) \(([^,()\n]+), \d+ bytes\), not readable by this connector\]/g;
 function relirePieces(conv, m) {
-  const t = String(m.content);
+  // Zip notes written by 0.29.0 to 0.29.2 get the clearer wording too.
+  const t = String(m.content).replace(/(\[Attached file: [^\]\n]+, a zip archive of \d+ files)\]/g, '$1. MuxAI has already opened it for you: its list of files and the full text of its text files are given below, so read them and answer from them; never say you cannot open the zip.]');
   if (!conv || !conv.id || !(m.files && m.files.length) || !t.includes('not readable by this connector')) return t;
   return t.replace(RE_ILLISIBLE, (x, nom, type) => {
     const f = m.files.find(f => f && f.name === nom), d = f && pageDe(conv, f);
@@ -1374,6 +1375,34 @@ const pousseSurAppareil = p => { const d = p.deviceId && db.devices.find(x => x.
 /* « Send now » during a reply: the reply stops, the AI gets the new message in the same session (all it did so far
    is kept), and is told to carry on with its task afterwards. The note goes to the AI only, never into the history. */
 const REPRISE = '[MuxAI: the user sent this while you were working, which interrupted your previous turn. Take it into account, then carry on with the task you were doing, from where you stopped (do not start over), unless this message changes or cancels it.]';
+/* Every AI is told, first, where it runs and which tools it really has in this conversation, and how to reach each
+   one; the details of each tool follow in its own section below. Only what is available for this run is listed. */
+function noteOutils(conv, provider, { vocal = false } = {}) {
+  const cli = CLI.has(provider.type), d = provider.deviceId && db.devices.find(x => x.id === provider.deviceId);
+  const l = [];
+  if (cli && d) {
+    const i = d.info || {};
+    l.push(`- Where you run: ${provider.type === 'codex' ? 'Codex' : 'Claude Code'} on the user's linked machine « ${d.name} »${i.platform ? ` (${i.platform})` : ''}, through MuxAI. Your own CLI tools work there as usual: shell, reading and writing files, and web search or fetch if your CLI has them.`);
+    l.push('- Files the user attaches are saved on that machine; the message gives their path ([Attached file: name, saved on this machine at path]). Open them with your file tools.');
+    l.push('- Files you create: save them in your working folder; MuxAI shows them to the user.');
+    const mc = mcpsActifs(provider, conv);
+    if (mc.length) l.push(`- Connectors (MCP tools) enabled in this conversation: ${mc.map(m => m.name).join(', ')}. Call them as tools.`);
+    if (navSurAppareil(provider)) l.push('- A real web browser the user watches live: the `muxai-nav` command (see « Built-in browser »).');
+    const project = db.projects.find(x => x.id === conv.projectId);
+    if (project && project.repo && pousseSurAppareil(provider) && db.github.token) l.push('- Publishing to GitHub: the `muxai-push` command (see « Publishing »).');
+  } else {
+    l.push(`- Where you run: ${provider.name} (${provider.type === 'ollama' ? 'Ollama' : 'an OpenAI-compatible API'}), called by MuxAI. You have no shell, no file system, no internet access and no tool calls: everything you can see is in this conversation. Never claim to have run, opened or browsed something.`);
+    l.push('- Files the user attaches: MuxAI reads them for you and puts their content in the message itself. Text and code files are given in full; a .zip is already opened (its list of files, then the text of its text files). Images, PDFs and other binary files are only named: ask the user for what you need from them. So never say you cannot open an attached file whose content is in the message: read it there.');
+    l.push('- Files you give the user: a ```file:name block (see « Files »); MuxAI turns it into a download.');
+  }
+  if (IMAGES && db.imagers.length) l.push('- Creating images: an ```image block (see « Images »).');
+  if (!vocal) l.push('- Asking the user to choose or fill in details: a ```questions block (a form). Showing progress on a long task: a ```plan block.');
+  const user = db.users.find(u => u.id === conv.userId);
+  if (user && !conv.incognito && memoireDe(user).on) l.push('- Remembering a lasting fact about the user: a ```memory block.');
+  l.push(conv.design ? '- This conversation is a design: the page you write is shown live next to the chat (see « Design mode »).' : '- Designing a page or a screen: a single self-contained HTML file, shown live next to the chat (see « Design canvas »).');
+  if (cli && conv.recherche) l.push('- Research mode is on: search the web before answering and cite your sources.');
+  return `# Your tools in MuxAI\nThis is what you can use in this conversation, and how. When the user asks what you can do, answer from this list.\n${l.join('\n')}`;
+}
 function startRun(conv, msgs, agent, provider, model, regenerate, reprise = false) {
   const ac = new AbortController();
   // Versions edited by hand are not answers of the AI: it gets them as « Current design » instead.
@@ -1385,8 +1414,10 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
   { const n = navs.get(conv.id); if (n) n.main = 'ia'; }
   const emit = ev => { for (const s of run.subs) s.send(ev); };
   const project = db.projects.find(p => p.id === conv.projectId);
+  const vocal = msgs.at(-1)?.role === 'user' && !!msgs.at(-1).vocal;
   const system = [
     styleNote(conv),
+    noteOutils(conv, provider, { vocal }),
     agent && agent.system,
     noteMemoire(conv),
     project && conv.title && `# Conversation « ${conv.title} » du projet « ${project.name} »\nThis conversation is about « ${conv.title} »: unless told otherwise, the work here concerns it.`,

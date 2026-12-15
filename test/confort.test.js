@@ -185,7 +185,7 @@ test('pièces jointes pour Ollama : un .zip est lu (liste + fichiers texte), un 
   reponse = 'vu';
   await envoyer(conv, { content: 'À quoi sert cette app ?', files: [{ name: 'Cineva.zip', data: archive.toString('base64') }, { name: 'outil.py', data: Buffer.from('print("bonjour")').toString('base64') }] });
   const u = echanges.at(-1).content;
-  assert.match(u, /\[Attached file: Cineva\.zip, a zip archive of 5 files\]/);
+  assert.match(u, /\[Attached file: Cineva\.zip, a zip archive of 5 files\. MuxAI has already opened it/);
   assert.match(u, /- cineva\/logo\.png \(\d+ bytes\)/);
   assert.match(u, /File cineva\/README\.md:\n````\n# Cineva\nA movie night planner\./);
   assert.match(u, /File cineva\/src\/app\.kt:/);
@@ -207,4 +207,23 @@ test('un fichier joint avant la mise à jour (marqué illisible) est relu depuis
   const ancien = echanges.find(m => m.role === 'user' && m.content.startsWith('Regarde.')).content;
   assert.doesNotMatch(ancien, /not readable/);
   assert.match(ancien, /File app\/README\.md:\n````\n# Cineva/);
+});
+
+test('une note de zip écrite par 0.29.0–0.29.2 reçoit la formulation claire', async () => {
+  const conv = (await req('POST', '/api/conversations', {})).corps;
+  reponse = 'vu';
+  await envoyer(conv, { content: 'Regarde.\n\n[Attached file: Cineva.zip, a zip archive of 3 files]\nFiles in the archive:\n- a.md (3 bytes)' });
+  assert.match(echanges.at(-1).content, /a zip archive of 3 files\. MuxAI has already opened it for you/);
+});
+
+test('chaque IA apprend ses outils : Ollama sait qu’il n’a ni shell ni internet et que les pièces jointes sont dans le message', async () => {
+  const conv = (await req('POST', '/api/conversations', {})).corps;
+  reponse = 'ok'; await message(conv, 'Que peux-tu faire ?');
+  assert.match(systeme, /# Your tools in MuxAI/);
+  assert.match(systeme, /no shell, no file system, no internet access/);
+  assert.match(systeme, /a \.zip is already opened/);
+  assert.match(systeme, /```file:name block/);
+  assert.match(systeme, /```questions block/);
+  assert.doesNotMatch(systeme, /muxai-nav|linked machine/);
+  assert.ok(systeme.indexOf('# Your tools in MuxAI') < systeme.indexOf('# Files'), 'the list comes before the details');
 });

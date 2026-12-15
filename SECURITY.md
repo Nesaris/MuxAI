@@ -242,3 +242,8 @@ No control changes status. The gitleaks check of 0.24.0 stopped on `test/publica
 ## Follow-up 2026-12-15 (0.29.3): + menu placement
 
 - Interface only: the + menu chooses to open above or below the message field and scrolls when it does not fit. No change to the server, the API or the CSP.
+
+## Follow-up 2026-12-15 (0.29.4): tools list and zip note wording
+
+- Every AI gets a « Your tools in MuxAI » section at the top of its instructions, built from what is really available for that run (linked machine, browser, connectors, publishing, image generator, memory). It describes capabilities only: no secret, token, address or path of the server is put in it; a linked machine is named by its MuxAI name and platform, which the owner already sees.
+- Wording only: the note that introduces an opened `.zip` for Ollama and API connectors says its contents follow. Same limits as 0.29.0; no change to what is read or sent.

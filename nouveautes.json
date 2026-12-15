@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.29.4",
+    "date": "2026-12-15",
+    "points": [
+      "Every AI now knows its tools: each conversation starts by telling it where it runs (a linked machine or an API), what it can use there (files, browser, connectors, publishing, images, questions, design…) and how to reach each one, and for Ollama and API connectors what it cannot do (no shell, no internet).",
+      "Ollama and API connectors are told plainly that MuxAI has already opened an attached .zip and given them its contents, so small models answer from the files instead of saying they cannot open the archive."
+    ]
+  },
+  {
     "version": "0.29.3",
     "date": "2026-12-15",
     "points": [
