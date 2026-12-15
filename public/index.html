@@ -1982,16 +1982,32 @@ function liveNode() {
   return h('div', { class: 'a', id: 'live' }, who(l.head), planNode(l.plan, { debut: l.debut || Date.now(), outil: last }), toolsNode(l.tools), h('div', { class: 'md', html: mdSources(lisible(l.text, S.cur && S.cur.conv.design, true)) }),
     h('div', { class: 'status' }, h('i'), last ? `${last.name} ${last.detail}`.slice(0, 90) : l.text ? 'Écriture…' : l.head && l.head.providerType === 'image' ? 'Génération de l’image…' : 'En attente de la réponse…'));
 }
+/* The answer being written is patched in place, not rebuilt: what did not change stays the same node, so a selection,
+   a click on Copy or an open block survive the next words. A different element (or class) is replaced whole. */
+function morph(a, b) {
+  if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName || (a.nodeType === 1 && a.getAttribute('class') !== b.getAttribute('class'))) return a.replaceWith(b);
+  if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
+  if (a.dataset.fixe) return; // « Copié » shown for a moment
+  const garde = a.nodeName === 'DETAILS' ? 'open' : '';
+  for (const { name } of [...a.attributes]) if (name !== garde && !b.hasAttribute(name)) a.removeAttribute(name);
+  for (const { name, value } of [...b.attributes]) if (name !== garde && a.getAttribute(name) !== value) a.setAttribute(name, value);
+  const ak = [...a.childNodes], bk = [...b.childNodes];
+  bk.forEach((n, i) => { if (i < ak.length) morph(ak[i], n); else a.append(n); });
+  for (let i = bk.length; i < ak.length; i++) ak[i].remove();
+}
 let rafLive = 0;
 function paintLive() {
   if (rafLive) return;
   rafLive = requestAnimationFrame(() => {
     rafLive = 0;
     const node = $('#live'), sc = $('#chat'); if (!node || !S.live) return;
-    node.replaceWith(liveNode());
+    if (S.appuiLive) return; // a button held or text being selected: painted when the pointer is released
+    morph(node, liveNode());
     if (S.colle !== false) sc.scrollTop = sc.scrollHeight;
   });
 }
+document.addEventListener('pointerdown', e => { if (e.target.closest && e.target.closest('#live')) S.appuiLive = true; }, true);
+for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, () => { if (S.appuiLive) { S.appuiLive = false; setTimeout(paintLive, 0); } }, true);
 /* Design: the pages the AI made in this conversation (one file per version), shown in a sandboxed frame at the
    width of a computer, a tablet or a phone. */
 const LARGEURS = { bureau: ['screen', 'Ordinateur', '100%'], tablette: ['tablet', 'Tablette', '820px'], tel: ['phone', 'Téléphone', '390px'] };
@@ -2274,7 +2290,10 @@ function renderMain() {
     prov && h('button', { class: 'agent', type: 'button', 'data-pick': true, title: 'Choisir le modèle', onclick: e => openModelMenu(e.currentTarget, true) }, h('span', { 'data-label': true }, modelBtnLabel()), icon('down', 'chev')),
     busy && h('button', { class: 'rb send', type: 'button', title: 'Arrêter la réponse', 'aria-label': 'Arrêter la réponse', onclick: () => api('POST', `/api/conversations/${S.live.convId}/stop`).catch(e => toast(e.message)) }, icon('stop')),
     h('button', { class: 'rb send', type: 'button', 'data-send': true, title: busy ? 'Envoyer (en attente)' : 'Envoyer', 'aria-label': 'Envoyer', disabled: !prov, onclick: () => (vocalPossible() ? vxOuvrir() : submit()) }, icon('up')));
-  const chatNode = () => h('div', { class: 'chat', id: 'chat', onscroll: e => { const sc = e.target; S.colle = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 60; }, onclick: e => { const b = e.target.closest('.copy'); if (!b) return; copyText(b.parentNode.querySelector('code').textContent); b.textContent = 'Copié'; setTimeout(() => { b.textContent = 'Copier'; }, 1500); } },
+  const chatNode = () => h('div', { class: 'chat', id: 'chat', onscroll: e => { const sc = e.target, d = sc.scrollHeight - sc.scrollTop - sc.clientHeight; if (d < 8) S.colle = true; else if (d > 60 || Date.now() - (S.geste || 0) < 700) S.colle = false; },
+    // The reader scrolling up stops the follow at once (wheel, finger, keys, scroll bar), before the next words pull the chat down.
+    onwheel: e => { S.geste = Date.now(); if (e.deltaY < 0) S.colle = false; }, ontouchmove: () => { S.geste = Date.now(); }, onpointerdown: () => { S.geste = Date.now(); },
+    onkeydown: e => { if (/^(ArrowUp|PageUp|Home)$/.test(e.key)) { S.geste = Date.now(); S.colle = false; } }, onclick: e => { const b = e.target.closest('.copy'); if (!b) return; copyText(b.parentNode.querySelector('code').textContent); b.textContent = 'Copié'; b.dataset.fixe = '1'; setTimeout(() => { b.textContent = 'Copier'; delete b.dataset.fixe; }, 1500); } },
     h('div', { class: 'col' }, S.cur.messages.map((m, i) => messageNode(m, !busy && i === S.cur.messages.length - 1 && m.role === 'assistant')), busy && liveNode(), fileNode()));
   const dockNode = () => h('div', { class: 'dock' }, h('div', {}, validBarre(), codeProposition(), horsLigneNode(conv, prov), pill, h('div', { class: 'hint' }, conv.design ? 'Demande des changements : chaque réponse donne une nouvelle version.' : 'La réponse continue côté serveur même si l’onglet est fermé.')));
   const proj = S.projects.find(p => p.id === S.project);

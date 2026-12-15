@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.30.1",
+    "date": "2026-12-15",
+    "points": [
+      "While an answer is being written you can select its text, and the Copy button of a code block works: the answer is updated in place instead of being redrawn at every word.",
+      "Scrolling up during an answer stays where you put it: the chat no longer pulls you back to the bottom; scroll down to the end to follow the answer again."
+    ]
+  },
+  {
     "version": "0.30.0",
     "date": "2026-12-15",
     "points": [

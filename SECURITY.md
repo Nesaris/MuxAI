@@ -269,3 +269,8 @@ No control changes status. The gitleaks check of 0.24.0 stopped on `test/publica
 - Files: `read_file` only reads files joined to the same conversation (stored encrypted, as before); a zip is read entry by entry with the existing size limits. `create_file` goes through the same path as `file:` blocks: names cleaned, paths inside a zip normalised (`..` and absolute paths dropped), key and secret file names saved as .txt, same size and count limits.
 - Terminal: only when the connector names a linked machine whose agent (version 9) was started with a shell in `--allow`, and only in an administrator's conversation. Every command opens a validation for the conversation owner (yes once, always in this conversation, or no; 10 minutes at most; the reply being stopped cancels it), shown with the full command in MuxAI and on Telegram. Nothing is sent to the machine before that answer. Each command is written to the audit log, stopped after 2 minutes, its output capped. The agent runs the shell like any allowed command (no device token in its environment).
 - An attachment note that only gives a path on a machine (written while a CLI answered) is replaced, for Ollama and API connectors, by the content of the stored copy of that same conversation's file.
+
+## Follow-up 2026-12-15 (0.30.1): answer patched in place while it streams
+
+- The answer being written is patched node by node (text, attributes, children) from the same escaped Markdown rendering as before; no new HTML source, no `innerHTML` from the stream beyond what `md()` already produced.
+- The chat only listens to the reader's own scroll gestures (wheel, touch, keys, pointer) to stop following the answer; nothing else changed.
