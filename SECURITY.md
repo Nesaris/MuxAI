@@ -230,3 +230,7 @@ No control changes status. The gitleaks check of 0.24.0 stopped on `test/publica
 - The sources chip only turns a trailing list whose every line holds an `http:` or `https:` address into links; titles and addresses are escaped, links open in a new tab with `rel="noopener noreferrer"`, and nothing is fetched from the cited sites (no favicons), so the CSP is unchanged.
 - Drag and drop only adds the dropped files to the composer, with the same limits as the + button (10 files, 10 MB each); dropping outside a conversation does nothing (the browser does not open the file in place of MuxAI).
 - Attachments for Ollama and OpenAI-compatible connectors: a `.zip` is read on the server in memory with the existing dependency-free reader (entries above 1 MB skipped, 16 MB inflated at most per archive, 2,000 entries at most), never extracted to disk; only text files are put in the message, within a 96 KB budget, and binary files are listed by name and size. Files are treated as text only when they hold no NUL byte and are valid UTF-8. For Ollama, `num_ctx` is raised to fit the prompt, 32,768 tokens at most.
+
+## Follow-up 2026-12-15 (0.29.1): secret scan
+
+- The history scan (gitleaks) flagged the fake master key of the browser test server (`test/navigateur.test.js`), a test value that never protected real data. It is listed in `.gitleaksignore` by its exact fingerprint (commit, file, rule, line), like the other test keys, so any new finding still fails the check. No code change.

@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.29.1",
+    "date": "2026-12-15",
+    "points": [
+      "Maintenance release: the 0.29.0 features (built-in browser, sources button, drag and drop, zip files read by Ollama) with the release checks passing."
+    ]
+  },
+  {
     "version": "0.29.0",
     "date": "2026-12-15",
     "points": [
