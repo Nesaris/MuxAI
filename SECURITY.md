@@ -247,3 +247,7 @@ No control changes status. The gitleaks check of 0.24.0 stopped on `test/publica
 
 - Every AI gets a « Your tools in MuxAI » section at the top of its instructions, built from what is really available for that run (linked machine, browser, connectors, publishing, image generator, memory). It describes capabilities only: no secret, token, address or path of the server is put in it; a linked machine is named by its MuxAI name and platform, which the owner already sees.
 - Wording only: the note that introduces an opened `.zip` for Ollama and API connectors says its contents follow. Same limits as 0.29.0; no change to what is read or sent.
+
+## Follow-up 2026-12-15 (0.29.5): binary names on text files
+
+- A ```` ```file: ```` block from an AI without file tools is always stored as text. When its name ends in a binary type (.zip, .pdf, .png, .exe…), `.txt` is added, as was already done for `.html`: a model cannot hand the user a file whose name misstates its type, and the download keeps the existing text/attachment headers. Same size and count limits as before.

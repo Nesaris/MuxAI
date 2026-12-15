@@ -135,10 +135,11 @@ test('partage d’une conversation : lecture seule, échappée, sans script, fig
 
 test('fichiers d’une IA sans outils (```file:), historique compact : pages et fichiers déjà donnés ne sont pas renvoyés', async () => {
   const conv = (await req('POST', '/api/conversations', {})).corps;
-  reponse = 'Voici le script.\n```file:sauvegarde.sh\n#!/bin/sh\necho ok\n```\n```file:page.html\n<p>x</p>\n```';
+  reponse = 'Voici le script.\n```file:sauvegarde.sh\n#!/bin/sh\necho ok\n```\n```file:page.html\n<p>x</p>\n```\n```file:projet.zip\nimport os\n```';
   const m = await message(conv, 'un script de sauvegarde');
   assert.match(systeme, /# Files/);
-  assert.deepEqual(m.files.map(f => f.name), ['sauvegarde.sh', 'page.html.txt']);
+  assert.deepEqual(m.files.map(f => f.name), ['sauvegarde.sh', 'page.html.txt', 'projet.zip.txt']);
+  assert.match(systeme, /Only text files: you cannot make a \.zip/);
   const f = await fetch(base + `/api/conversations/${conv.id}/fichiers/${m.files[0].id}`, { headers: { cookie } });
   assert.equal(await f.text(), '#!/bin/sh\necho ok');
   reponse = 'ok'; await message(conv, 'merci');

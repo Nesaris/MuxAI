@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.29.5",
+    "date": "2026-12-15",
+    "points": [
+      "An AI without file tools (Ollama, API) can no longer hand you a fake archive: a file it writes as text but names .zip, .pdf, .png or another binary type is saved with .txt added, so it opens and shows what it really is.",
+      "Ollama and API connectors are told they can only make text files, one per file asked for, and must never describe or change a file whose content they were not given."
+    ]
+  },
+  {
     "version": "0.29.4",
     "date": "2026-12-15",
     "points": [

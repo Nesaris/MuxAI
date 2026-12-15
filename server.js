@@ -1307,12 +1307,13 @@ const STYLES = {
 const styleNote = conv => (conv.style && conv.style in STYLES ? STYLES[conv.style] : db.settings.concis !== false ? CONCIS : '');
 const RECHERCHE_NOTE = '# Research mode\nBefore answering, research the question on the web: several searches from different angles, open the best primary sources, cross-check the facts that matter. Then answer with the findings (short unless asked otherwise) and end with a « Sources » list (title and URL), citing them as [1], [2] in the text. Say clearly what you could not confirm.';
 /* Files from an AI without file tools (API, Ollama): a ```file:name.ext block becomes a downloadable file of the answer. */
-const FICHIER_NOTE = '# Files\nTo give the user a file to download (script, config, CSV, Markdown document…), write a fenced code block whose info string is `file:` followed by the file name, for example\n```file:backup.sh\n#!/bin/sh\n…\n```\nMuxAI attaches it to your answer as a file. Use it only when a file is asked for or clearly helps.';
+const FICHIER_NOTE = '# Files\nTo give the user a file to download (script, config, CSV, Markdown document…), write a fenced code block whose info string is `file:` followed by the file name, for example\n```file:backup.sh\n#!/bin/sh\n…\n```\nMuxAI attaches it to your answer as a file, one block per file. Only text files: you cannot make a .zip, PDF, image or any other binary file; when several files are asked for, give one block for each. Use it only when a file is asked for or clearly helps.';
 const BLOC_FICHIER = /```file:([^\n`]{1,100})\n([\s\S]*?)\n```/g;
 function fichiersDuTexte(conv, texte) {
   const out = [];
   for (const m of String(texte || '').matchAll(BLOC_FICHIER)) {
-    const nom = nomRecu(m[1].trim()).replace(/\.html?$/i, '$&.txt');
+    // A text block can only make a text file: an AI that names it .zip, .pdf or .png would hand the user a file that does not open.
+    const nom = nomRecu(m[1].trim()).replace(/\.(html?|zip|7z|rar|tar|gz|tgz|bz2|xz|pdf|docx?|xlsx?|pptx?|odt|ods|png|jpe?g|gif|webp|bmp|ico|mp3|wav|ogg|mp4|mov|exe|dll|bin|iso|img|apk|dmg|msi|deb|rpm|jar|db|sqlite)$/i, '$&.txt');
     const data = Buffer.from(m[2], 'utf8');
     if (!data.length || data.length > FICHIER_OCTETS) continue;
     out.push(stockerFichier(conv.id, nom, data));
@@ -1392,8 +1393,8 @@ function noteOutils(conv, provider, { vocal = false } = {}) {
     if (project && project.repo && pousseSurAppareil(provider) && db.github.token) l.push('- Publishing to GitHub: the `muxai-push` command (see « Publishing »).');
   } else {
     l.push(`- Where you run: ${provider.name} (${provider.type === 'ollama' ? 'Ollama' : 'an OpenAI-compatible API'}), called by MuxAI. You have no shell, no file system, no internet access and no tool calls: everything you can see is in this conversation. Never claim to have run, opened or browsed something.`);
-    l.push('- Files the user attaches: MuxAI reads them for you and puts their content in the message itself. Text and code files are given in full; a .zip is already opened (its list of files, then the text of its text files). Images, PDFs and other binary files are only named: ask the user for what you need from them. So never say you cannot open an attached file whose content is in the message: read it there.');
-    l.push('- Files you give the user: a ```file:name block (see « Files »); MuxAI turns it into a download.');
+    l.push('- Files the user attaches: MuxAI reads them for you and puts their content in the message itself. Text and code files are given in full; a .zip is already opened (its list of files, then the text of its text files). Images, PDFs and other binary files are only named: ask the user for what you need from them. So never say you cannot open an attached file whose content is in the message: read it there. And never describe or change a file whose content you were not given (a file only listed, or only named): say it is missing and ask for it.');
+    l.push('- Files you give the user: a ```file:name block per file (see « Files »); MuxAI turns it into a download. Text files only: no .zip, PDF or image.');
   }
   if (IMAGES && db.imagers.length) l.push('- Creating images: an ```image block (see « Images »).');
   if (!vocal) l.push('- Asking the user to choose or fill in details: a ```questions block (a form). Showing progress on a long task: a ```plan block.');
