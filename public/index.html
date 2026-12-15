@@ -281,6 +281,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 .vb.sens{border-color:color-mix(in srgb,var(--bad) 55%,var(--line))}
 .vbt{display:flex;justify-content:space-between;gap:10px;align-items:baseline}.vbt b{font-weight:600;font-size:14.5px;overflow-wrap:anywhere}
 .vbd,.vbr{font-size:13px;color:var(--muted);overflow-wrap:anywhere}.vbr{color:var(--bad)}
+.vbcmd{margin:0;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font:12.5px/1.45 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;max-height:160px;overflow:auto}
 .vb .act{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.vb .act input{width:9.5em;letter-spacing:.2em;text-align:center;font-variant-numeric:tabular-nums}
 .vb .btn{height:34px;padding:0 16px}.vb .btn.go{position:relative;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .vb .btn.go::after{content:'';position:absolute;inset:0;background:currentColor;opacity:.22;transform:scaleX(0);transform-origin:left;pointer-events:none}.vb .btn.go.tient::after{transform:scaleX(1);transition:transform var(--maintien,1.5s) linear}.vb .etat{font-size:13px;color:var(--muted)}
@@ -984,7 +985,7 @@ function valAct(v, apres) {
   const ETATS = { attente: 'En attente', validee: 'Validée', refusee: 'Refusée', expiree: 'Expirée' };
   if (v.statut !== 'attente') return h('div', { class: 'etat' }, ETATS[v.statut] || v.statut, v.toujours ? ' (toujours dans cette conversation)' : '', v.canal === 'telegram' ? ' depuis Telegram' : '');
   // Agents: the AI waits for this answer to go on. Yes once, always in this conversation, or no.
-  if (v.type === 'agents') {
+  if (v.type === 'agents' || v.type === 'terminal') {
     const une = h('button', { class: 'btn go', type: 'button' }, 'Oui, une fois'), tj = h('button', { class: 'btn tj', type: 'button' }, 'Toujours dans cette conversation'), no = h('button', { class: 'btn', type: 'button' }, 'Non');
     const bs = [une, tj, no];
     une.onclick = () => valDecider(v, 'ok', '', bs, apres); tj.onclick = () => valDecider(v, 'toujours', '', bs, apres); no.onclick = () => valDecider(v, 'non', '', bs, apres);
@@ -1042,13 +1043,14 @@ function validBarre() {
   if (deja && (S.tient || [...deja.children].map(x => x.dataset.id).join() === ici.map(v => v.id).join())) return deja;
   return h('div', { class: 'vbar', id: 'vbar' }, ici.map(valBarreCarte));
 }
-const titreV = v => v.type === 'agents' ? `${v.ia || 'L’IA'} veut lancer des agents, l’autoriser ?` : v.titre;
+const titreV = v => v.type === 'agents' ? `${v.ia || 'L’IA'} veut lancer des agents, l’autoriser ?` : v.type === 'terminal' ? `${v.ia || 'L’IA'} veut lancer une commande sur ${v.machine || 'la machine'}` : v.titre;
 function valBarreCarte(v) {
   const reste = Math.max(0, Math.ceil((v.expire - Date.now()) / 60000));
   const lignes = String(v.details || '').split('\n').filter(Boolean);
   return h('div', { class: 'vb' + (v.sensible ? ' sens' : ''), 'data-id': v.id },
-    h('div', { class: 'vbt' }, h('b', {}, v.type === 'agents' ? '🤖 ' + titreV(v) : v.sensible ? '⚠️ ' + v.titre : '🔐 ' + v.titre), h('span', { class: 'etat' }, `${v.type === 'agents' ? 'Agents' : v.sensible ? 'Sensible' : 'Demande'} · ${reste} min`)),
-    lignes.length > 0 && h('div', { class: 'vbd' }, (v.type === 'agents' ? lignes.map(l => l.replace(/^•\s*/, '')) : lignes).join(' · ')),
+    h('div', { class: 'vbt' }, h('b', {}, v.type === 'agents' ? '🤖 ' + titreV(v) : v.type === 'terminal' ? '⌨️ ' + titreV(v) : v.sensible ? '⚠️ ' + v.titre : '🔐 ' + v.titre), h('span', { class: 'etat' }, `${v.type === 'agents' ? 'Agents' : v.type === 'terminal' ? 'Terminal' : v.sensible ? 'Sensible' : 'Demande'} · ${reste} min`)),
+    v.type === 'terminal' ? h('pre', { class: 'vbcmd' }, lignes.filter(l => !/^« .* »$/.test(l)).join('\n'))
+      : lignes.length > 0 && h('div', { class: 'vbd' }, (v.type === 'agents' ? lignes.map(l => l.replace(/^•\s*/, '')) : lignes).join(' · ')),
     v.raisons.length > 0 && h('div', { class: 'vbr' }, v.raisons.join(' · ')),
     v.sensible && h('div', { class: 'etat' }, 'Recopie le code reçu sur Telegram (3 erreurs : refusée).'),
     valAct(v));
@@ -3144,6 +3146,8 @@ const pages = {
       } else {
         fields.push({ k: 'baseUrl', label: 'URL de base', list: 'urls', ph: type === 'ollama' ? 'http://127.0.0.1:11434' : 'https://api.x.ai/v1', hint: type === 'ollama' ? 'Adresse du serveur Ollama, sans /api.' : 'Se termine en général par /v1. Fonctionne avec xAI (Grok), OpenAI, OpenRouter, Mistral, LM Studio…' });
         fields.push({ k: 'apiKey', label: 'Clé API', type: 'password', ac: 'new-password', ph: edit.hasKey ? 'Clé enregistrée — laisser vide pour la garder' : type === 'ollama' ? 'facultatif' : '', hint: 'Stockée sur le serveur, jamais renvoyée au navigateur.' });
+        fields.push({ k: 'outilsOff', label: 'Sans outils', type: 'checkbox', hint: 'Par défaut, l’IA a une calculatrice, la recherche web, la lecture de pages, la lecture des fichiers joints et la création de fichiers et de zips. Il faut un modèle qui sait appeler des outils (qwen3, llama3.1, mistral…), sinon elle répond sans.' });
+        fields.push({ k: 'toolDeviceId', label: 'Terminal', type: 'select', options: [['', 'Aucun'], ...S.devices.map(d => [d.id, `Sur l’appareil ${d.name}${d.online ? '' : ' (hors ligne)'}${d.info && d.info.shell ? '' : ' — shell non autorisé'}`])], hint: 'L’IA peut lancer des commandes sur cette machine, chacune validée par toi d’abord (une fois, toujours dans la conversation, ou non). Réservé aux administrateurs. Sur la machine, l’agent MuxAI (version 9) doit être lancé avec --allow bash (ou powershell), en plus de --allow claude --allow codex.' });
       }
       fields.push({ k: 'adminOnly', label: 'Réservé aux administrateurs', type: 'checkbox', hint: cli ? 'recommandé : ce CLI peut exécuter des commandes sur la machine' : '' });
       const f = form(fields, { adminOnly: cli, ...edit, type, extraArgs: (edit.extraArgs || []).join(' ') }, { submit: edit.id ? 'Enregistrer' : 'Ajouter le connecteur', onCancel: back('connectors'),

@@ -4,7 +4,7 @@
    Zéro dépendance, Node.js >= 20. Connexion sortante uniquement : rien à ouvrir sur le poste.
 
    node muxai-agent.js --server https://muxai.exemple.fr --token <jeton>
-   Options : --dir <dossier de travail par défaut>   --allow <commande> (répétable ; défaut : claude, codex) */
+   Options : --dir <dossier de travail par défaut>   --allow <commande> (répétable ; défaut : claude, codex ; un shell, bash ou powershell, ouvre le terminal aux IA, chaque commande validée) */
 const { spawn } = require('node:child_process');
 const os = require('node:os');
 const fs = require('node:fs');
@@ -47,7 +47,10 @@ function version(cmd) {
     } catch { resolve(null); }
   });
 }
-const info = { hostname: os.hostname(), platform: `${os.platform()} ${os.arch()}`, version: '8', clis: [], navigateur: '' };
+// A shell given with --allow (bash, sh, zsh, pwsh, powershell or cmd) is offered to Ollama and API connectors as a
+// terminal: MuxAI asks the owner before each command it sends.
+const SHELL = ['bash', 'zsh', 'sh', 'pwsh', 'powershell', 'cmd'].find(x => ALLOW.has(x)) || '';
+const info = { hostname: os.hostname(), platform: `${os.platform()} ${os.arch()}`, version: '9', clis: [], navigateur: '', shell: SHELL };
 
 /* muxai-push: fetched from the server and put first in the CLIs' PATH. With it an AI can only ASK to publish (with a
    ticket that lives as long as its run); the owner approves in MuxAI and the server pushes. No GitHub token here. */
@@ -65,7 +68,7 @@ async function installerOutil(nom) {
 }
 // muxai-nav: the same for the built-in browser (the AI drives it, the owner watches it in MuxAI).
 const installerPush = () => Promise.all([installerOutil('muxai-push'), installerOutil('muxai-nav')]);
-async function detect() { const found = []; for (const c of ALLOW) { const v = await version(c); if (v) found.push(`${c} ${v}`); } info.clis = found; info.navigateur = path.basename(trouverNavigateur()).slice(0, 60); }
+async function detect() { const found = []; for (const c of ALLOW) { if (c === SHELL || ['bash', 'zsh', 'sh', 'pwsh', 'powershell', 'cmd'].includes(c)) continue; const v = await version(c); if (v) found.push(`${c} ${v}`); } info.clis = found; info.navigateur = path.basename(trouverNavigateur()).slice(0, 60); }
 
 /* A file the CLI just wrote, sent back to MuxAI. Only inside the home or working folder, never a hidden folder
    (.ssh, .claude, .muxai, .git…), a key or an env file, at most 2.5 MB. */

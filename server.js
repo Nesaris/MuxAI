@@ -3,6 +3,9 @@
 /* MuxAI v2 — interface web auto-hébergée pour agents IA (Claude Code, Codex, Ollama, API compatibles OpenAI).
    Zéro dépendance : Node.js >= 20 suffit. */
 const http = require('node:http');
+const https = require('node:https');
+const dns = require('node:dns');
+const net = require('node:net');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -326,7 +329,7 @@ function noteLisible(nom, type, data) {
       for (const e of textes) { if (e.data.length > reste) continue; reste -= e.data.length; lus.push(e); }
       const liste = entrees.slice(0, 300).map(e => `- ${e.path} (${e.data.length} bytes)`).join('\n') + (entrees.length > 300 ? `\n- … ${entrees.length - 300} more` : '');
       const omis = textes.length - lus.length;
-      return `[Attached file: ${nom}, a zip archive of ${entrees.length} files. MuxAI has already opened it for you: its list of files and the full text of its text files are given below, so read them and answer from them; never say you cannot open the zip.]\nFiles in the archive:\n${liste}\n\n` +
+      return `[Attached file: ${nom}, a zip archive of ${entrees.length} files. MuxAI has already opened it for you: its list of files and the full text of its text files are given below, so read them and answer from them; never say you cannot open the zip. To give it back changed, write only the changed files as \`\`\`file:${nom}/path blocks (see « Files »).]\nFiles in the archive:\n${liste}\n\n` +
         lus.map(e => bloc(`File ${e.path}:`, e.data)).join('\n\n') + (omis > 0 ? `\n\n(${omis} more text files not included: too large for one message)` : '');
     }
   }
@@ -507,12 +510,17 @@ function chatMessages(job) {
 }
 /* A file joined before this connector could read it (a .zip, code) stays marked « not readable » in the message:
    it is read again from the stored copy, so the AI sees it without the user sending it again. */
+const RE_SUR_MACHINE = /\[Attached file: ([^\]\n]+?), saved on this machine at [^\]\n]+\]/g;
 const RE_ILLISIBLE = /\[Attached file: ([^\]\n]+?) \(([^,()\n]+), \d+ bytes\), not readable by this connector\]/g;
 function relirePieces(conv, m) {
   // Zip notes written by 0.29.0 to 0.29.2 get the clearer wording too.
   const t = String(m.content).replace(/(\[Attached file: [^\]\n]+, a zip archive of \d+ files)\]/g, '$1. MuxAI has already opened it for you: its list of files and the full text of its text files are given below, so read them and answer from them; never say you cannot open the zip.]');
-  if (!conv || !conv.id || !(m.files && m.files.length) || !t.includes('not readable by this connector')) return t;
-  return t.replace(RE_ILLISIBLE, (x, nom, type) => {
+  if (!conv || !conv.id || !(m.files && m.files.length) || !/not readable by this connector|, saved on this machine at /.test(t)) return t;
+  // A file joined while a CLI on a machine answered only carries its path there: Ollama or an API gets its content.
+  return t.replace(RE_SUR_MACHINE, (x, nom) => {
+    const f = m.files.find(f => f && f.name === nom), d = f && pageDe(conv, f);
+    return d ? noteLisible(nom, f.type, d) : x;
+  }).replace(RE_ILLISIBLE, (x, nom, type) => {
     const f = m.files.find(f => f && f.name === nom), d = f && pageDe(conv, f);
     if (!d) return x;
     const n = noteLisible(nom, type, d);
@@ -604,31 +612,324 @@ function contexteOllama(messages) {
   const jetons = Math.ceil(tailleMsgs(messages) / CAR_PAR_JETON) + OLLAMA_REPONSE;
   return jetons <= 4096 ? 0 : Math.min(OLLAMA_CTX_MAX, Math.ceil(jetons / 4096) * 4096);
 }
+/* ───────────── Tools for Ollama and API connectors ─────────────
+   A model that can call tools gets, from MuxAI itself: a calculator, a web search, reading a web page, reading the
+   files joined to the conversation (a zip entry by entry), creating files and zips, and, when its connector names a
+   linked machine that allows a shell, a terminal there, each command approved by the owner first. A model that
+   cannot call tools answers without them, as before. */
+const OUTILS_TOURS = 12, OUTIL_SORTIE = 12000, PAGE_OCTETS = 3 * 1024 * 1024;
+const SEARCH_URL = String(process.env.MUXAI_SEARCH_URL || '').trim();
+const UA_WEB = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
+const sansOutils = new Set();   // provider|model that refused the tools: asked without them from then on
+const outilsCle = job => `${job.provider.id}|${job.model}`;
+
+// Calculator: numbers, + - * / % ^, parentheses and the usual functions. A parser, never eval.
+const CALC_FN = { sqrt: Math.sqrt, cbrt: Math.cbrt, abs: Math.abs, round: Math.round, floor: Math.floor, ceil: Math.ceil, trunc: Math.trunc, exp: Math.exp,
+  ln: Math.log, log: Math.log10, log10: Math.log10, log2: Math.log2, sin: Math.sin, cos: Math.cos, tan: Math.tan, asin: Math.asin, acos: Math.acos, atan: Math.atan,
+  sinh: Math.sinh, cosh: Math.cosh, tanh: Math.tanh, min: Math.min, max: Math.max, pow: Math.pow, hypot: Math.hypot, sign: Math.sign };
+const CALC_CONST = { pi: Math.PI, e: Math.E, tau: 2 * Math.PI };
+function calculer(expr) {
+  const s = String(expr || '').replace(/\*\*/g, '^').replace(/[×·]/g, '*').replace(/÷/g, '/').replace(/−/g, '-').replace(/(\d)\s+(?=\d{3}\b)/g, '$1').slice(0, 500);
+  let i = 0;
+  const err = m => { throw new Error(m); };
+  const sp = () => { while (/\s/.test(s[i] || '')) i++; };
+  const voit = c => { sp(); if (s[i] === c) { i++; return true; } return false; };
+  function primaire() {
+    sp();
+    if (voit('(')) { const v = somme(); if (!voit(')')) err('missing )'); return v; }
+    const n = /^(\d+(\.\d*)?|\.\d+)(e[+-]?\d+)?/i.exec(s.slice(i));
+    if (n) { i += n[0].length; return Number(n[0]); }
+    const id = /^[a-z][a-z0-9]*/i.exec(s.slice(i));
+    if (!id) err(`unexpected « ${s[i] || 'end'} » at ${i + 1}`);
+    i += id[0].length; const nom = id[0].toLowerCase();
+    if (nom in CALC_CONST) return CALC_CONST[nom];
+    if (!(nom in CALC_FN)) err(`unknown name « ${id[0]} »`);
+    if (!voit('(')) err(`( expected after ${nom}`);
+    const args = [];
+    if (!voit(')')) { do args.push(somme()); while (voit(',')); if (!voit(')')) err('missing )'); }
+    return CALC_FN[nom](...args);
+  }
+  function unaire() { sp(); if (voit('-')) return -unaire(); if (voit('+')) return unaire(); return puissance(); }
+  function puissance() { let b = primaire(); sp(); if (voit('!')) { if (b < 0 || b > 170 || !Number.isInteger(b)) err('factorial of 0 to 170 only'); let f = 1; for (let k = 2; k <= b; k++) f *= k; b = f; } if (voit('^')) return b ** unaire(); return b; }
+  function produit() { let v = unaire(); for (;;) { if (voit('*')) v *= unaire(); else if (voit('/')) v /= unaire(); else if (voit('%')) v %= unaire(); else return v; } }
+  function somme() { let v = produit(); for (;;) { if (voit('+')) v += produit(); else if (voit('-')) v -= produit(); else return v; } }
+  const v = somme(); sp();
+  if (i < s.length) err(`unexpected « ${s[i]} » at ${i + 1}`);
+  if (!Number.isFinite(v)) err('the result is not a finite number');
+  return Number.isInteger(v) ? String(v) : String(Number(v.toPrecision(15)));
+}
+
+/* Web: only public addresses are reached. The name is resolved here, every address it gives must be public, and the
+   connection goes to that very address (no second lookup that could point elsewhere). Redirects are followed by hand
+   and checked the same way; size, time and ports are limited. */
+const PRIVE = new net.BlockList();
+for (const [a, n] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.0.2.0', 24],
+  ['192.88.99.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 4], ['240.0.0.0', 4]]) PRIVE.addSubnet(a, n, 'ipv4');
+for (const [a, n] of [['::', 128], ['::1', 128], ['::ffff:0:0', 96], ['64:ff9b::', 96], ['64:ff9b:1::', 48], ['100::', 64], ['2001::', 23], ['2001:db8::', 32], ['2002::', 16],
+  ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8]]) PRIVE.addSubnet(a, n, 'ipv6');
+const ipPublique = a => { const f = net.isIP(a); return !!f && !PRIVE.check(a, f === 4 ? 'ipv4' : 'ipv6'); };
+async function adressePublique(hote) {
+  const h = String(hote).replace(/^\[|\]$/g, '');
+  if (/(^|\.)(localhost|local|internal|lan|home|arpa)$/i.test(h)) throw new Error('This address is on a private network: not reachable from here');
+  const liste = net.isIP(h) ? [{ address: h, family: net.isIP(h) }] : await dns.promises.lookup(h, { all: true, verbatim: true }).catch(() => { throw new Error(`Unknown site: ${h}`); });
+  if (!liste.length || !liste.every(x => ipPublique(x.address))) throw new Error('This address is on a private network: not reachable from here');
+  return liste[0];
+}
+function charger(adresse, signal, sauts = 0) {
+  let u; try { u = new URL(String(adresse || '').trim()); } catch { return Promise.reject(new Error('Invalid URL')); }
+  if (!/^https?:$/.test(u.protocol) || u.username || u.password) return Promise.reject(new Error('Only http and https addresses, without a login in them'));
+  if (u.port && !['80', '443', '8080', '8443'].includes(u.port)) return Promise.reject(new Error('Only the usual web ports (80, 443, 8080, 8443)'));
+  return adressePublique(u.hostname).then(ip => new Promise((resolve, reject) => {
+    const mod = u.protocol === 'https:' ? https : http;
+    const req = mod.request(u, { method: 'GET', signal, timeout: 15000, headers: { 'User-Agent': UA_WEB, Accept: 'text/html,application/xhtml+xml,text/plain,application/json;q=0.9,*/*;q=0.5', 'Accept-Language': 'en,fr;q=0.8', 'Accept-Encoding': 'gzip, deflate, br' },
+      lookup: (h, o, cb) => (o && o.all ? cb(null, [{ address: ip.address, family: ip.family }]) : cb(null, ip.address, ip.family)) }, res => {
+      const loc = res.headers.location;
+      if (res.statusCode >= 300 && res.statusCode < 400 && loc) {
+        res.resume();
+        if (sauts >= 5) return reject(new Error('Too many redirects'));
+        return resolve(charger(new URL(loc, u).href, signal, sauts + 1));
+      }
+      const parts = []; let n = 0;
+      res.on('data', d => { n += d.length; if (n > PAGE_OCTETS) { req.destroy(); reject(new Error('Page too large (3 MB at most)')); } else parts.push(d); });
+      res.on('end', () => {
+        let corps = Buffer.concat(parts);
+        try {
+          const enc = String(res.headers['content-encoding'] || '').toLowerCase(), o = { maxOutputLength: 8 * 1024 * 1024 };
+          if (enc === 'gzip') corps = zlib.gunzipSync(corps, o); else if (enc === 'deflate') corps = zlib.inflateSync(corps, o); else if (enc === 'br') corps = zlib.brotliDecompressSync(corps, o);
+        } catch { return reject(new Error('Unreadable page (compression)')); }
+        const type = String(res.headers['content-type'] || '').toLowerCase(), cs = (/charset=([\w-]+)/.exec(type) || [])[1] || 'utf-8';
+        let texte; try { texte = new TextDecoder(cs).decode(corps); } catch { texte = corps.toString('utf8'); }
+        resolve({ url: u.href, statut: res.statusCode, type: type.split(';')[0], texte, binaire: !/^(text\/|application\/(json|xml|xhtml\+xml|javascript|rss\+xml|atom\+xml))|^$/.test(type) });
+      });
+      res.on('error', reject);
+    });
+    req.on('timeout', () => req.destroy(new Error('The site took too long to answer')));
+    req.on('error', reject);
+    req.end();
+  }));
+}
+const decoderEntites = t => t.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (x, e) => { if (e[0] === '#') { const c = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : Number(e.slice(1)); return c > 0 && c < 0x110000 ? String.fromCodePoint(c) : x; } return ENTITES[e.toLowerCase()] ?? x; });
+const sansBalises = t => decoderEntites(String(t).replace(/<[^>]*>/g, '')).replace(/\s+/g, ' ').trim();
+function pageEnTexte(html, base) {
+  const titre = sansBalises((/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html) || [])[1] || '');
+  const liens = [];
+  let t = html.replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style|noscript|svg|template|head|iframe|canvas)\b[\s\S]*?<\/\1\s*>/gi, ' ');
+  t = t.replace(/<a\b[^>]*?href\s*=\s*["']([^"'#][^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi, (x, href, txt) => {
+    const lib = sansBalises(txt); let abs = ''; try { abs = new URL(decoderEntites(href), base).href; } catch {}
+    if (lib && /^https?:/.test(abs) && liens.length < 60 && !liens.some(l => l[1] === abs)) liens.push([lib.slice(0, 80), abs]);
+    return ' ' + txt + ' ';
+  });
+  t = t.replace(/<(br|hr)\b[^>]*>/gi, '\n').replace(/<li\b[^>]*>/gi, '\n- ').replace(/<h([1-6])\b[^>]*>/gi, (x, n) => '\n\n' + '#'.repeat(Number(n)) + ' ')
+    .replace(/<\/(p|div|section|article|header|footer|li|h[1-6]|tr|table|ul|ol|pre|blockquote|main|nav|aside|form)>/gi, '\n').replace(/<\/t[dh]>/gi, ' | ');
+  t = decoderEntites(t.replace(/<[^>]*>/g, '')).replace(/[ \t\f\v ]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  return { titre, texte: t, liens };
+}
+function couper(t, max = OUTIL_SORTIE) { t = String(t || ''); return t.length <= max ? t : t.slice(0, max) + `\n… [${t.length - max} more characters cut]`; }
+async function ouvrirPage(adresse, signal, debut = 0) {
+  const r = await charger(adresse, signal);
+  if (r.binaire) return `${r.url}\nHTTP ${r.statut}, ${r.type || 'unknown type'}: not a text page, nothing to read.`;
+  const p = /html/.test(r.type) || /^\s*</.test(r.texte) ? pageEnTexte(r.texte, r.url) : { titre: '', texte: r.texte, liens: [] };
+  const depuis = Math.max(0, Number(debut) || 0), corps = p.texte.slice(depuis);
+  return [`URL: ${r.url}`, `HTTP ${r.statut}`, p.titre && `Title: ${p.titre}`, depuis ? `(text from character ${depuis})` : '', '',
+    couper(corps, 10000) + (corps.length > 10000 ? `\n(call open_url again with start=${depuis + 10000} to read on)` : ''),
+    p.liens.length ? '\nLinks:\n' + p.liens.slice(0, 40).map(([l, h]) => `- ${l}: ${h}`).join('\n') : ''].filter(x => x !== false && x !== null).join('\n').replace(/\n{3,}/g, '\n\n');
+}
+async function chercherWeb(q, signal) {
+  q = String(q || '').trim().slice(0, 300);
+  if (!q) throw new Error('Empty search');
+  let res = [];
+  if (SEARCH_URL) {
+    // A SearXNG instance (or compatible) chosen by the administrator: its JSON results.
+    const r = await fetch(SEARCH_URL + (SEARCH_URL.includes('?') ? '&' : '?') + 'format=json&q=' + encodeURIComponent(q), { signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]), headers: { Accept: 'application/json' } });
+    if (!r.ok) throw new Error(`The search engine answered ${r.status}`);
+    res = ((await r.json()).results || []).map(x => ({ titre: x.title, url: x.url, extrait: x.content }));
+  } else {
+    const r = await charger('https://www.bing.com/search?setlang=en&q=' + encodeURIComponent(q), signal);
+    for (const m of r.texte.matchAll(/<li class="b_algo"[\s\S]*?<\/li>/g)) {
+      const h = /<h2[^>]*>\s*<a[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/.exec(m[0]); if (!h) continue;
+      let url = decoderEntites(h[1]);
+      const enc = /[?&]u=a1([^&]+)/.exec(url);
+      if (enc) try { url = Buffer.from(enc[1], 'base64url').toString('utf8'); } catch {}
+      const p = /<p\b[^>]*>([\s\S]*?)<\/p>/.exec(m[0]);
+      res.push({ titre: sansBalises(h[2]), url, extrait: p ? sansBalises(p[1]) : '' });
+    }
+  }
+  res = res.filter(x => x.url && /^https?:\/\//.test(x.url)).slice(0, 8);
+  if (!res.length) return `No result for « ${q} ».`;
+  return res.map((x, k) => `${k + 1}. ${String(x.titre || '').slice(0, 150)}\n   ${x.url}\n   ${String(x.extrait || '').slice(0, 300)}`).join('\n') + '\n\nOpen a result with open_url to read it, and cite the URLs you used.';
+}
+// Files joined to the conversation: listed, read in pieces, a zip entry by entry.
+function piecesJointes(conv) {
+  const vus = new Map();
+  for (const m of loadMsgs(conv.id)) if (m.role === 'user') for (const f of m.files || []) if (f && f.name) vus.set(f.name.toLowerCase(), f);
+  return [...vus.values()];
+}
+function lirePiece(conv, a) {
+  const liste = piecesJointes(conv);
+  if (!liste.length) return 'No file was joined to this conversation.';
+  const nom = String(a.name || '').trim();
+  if (!nom) return 'Files joined to this conversation:\n' + liste.map(f => `- ${f.name} (${f.size} bytes)`).join('\n');
+  const f = liste.find(x => x.name.toLowerCase() === nom.toLowerCase()) || liste.find(x => x.name.toLowerCase().includes(nom.toLowerCase()));
+  if (!f) return `No joined file named « ${nom} ». Joined files: ${liste.map(x => x.name).join(', ')}`;
+  const d = pageDe(conv, f);
+  if (!d) return `« ${f.name} » is no longer stored.`;
+  let data = d, titre = f.name;
+  if (f.type === 'application/zip' || d.slice(0, 4).toString('hex') === '504b0304') {
+    let entrees; try { entrees = lireZip(d, { garder: p => p, total: 64 * 1024 * 1024, max: 16 * 1024 * 1024 }); } catch (e) { return `Cannot open « ${f.name} »: ${e.message}`; }
+    const p = cheminDansZip(a.path);
+    if (!p) return `« ${f.name} » holds ${entrees.length} files (read one with path):\n` + entrees.slice(0, 500).map(e => `- ${e.path} (${e.data.length} bytes)`).join('\n');
+    const e = entrees.find(x => x.path === p) || entrees.find(x => x.path.endsWith('/' + p));
+    if (!e) return `No « ${p} » in « ${f.name} ».`;
+    data = e.data; titre = `${f.name}/${e.path}`;
+  }
+  if (!estTexte(data)) return `« ${titre} » is a binary file (${data.length} bytes): its content cannot be read as text.`;
+  const t = data.toString('utf8'), depuis = Math.max(0, Number(a.start) || 0), bout = t.slice(depuis, depuis + 20000);
+  return `${titre} (${t.length} characters${depuis ? `, from ${depuis}` : ''}):\n${bout}${depuis + 20000 < t.length ? `\n… (call read_file again with start=${depuis + 20000} to read on)` : ''}`;
+}
+/* Terminal: a linked machine whose agent (version 9 or later) was started with a shell allowed (--allow bash,
+   powershell…). Each command waits for the owner's answer in the conversation or on Telegram: yes once, always in
+   this conversation, or no. Only an administrator's conversation gets it. */
+const TERMINAL_DUREE = 120000;
+function machineTerminal(job) {
+  const p = job.provider, d = p.toolDeviceId && db.devices.find(x => x.id === p.toolDeviceId);
+  const user = job.conv && db.users.find(u => u.id === job.conv.userId);
+  if (!d || !user || !isAdmin(user) || Number((d.info || {}).version) < 9 || !(d.info || {}).shell) return null;
+  return d;
+}
+const argsShell = (sh, cmd) => (/^(pwsh|powershell)$/.test(sh) ? ['-NoProfile', '-NonInteractive', '-Command', cmd] : sh === 'cmd' ? ['/d', '/s', '/c', cmd] : ['-c', cmd]);
+async function attendreDecision(v, signal) {
+  while (statutDe(v) === 'attente') {
+    if (signal && signal.aborted) { v.statut = 'expiree'; finirMessages(v); save(); return 'expiree'; }
+    await new Promise(r => setTimeout(r, 400));
+  }
+  return v.statut;
+}
+async function terminal(job, d, commande) {
+  commande = String(commande || '').trim();
+  if (!commande) throw new Error('Empty command');
+  if (commande.length > 4000) throw new Error('Command too long (4000 characters at most)');
+  const conv = job.conv, user = db.users.find(u => u.id === conv.userId);
+  if (!conv.terminalOk) {
+    const nom = job.provider.name;
+    const v = await creerValidation(user, { titre: `${nom} wants to run a command on ${d.name}`, details: `${conv.title ? `« ${conv.title} »\n` : ''}${commande}`, validite: Math.min(VALIDITE, 10 * 60000) },
+      { type: 'terminal', convId: conv.id, userId: user.id, ia: nom, machine: d.name });
+    const statut = await attendreDecision(v, job.signal);
+    if (statut !== 'validee') return statut === 'refusee' ? 'The user refused this command. Do not run it again: ask what they want instead.' : 'No answer from the user: the command was not run.';
+  }
+  if (!online(d)) return `The machine « ${d.name} » is offline: the command was not run.`;
+  audit('terminal.commande', { machine: d.name, ia: job.provider.name, commande: commande.slice(0, 200) });
+  let out = '';
+  const sh = d.info.shell, signal = AbortSignal.any([job.signal, AbortSignal.timeout(TERMINAL_DUREE)]);
+  try {
+    const r = await runRemote(d, { cmd: sh, args: argsShell(sh, commande), cwd: null }, signal, c => { out += c; if (out.length > 200000) out = out.slice(-100000); }) || {};
+    const err = String(r.err || '').trim(), garde = out.length > OUTIL_SORTIE ? out.slice(0, 4000) + `\n… [${out.length - OUTIL_SORTIE} characters cut] …\n` + out.slice(-(OUTIL_SORTIE - 4000)) : out;
+    return `exit code ${r.code ?? '?'}\n${garde || '(no output)'}${err ? '\n[stderr]\n' + err : ''}`;
+  } catch (e) { return `The command failed: ${signal.aborted && !job.signal.aborted ? 'stopped after 2 minutes' : e.message}`; }
+}
+const TYPES_OUTIL = { calculator: 'Calculator', web_search: 'WebSearch', open_url: 'WebFetch', read_file: 'Read', create_file: 'Write', terminal: 'Bash' };
+function outilsPour(job) {
+  if (!job.outils || !job.conv || job.provider.outilsOff || sansOutils.has(outilsCle(job))) return [];
+  const fn = (name, description, properties, required, run) => ({ name, run, schema: { type: 'function', function: { name, description, parameters: { type: 'object', properties, required } } } });
+  const l = [
+    fn('calculator', 'Compute a math expression exactly (+ - * / % ^ !, parentheses, sqrt, abs, round, floor, ceil, ln, log, log2, exp, sin, cos, tan, min, max, pow, pi, e). Use it for every calculation instead of computing in your head.',
+      { expression: { type: 'string', description: 'e.g. (1250*1.2)^2 / sqrt(3)' } }, ['expression'], a => calculer(a.expression)),
+    fn('web_search', 'Search the web. Returns titles, URLs and snippets; then read a result with open_url.', { query: { type: 'string' } }, ['query'], a => chercherWeb(a.query, job.signal)),
+    fn('open_url', 'Open a public web page (http or https) and read its text and links. Long pages are read in parts with start.', { url: { type: 'string' }, start: { type: 'integer', description: 'character to start from, for long pages' } }, ['url'], a => ouvrirPage(a.url, job.signal, a.start)),
+    fn('read_file', 'Read a file the user joined to this conversation, even in an earlier message. Without name: the list of joined files. A .zip: without path, its list of files; with path, that file inside it. Long files are read in parts with start.',
+      { name: { type: 'string', description: 'name of the joined file' }, path: { type: 'string', description: 'file inside a .zip' }, start: { type: 'integer' } }, [], a => lirePiece(job.conv, a)),
+    fn('create_file', 'Give the user a file to download (text, code, csv, json, html, md…). To build a .zip, call it once per file with name « archive.zip/path/in/zip »; with the name of a joined zip, the file is added to or replaces the one inside it (the other files are kept), and the content [delete] removes it. The files are attached to your reply.',
+      { name: { type: 'string' }, content: { type: 'string', description: 'the whole content of the file' } }, ['name', 'content'], a => {
+        const nom = String(a.name || '').trim();
+        if (!nom || typeof a.content !== 'string') throw new Error('name and content are required');
+        if ((job.blocs = job.blocs || []).length >= ZIP_BLOCS) throw new Error('Too many files');
+        job.blocs.push({ nom, contenu: a.content });
+        return RE_DANS_ZIP.test(nom) ? `Added ${nom}: the zip is attached to your reply.` : `Created ${nom}: attached to your reply.`;
+      }),
+  ];
+  const d = machineTerminal(job);
+  if (d) l.push(fn('terminal', `Run a shell command (${d.info.shell}) on the machine « ${d.name} »${d.info.platform ? ` (${d.info.platform})` : ''}. The user approves each command first. Output is cut beyond ${OUTIL_SORTIE} characters; 2 minutes at most. Never run a destructive command (deleting data, formatting, prune, firewall rules that cut access) without saying plainly what it does.`,
+    { command: { type: 'string' } }, ['command'], a => terminal(job, d, a.command)));
+  return l;
+}
+async function executerOutil(job, outils, nom, args) {
+  const o = outils.find(x => x.name === nom);
+  if (typeof args === 'string') { try { args = JSON.parse(args || '{}'); } catch { return `Invalid arguments for ${nom}: JSON expected`; } }
+  args = args && typeof args === 'object' ? args : {};
+  const detail = { calculator: args.expression, web_search: args.query, open_url: args.url, read_file: [args.name, args.path].filter(Boolean).join('/') || 'list', create_file: args.name, terminal: args.command }[nom];
+  job.onTool(TYPES_OUTIL[nom] || String(nom).slice(0, 40), String(detail || '').slice(0, 300));
+  if (!o) return `No tool named ${nom}. Tools: ${outils.map(x => x.name).join(', ')}`;
+  try { return couper(await o.run(args), OUTIL_SORTIE + 2000); }
+  catch (e) { if (job.signal && job.signal.aborted) throw e; return 'Error: ' + String(e.message || e).slice(0, 500); }
+}
+const refuseOutils = t => /tool|function/i.test(t) && /support|not allowed|unsupported|unknown|invalid|unrecognized/i.test(t);
+const NOTE_SANS_OUTILS = '\n\n[MuxAI: this model cannot call tools. Ignore the tools listed above: you have no internet access, no shell and no tool calls. Files are still given as ```file: blocks.]';
 const drivers = {
   async ollama(job) {
     if (!job.model) throw new Error('Pick a model for this connector');
-    const messages = ajusterOllama(chatMessages(job)), ctx = contexteOllama(messages);
-    const r = await fetch(baseUrl(job.provider) + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders(job.provider) }, body: JSON.stringify({ model: job.model, messages, stream: true, ...(ctx ? { options: { num_ctx: ctx } } : {}) }), signal: job.signal });
-    if (!r.ok) throw await failText(r, 'Ollama');
-    for await (const l of lines(r.body)) {
-      let j; try { j = JSON.parse(l); } catch { continue; }
-      if (j.error) throw new Error(j.error);
-      if (j.message && j.message.content) job.onText(j.message.content);
+    let outils = outilsPour(job), messages = ajusterOllama(chatMessages(job)), ecrit = false, coupure = false;
+    for (let tour = 0; ; tour++) {
+      const avec = outils.length > 0 && tour < OUTILS_TOURS, ctx = contexteOllama(messages);
+      const r = await fetch(baseUrl(job.provider) + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders(job.provider) }, body: JSON.stringify({ model: job.model, messages, stream: true, ...(avec ? { tools: outils.map(o => o.schema) } : {}), ...(ctx ? { options: { num_ctx: ctx } } : {}) }), signal: job.signal });
+      if (!r.ok) {
+        const e = await failText(r, 'Ollama');
+        // A model without tool support: asked again without them, and remembered.
+        if (avec && r.status === 400 && refuseOutils(e.message)) { sansOutils.add(outilsCle(job)); outils = []; if (messages[0] && messages[0].role === 'system') messages[0] = { ...messages[0], content: messages[0].content + NOTE_SANS_OUTILS }; tour--; continue; }
+        throw e;
+      }
+      let texte = '';
+      const appels = [];
+      for await (const l of lines(r.body)) {
+        let j; try { j = JSON.parse(l); } catch { continue; }
+        if (j.error) throw new Error(j.error);
+        const m = j.message || {};
+        if (m.content) { if (coupure) { job.onText('\n\n'); coupure = false; } texte += m.content; ecrit = true; job.onText(m.content); }
+        if (Array.isArray(m.tool_calls)) appels.push(...m.tool_calls);
+      }
+      if (!appels.length || !avec) return;   // calls when no tool was offered are not answered
+      messages = [...messages, { role: 'assistant', content: texte, tool_calls: appels }];
+      for (const a of appels) {
+        const f = a.function || {};
+        messages.push({ role: 'tool', tool_name: f.name, content: await executerOutil(job, outils, f.name, f.arguments) });
+      }
+      if (ecrit) coupure = true;
     }
   },
 
   async openai(job) {
     if (!job.model) throw new Error('Pick a model for this connector');
-    const r = await fetch(baseUrl(job.provider) + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders(job.provider) }, body: JSON.stringify({ model: job.model, messages: chatMessages(job), stream: true }), signal: job.signal });
-    if (!r.ok) throw await failText(r, job.provider.name);
-    for await (const l of lines(r.body)) {
-      if (!l.startsWith('data:')) continue;
-      const d = l.slice(5).trim();
-      if (d === '[DONE]') break;
-      let j; try { j = JSON.parse(d); } catch { continue; }
-      if (j.error) throw new Error(j.error.message || JSON.stringify(j.error));
-      const t = j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content;
-      if (t) job.onText(t);
+    let outils = outilsPour(job), messages = chatMessages(job), ecrit = false, coupure = false;
+    for (let tour = 0; ; tour++) {
+      const avec = outils.length > 0 && tour < OUTILS_TOURS;
+      const r = await fetch(baseUrl(job.provider) + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders(job.provider) }, body: JSON.stringify({ model: job.model, messages, stream: true, ...(avec ? { tools: outils.map(o => o.schema) } : {}) }), signal: job.signal });
+      if (!r.ok) {
+        const e = await failText(r, job.provider.name);
+        if (avec && [400, 404, 422].includes(r.status) && refuseOutils(e.message)) { sansOutils.add(outilsCle(job)); outils = []; if (messages[0] && messages[0].role === 'system') messages[0] = { ...messages[0], content: messages[0].content + NOTE_SANS_OUTILS }; tour--; continue; }
+        throw e;
+      }
+      let texte = '';
+      const appels = [];
+      for await (const l of lines(r.body)) {
+        if (!l.startsWith('data:')) continue;
+        const d = l.slice(5).trim();
+        if (d === '[DONE]') break;
+        let j; try { j = JSON.parse(d); } catch { continue; }
+        if (j.error) throw new Error(j.error.message || JSON.stringify(j.error));
+        const delta = (j.choices && j.choices[0] && j.choices[0].delta) || {};
+        if (delta.content) { if (coupure) { job.onText('\n\n'); coupure = false; } texte += delta.content; ecrit = true; job.onText(delta.content); }
+        // Tool calls come in pieces, by index: the id and name first, the arguments a bit at a time.
+        for (const tc of delta.tool_calls || []) {
+          const k = Number.isInteger(tc.index) ? tc.index : appels.length;
+          const a = appels[k] = appels[k] || { id: '', type: 'function', function: { name: '', arguments: '' } };
+          if (tc.id) a.id = tc.id;
+          if (tc.function && tc.function.name) a.function.name += tc.function.name;
+          if (tc.function && tc.function.arguments) a.function.arguments += typeof tc.function.arguments === 'string' ? tc.function.arguments : JSON.stringify(tc.function.arguments);
+        }
+      }
+      const liste = appels.filter(Boolean).map((a, k) => ({ ...a, id: a.id || `call_${tour}_${k}` }));
+      if (!liste.length || !avec) return;
+      messages = [...messages, { role: 'assistant', content: texte || null, tool_calls: liste }];
+      for (const a of liste) messages.push({ role: 'tool', tool_call_id: a.id, content: await executerOutil(job, outils, a.function.name, a.function.arguments) });
+      if (ecrit) coupure = true;
     }
   },
 
@@ -915,7 +1216,7 @@ function zip(entries) {
   e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(entries.length, 8); e.writeUInt16LE(entries.length, 10); e.writeUInt32LE(cd.length, 12); e.writeUInt32LE(off, 16);
   return Buffer.concat([...loc, cd, e]);
 }
-const ENTITES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', mdash: '—', ndash: '–', hellip: '…', laquo: '«', raquo: '»', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', middot: '·', copy: '©', euro: '€', times: '×' };
+const ENTITES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', eacute: 'é', egrave: 'è', agrave: 'à', ccedil: 'ç', reg: '®', mdash: '—', ndash: '–', hellip: '…', laquo: '«', raquo: '»', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', middot: '·', copy: '©', euro: '€', times: '×' };
 const texteHtml = s => String(s).replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]*>/g, ' ')
   .replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (x, e) => { try { return e[0] === '#' ? String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : +e.slice(1)) : ENTITES[e.toLowerCase()] ?? x; } catch { return x; } })
   .replace(/\s+/g, ' ').trim();
@@ -1207,7 +1508,7 @@ async function skillsGithub(lien) {
   return skillsDepuis(fichiers, `https://github.com/${owner}/${repo}${sous ? `/tree/${ref}/${sous}` : ''}`);
 }
 /** The entries of a .zip / .skill archive (stored or deflated), without any dependency. */
-function lireZip(buf, { garder = cheminSkill, total = 64 * 1024 * 1024 } = {}) {
+function lireZip(buf, { garder = cheminSkill, total = 64 * 1024 * 1024, max = 1024 * 1024 } = {}) {
   let e = buf.length - 22;
   while (e >= 0 && buf.readUInt32LE(e) !== 0x06054b50) e--;
   if (e < 0) bad('Not a zip archive');
@@ -1217,9 +1518,9 @@ function lireZip(buf, { garder = cheminSkill, total = 64 * 1024 * 1024 } = {}) {
     const meth = buf.readUInt16LE(o + 10), csize = buf.readUInt32LE(o + 20), usize = buf.readUInt32LE(o + 24);
     const ln = buf.readUInt16LE(o + 28), lx = buf.readUInt16LE(o + 30), lc = buf.readUInt16LE(o + 32), loc = buf.readUInt32LE(o + 42);
     const nom = buf.slice(o + 46, o + 46 + ln).toString('utf8'); o += 46 + ln + lx + lc;
-    if (nom.endsWith('/') || usize > 1024 * 1024) continue;
+    if (nom.endsWith('/') || usize > max) continue;
     const d = loc + 30 + buf.readUInt16LE(loc + 26) + buf.readUInt16LE(loc + 28), brut = buf.slice(d, d + csize);
-    let data; try { data = meth === 0 ? brut : meth === 8 ? zlib.inflateRawSync(brut, { maxOutputLength: 1024 * 1024 }) : null; } catch { data = null; }
+    let data; try { data = meth === 0 ? brut : meth === 8 ? zlib.inflateRawSync(brut, { maxOutputLength: max }) : null; } catch { data = null; }
     const p = garder(nom); if (data && p) { out.push({ path: p, data }); total -= data.length; if (total <= 0) break; }
   }
   return out;
@@ -1330,17 +1631,59 @@ const STYLES = {
 const styleNote = conv => (conv.style && conv.style in STYLES ? STYLES[conv.style] : db.settings.concis !== false ? CONCIS : '');
 const RECHERCHE_NOTE = '# Research mode\nBefore answering, research the question on the web: several searches from different angles, open the best primary sources, cross-check the facts that matter. Then answer with the findings (short unless asked otherwise) and end with a « Sources » list (title and URL), citing them as [1], [2] in the text. Say clearly what you could not confirm.';
 /* Files from an AI without file tools (API, Ollama): a ```file:name.ext block becomes a downloadable file of the answer. */
-const FICHIER_NOTE = '# Files\nTo give the user a file to download (script, config, CSV, Markdown document…), write a fenced code block whose info string is `file:` followed by the file name, for example\n```file:backup.sh\n#!/bin/sh\n…\n```\nMuxAI attaches it to your answer as a file, one block per file. Only text files: you cannot make a .zip, PDF, image or any other binary file; when several files are asked for, give one block for each. Use it only when a file is asked for or clearly helps.';
-const BLOC_FICHIER = /```file:([^\n`]{1,100})\n([\s\S]*?)\n```/g;
-function fichiersDuTexte(conv, texte) {
+const FICHIER_NOTE = '# Files\nTo give the user a file to download (script, config, CSV, Markdown document…), write a fenced code block whose info string is `file:` followed by the file name, for example\n```file:backup.sh\n#!/bin/sh\n…\n```\nMuxAI attaches it to your answer as a file, one block per file. Each block is a text file: you cannot write a PDF or an image.\n' +
+  'To give a .zip, name each block « archive.zip/path/in/the/archive », for example\n```file:site.zip/index.html\n…\n```\n```file:site.zip/css/style.css\n…\n```\nMuxAI packs every block of the same archive into one real .zip to download. ' +
+  'To change a .zip the user attached, use exactly its file name as the archive name and give only the files you change or add, each one whole (never « rest unchanged »); MuxAI starts from the attached archive and keeps every other file as it was. A block containing only [delete] removes that file. Say in one line what you changed. Use files only when they are asked for or clearly help.';
+const BLOC_FICHIER = /```file:([^\n`]{1,300})\n([\s\S]*?)\n```/g;
+/* A zip from an AI that only writes text: blocks named « archive.zip/path/in/it » are packed into a real archive.
+   When the user attached a zip of that name to the conversation, MuxAI starts from it: the blocks replace or add
+   files, a block holding only « [delete] » removes one, everything else is kept byte for byte. */
+const ZIP_ENTREES = 2000, ZIP_BLOCS = 300, ZIP_OCTETS = 32 * 1024 * 1024;
+const RE_DANS_ZIP = /^([^/\\]{1,120}?\.zip)\/+(.+)$/i;
+function cheminDansZip(p) {
+  const parts = String(p || '').replace(/\\/g, '/').split('/').filter(x => x && x !== '.');
+  if (!parts.length || parts.some(x => x === '..' || x.includes('\0')) || parts.join('/').length > 300) return '';
+  return parts.join('/');
+}
+function zipDeBase(conv, nom) {
+  const f = loadMsgs(conv.id).filter(m => m.role === 'user').flatMap(m => m.files || []).reverse().find(f => f && String(f.name).toLowerCase() === nom.toLowerCase());
+  const data = f && pageDe(conv, f);
+  if (!data) return [];
+  try { return lireZip(data, { garder: cheminDansZip, total: ZIP_OCTETS, max: ZIP_OCTETS }); } catch { return []; }
+}
+// The files of an answer: its ```file: blocks, then those given with the create_file tool.
+const blocsDuTexte = (texte, extra = []) => [...[...String(texte || '').matchAll(BLOC_FICHIER)].map(m => ({ nom: m[1].trim(), contenu: m[2] })), ...extra];
+function zipsDuTexte(conv, blocs) {
+  const archives = new Map();
+  let n = 0;
+  for (const b of blocs) {
+    const z = RE_DANS_ZIP.exec(b.nom); if (!z) continue;
+    const nom = nomRecu(z[1]), p = cheminDansZip(z[2]);
+    if (!p || ++n > ZIP_BLOCS) continue;
+    if (!archives.has(nom)) archives.set(nom, new Map());
+    archives.get(nom).set(p, b.contenu);
+  }
   const out = [];
-  for (const m of String(texte || '').matchAll(BLOC_FICHIER)) {
+  for (const [nom, blocs] of [...archives].slice(0, 3)) {
+    const entrees = new Map(zipDeBase(conv, nom).map(e => [e.path, e.data]));
+    for (const [p, contenu] of blocs) { if (contenu.trim() === '[delete]') entrees.delete(p); else entrees.set(p, Buffer.from(contenu, 'utf8')); }
+    const liste = [...entrees].slice(0, ZIP_ENTREES);
+    const data = zip(liste);
+    if (!liste.length || data.length > ZIP_OCTETS) continue;
+    out.push(stockerFichier(conv.id, nom, data));
+  }
+  return out;
+}
+function fichiersDuTexte(conv, texte, extra = []) {
+  const blocs = blocsDuTexte(texte, extra), out = zipsDuTexte(conv, blocs);
+  for (const b of blocs) {
+    if (RE_DANS_ZIP.test(b.nom)) continue;
     // A text block can only make a text file: an AI that names it .zip, .pdf or .png would hand the user a file that does not open.
-    const nom = nomRecu(m[1].trim()).replace(/\.(html?|zip|7z|rar|tar|gz|tgz|bz2|xz|pdf|docx?|xlsx?|pptx?|odt|ods|png|jpe?g|gif|webp|bmp|ico|mp3|wav|ogg|mp4|mov|exe|dll|bin|iso|img|apk|dmg|msi|deb|rpm|jar|db|sqlite)$/i, '$&.txt');
-    const data = Buffer.from(m[2], 'utf8');
+    const nom = nomRecu(b.nom).replace(/\.(html?|zip|7z|rar|tar|gz|tgz|bz2|xz|pdf|docx?|xlsx?|pptx?|odt|ods|png|jpe?g|gif|webp|bmp|ico|mp3|wav|ogg|mp4|mov|exe|dll|bin|iso|img|apk|dmg|msi|deb|rpm|jar|db|sqlite)$/i, '$&.txt');
+    const data = Buffer.from(b.contenu, 'utf8');
     if (!data.length || data.length > FICHIER_OCTETS) continue;
     out.push(stockerFichier(conv.id, nom, data));
-    if (out.length >= 5) break;
+    if (out.length >= 8) break;
   }
   return out;
 }
@@ -1415,9 +1758,20 @@ function noteOutils(conv, provider, { vocal = false } = {}) {
     const project = db.projects.find(x => x.id === conv.projectId);
     if (project && project.repo && pousseSurAppareil(provider) && db.github.token) l.push('- Publishing to GitHub: the `muxai-push` command (see « Publishing »).');
   } else {
-    l.push(`- Where you run: ${provider.name} (${provider.type === 'ollama' ? 'Ollama' : 'an OpenAI-compatible API'}), called by MuxAI. You have no shell, no file system, no internet access and no tool calls: everything you can see is in this conversation. Never claim to have run, opened or browsed something.`);
-    l.push('- Files the user attaches: MuxAI reads them for you and puts their content in the message itself. Text and code files are given in full; a .zip is already opened (its list of files, then the text of its text files). Images, PDFs and other binary files are only named: ask the user for what you need from them. So never say you cannot open an attached file whose content is in the message: read it there. And never describe or change a file whose content you were not given (a file only listed, or only named): say it is missing and ask for it.');
-    l.push('- Files you give the user: a ```file:name block per file (see « Files »); MuxAI turns it into a download. Text files only: no .zip, PDF or image.');
+    const outils = !provider.outilsOff && !sansOutils.has(`${provider.id}|${conv.model || ''}`) ? outilsPour({ outils: !cli, conv, provider, model: conv.model || '' }) : [];
+    if (outils.length) {
+      const t = outils.find(o => o.name === 'terminal'), d = t && machineTerminal({ conv, provider });
+      l.push(`- Where you run: ${provider.name} (${provider.type === 'ollama' ? 'Ollama' : 'an OpenAI-compatible API'}), called by MuxAI, with tools you call yourself (function calls): use them instead of guessing, and never claim to have done what no tool did.`);
+      l.push('- Calculator: the `calculator` tool, for every calculation.');
+      l.push('- The web: `web_search` to search, `open_url` to read a page (public sites only). Cite the URLs you used.');
+      l.push('- Files the user joined, even in earlier messages: `read_file` (the list, a file, a file inside a .zip). Read them before answering about them.');
+      l.push('- Files you give the user: the `create_file` tool (one call per file; « archive.zip/path » builds a real .zip, or changes a joined zip of that name), or ```file:name blocks (see « Files »). No PDF or image.');
+      l.push(d ? `- A terminal on the machine « ${d.name} » (${d.info.shell}): the \`terminal\` tool. The user approves each command before it runs. Prefer reading commands; explain any command that changes or deletes something.` : '- No terminal: you cannot run commands. Give the user the commands to run and read the output they paste back.');
+    } else {
+      l.push(`- Where you run: ${provider.name} (${provider.type === 'ollama' ? 'Ollama' : 'an OpenAI-compatible API'}), called by MuxAI. You have no shell, no file system, no internet access and no tool calls: everything you can see is in this conversation. Never claim to have run, opened or browsed something.`);
+      l.push('- Files the user attaches: MuxAI reads them for you and puts their content in the message itself. Text and code files are given in full; a .zip is already opened (its list of files, then the text of its text files). Images, PDFs and other binary files are only named: ask the user for what you need from them. So never say you cannot open an attached file whose content is in the message: read it there. And never describe or change a file whose content you were not given (a file only listed, or only named): say it is missing and ask for it.');
+      l.push('- Files you give the user: a ```file:name block per file (see « Files »); MuxAI turns it into a download. Real .zip archives too, new or changed from an attached zip: blocks named archive.zip/path (see « Files »). No PDF or image.');
+    }
   }
   if (IMAGES && db.imagers.length) l.push('- Creating images: an ```image block (see « Images »).');
   if (!vocal) l.push('- Asking the user to choose or fill in details: a ```questions block (a form). Showing progress on a long task: a ```plan block.');
@@ -1461,7 +1815,7 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
   // A CLI on a linked machine gets a publish ticket that lives as long as this run: muxai-push can only ASK with it.
   const ticket = CLI.has(provider.type) && provider.deviceId ? ticketPour(conv, provider) : null;
   const job = {
-    provider, conv, msgs: histoireCompacte(reprise && typeof msgs.at(-1)?.content === 'string' ? [...msgs.slice(0, -1), { ...msgs.at(-1), content: REPRISE + '\n\n' + msgs.at(-1).content }] : msgs), regenerate, system: avecSkills, model, effort: effortDe(conv.effort), cwd: (project && project.cwd) || null, signal: ac.signal,
+    provider, conv, outils: !CLI.has(provider.type), msgs: histoireCompacte(reprise && typeof msgs.at(-1)?.content === 'string' ? [...msgs.slice(0, -1), { ...msgs.at(-1), content: REPRISE + '\n\n' + msgs.at(-1).content }] : msgs), regenerate, system: avecSkills, model, effort: effortDe(conv.effort), cwd: (project && project.cwd) || null, signal: ac.signal,
     env: ticket ? { MUXAI_PUSH_TICKET: ticket, ...(/^https:\/\//.test(PUBLIC_URL) ? { MUXAI_PUSH_URL: PUBLIC_URL } : {}) } : undefined,
     onModel: real => {
       const label = claudeLabel(real.replace(/\[.*$/, ''));
@@ -1509,7 +1863,7 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
     }
     // Files the AI wrote as ```file: blocks, and the facts it asked to remember.
     if (!error && db.convs.includes(conv) && !CLI.has(provider.type)) {
-      try { const f = fichiersDuTexte(conv, run.text); if (f.length) message.files = [...(message.files || []), ...f]; } catch (e) { console.log('[fichiers]', e.message); }
+      try { const f = fichiersDuTexte(conv, run.text, job.blocs || []); if (f.length) message.files = [...(message.files || []), ...f]; } catch (e) { console.log('[fichiers]', e.message); }
     }
     if (!error && db.convs.includes(conv)) { const n = memoriser(conv, run.text); if (n) message.memorise = n; }
     // Images the AI asked for: generated now, while the reply still shows as running, then attached to it.
@@ -1704,7 +2058,9 @@ R('POST', '/api/hub/conversations', c => {
 if (!Array.isArray(db.validations)) db.validations = [];
 const VALIDITE = Math.min(30 * 60000, (Number(process.env.MUXAI_VALIDATION_SECONDS) || 1800) * 1000);
 function statutDe(v) { if (v.statut === 'attente' && Date.now() > v.expire) { v.statut = 'expiree'; delete v.codeHash; finirMessages(v); if (v.action) finPush(v); save(); } return v.statut; }
-const vView = v => ({ id: v.id, type: v.action && v.action.type === 'agents' ? 'agents' : '', ...(v.action && v.action.type === 'agents' ? { ia: v.action.ia, toujours: !!v.toujours } : {}), titre: v.titre, details: v.details, sensible: !!v.sensible, raisons: v.raisons || [], statut: statutDe(v), cree: v.cree, expire: v.expire, canal: v.canal || '', convId: v.convId || '', ...(v.resultat ? { resultat: v.resultat } : {}) });
+const DEMANDE_IA = new Set(['agents', 'terminal']);   // asked by an AI during its reply: yes once, always here, or no
+const demandeIa = v => !!(v.action && DEMANDE_IA.has(v.action.type));
+const vView = v => ({ id: v.id, type: demandeIa(v) ? v.action.type : '', ...(demandeIa(v) ? { ia: v.action.ia, toujours: !!v.toujours, ...(v.action.machine ? { machine: v.action.machine } : {}) } : {}), titre: v.titre, details: v.details, sensible: !!v.sensible, raisons: v.raisons || [], statut: statutDe(v), cree: v.cree, expire: v.expire, canal: v.canal || '', convId: v.convId || '', ...(v.resultat ? { resultat: v.resultat } : {}) });
 const ETIQUETTES = { validee: '✅ Approved', refusee: '❌ Refused', expiree: '⌛ Expired' };
 function finirMessages(v) {
   for (const [chat, id] of v.messages || []) {
@@ -1716,12 +2072,12 @@ function decider(v, user, decision, code, canal) {
   if (v.userId !== user.id) bad('Not found', 404);
   if (statutDe(v) !== 'attente') bad('This request is no longer pending', 409);
   // Agents: the AI waits for the answer in its run, nothing to resume afterwards. « Always » holds for the conversation.
-  if (v.action && v.action.type === 'agents') {
+  if (demandeIa(v)) {
     v.statut = decision === 'non' ? 'refusee' : 'validee'; v.decide = Date.now(); v.canal = canal;
     const conv = decision === 'toujours' && db.convs.find(c => c.id === v.action.convId && c.userId === user.id);
-    if (conv) { conv.agentsOk = true; v.toujours = true; }
+    if (conv) { conv[v.action.type === 'terminal' ? 'terminalOk' : 'agentsOk'] = true; v.toujours = true; }
     finirMessages(v); save();
-    audit('agents.' + v.statut, { par: user.name, canal, toujours: !!conv });
+    audit(v.action.type + '.' + v.statut, { par: user.name, canal, toujours: !!conv });
     return vView(v);
   }
   if (decision === 'toujours') decision = 'ok';
@@ -1783,7 +2139,7 @@ async function creerValidation(user, b, action) {
     const ouvrir = /^https:\/\//.test(PUBLIC_URL) ? [{ text: I18N.t(lang, 'Open MuxAI'), url: PUBLIC_URL + (v.convId ? '/?c=' + v.convId : '/?validations=1') }] : [];
     const corps = `${v.sensible ? '⚠️ ' + I18N.t(lang, 'Sensitive action') : '🔐 ' + I18N.t(lang, 'Approval requested')}\n${titre}\n\n${v.details}${v.raisons.length ? '\n\n' + I18N.t(lang, 'Why it is sensitive:') + '\n• ' + v.raisons.join('\n• ') : ''}`;
     const texte = v.sensible ? `${corps}\n\n${I18N.t(lang, 'Code: {code} — type it in MuxAI → Validations (30 min).', { code })}` : corps;
-    const clavier = action && action.type === 'agents' ? [[{ text: '✅ ' + I18N.t(lang, 'Yes, once'), callback_data: `v:${v.id}:ok` }, { text: '♾️ ' + I18N.t(lang, 'Always here'), callback_data: `v:${v.id}:all` }], [{ text: '❌ ' + I18N.t(lang, 'No'), callback_data: `v:${v.id}:no` }], ...(ouvrir.length ? [ouvrir] : [])]
+    const clavier = action && DEMANDE_IA.has(action.type) ? [[{ text: '✅ ' + I18N.t(lang, 'Yes, once'), callback_data: `v:${v.id}:ok` }, { text: '♾️ ' + I18N.t(lang, 'Always here'), callback_data: `v:${v.id}:all` }], [{ text: '❌ ' + I18N.t(lang, 'No'), callback_data: `v:${v.id}:no` }], ...(ouvrir.length ? [ouvrir] : [])]
       : v.sensible ? [[{ text: '❌ ' + I18N.t(lang, 'Refuse'), callback_data: `v:${v.id}:no` }], ...(ouvrir.length ? [ouvrir] : [])]
       : [[{ text: '✅ ' + I18N.t(lang, 'Approve'), callback_data: `v:${v.id}:ok` }, { text: '❌ ' + I18N.t(lang, 'Refuse'), callback_data: `v:${v.id}:no` }], ...(ouvrir.length ? [ouvrir] : [])];
     const m = await tgDire(chat, texte, { reply_markup: { inline_keyboard: clavier }, link_preview_options: { is_disabled: true } });
@@ -1880,10 +2236,15 @@ function providerFields(b, p) {
       p.ollama = p.type === 'claude-code' ? v : '';
     }
     if (p.ollama && !p.deviceId) bad('Ollama acting on a machine needs a linked device');
-  } else if ('baseUrl' in b) {
-    p.baseUrl = str(b.baseUrl, 300);
-    let u; try { u = new URL(p.baseUrl); } catch { bad('Invalid URL'); }
-    if (!/^https?:$/.test(u.protocol)) bad('Invalid URL (http or https)');
+  } else {
+    if ('baseUrl' in b) {
+      p.baseUrl = str(b.baseUrl, 300);
+      let u; try { u = new URL(p.baseUrl); } catch { bad('Invalid URL'); }
+      if (!/^https?:$/.test(u.protocol)) bad('Invalid URL (http or https)');
+    }
+    // Tools (calculator, web, files) are on unless turned off; the terminal needs a linked machine, chosen here.
+    if ('outilsOff' in b) p.outilsOff = !!b.outilsOff;
+    if ('toolDeviceId' in b) p.toolDeviceId = db.devices.some(d => d.id === b.toolDeviceId) ? b.toolDeviceId : '';
   }
   if (b.apiKey) p.apiKey = str(b.apiKey, 500);
   if (b.clearKey) delete p.apiKey;
@@ -2137,7 +2498,7 @@ R('DELETE', '/api/devices/:id', c => {
 R('POST', '/api/device/poll', c => {
   const d = c.device, s = dev(d), i = c.body.info || {};
   for (const [k, v] of pairs) if (v.id === d.id) pairs.delete(k); // l'appareil est relié : son code de liaison ne sert plus
-  const info = { hostname: str(i.hostname, 80), platform: str(i.platform, 40), version: str(i.version, 20), clis: (Array.isArray(i.clis) ? i.clis : []).slice(0, 8).map(x => str(x, 80)), ...(i.navigateur ? { navigateur: str(i.navigateur, 60) } : {}) };
+  const info = { hostname: str(i.hostname, 80), platform: str(i.platform, 40), version: str(i.version, 20), clis: (Array.isArray(i.clis) ? i.clis : []).slice(0, 8).map(x => str(x, 80)), ...(i.navigateur ? { navigateur: str(i.navigateur, 60) } : {}), ...(/^(bash|sh|zsh|pwsh|powershell|cmd)$/.test(i.shell) ? { shell: i.shell } : {}) };
   if (JSON.stringify(info) !== JSON.stringify(d.info)) { d.info = info; save(); }
   if (s.waiter) s.waiter();
   let timer = null;
@@ -2854,7 +3215,7 @@ R('GET', '/api/push/:id', c => {
    conversation (or on Telegram): yes once, always in this conversation, or no. Agents launched together share one
    request. The hook waits ten minutes at most; no answer means no. */
 // The reply stops or ends: a request to launch agents it was waiting on lapses (its hook is told no).
-function finAgents(conv) { for (const v of db.validations) if (v.action && v.action.type === 'agents' && v.action.convId === conv.id && v.statut === 'attente') { v.statut = 'expiree'; finirMessages(v); save(); } }
+function finAgents(conv) { for (const v of db.validations) if (demandeIa(v) && v.action.convId === conv.id && v.statut === 'attente') { v.statut = 'expiree'; finirMessages(v); save(); } }
 const AGENTS_DELAI = Math.min(VALIDITE, Number(process.env.MUXAI_AGENTS_SECONDS) * 1000 || 10 * 60000);
 R('POST', '/api/subagents', async c => {
   const t = c.ticket, user = db.users.find(u => u.id === t.userId) || bad('Not found', 404);

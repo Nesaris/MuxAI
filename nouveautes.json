@@ -1,18 +1,22 @@
 [
   {
+    "version": "0.30.0",
+    "date": "2026-12-15",
+    "points": [
+      "Ollama and API connectors get tools of their own: a calculator, a web search, reading web pages, reading the files joined to the conversation (even in earlier messages, a zip file by file) and creating files.",
+      "They make real .zip archives: a new one, or the zip you joined with only the files they change (the others are kept as they were).",
+      "A terminal on a linked machine, if you want it: choose the machine in the connector (Terminal). Each command waits for your answer in the conversation or on Telegram: yes once, always in this conversation, or no. The MuxAI agent there (version 9) must be started with --allow bash or powershell.",
+      "A file you joined while Claude Code answered on a machine is now read by Ollama or an API too, if you switch AI in the same conversation.",
+      "A model that cannot call tools still answers, without them, and is told so. Tools can be turned off per connector (Without tools)."
+    ]
+  },
+  {
     "version": "0.29.6",
     "date": "2026-12-15",
     "points": [
       "You can scroll up in a conversation while the AI is writing: the chat stays where you are and only follows the answer again once you are back at the bottom or send a message.",
       "The design preview beside the chat has a close button; once closed, the AI does not reopen it by itself (turn Design back on in the + menu).",
-      "A page an AI writes back while reading files you attached (a project's index.html, for example) no longer opens the design preview."
-    ]
-  },
-
-  {
-    "version": "0.29.6",
-    "date": "2026-12-15",
-    "points": [
+      "A page an AI writes back while reading files you attached (a project's index.html, for example) no longer opens the design preview.",
       "An Ollama connector whose server has a fixed context (32768 tokens, like the Hub AI) no longer fails with « request exceeds the available context size » on a long conversation: MuxAI drops the oldest messages first, then shortens the longest one in its middle, so the request always fits."
     ]
   },

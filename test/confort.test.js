@@ -139,7 +139,7 @@ test('fichiers d’une IA sans outils (```file:), historique compact : pages et 
   const m = await message(conv, 'un script de sauvegarde');
   assert.match(systeme, /# Files/);
   assert.deepEqual(m.files.map(f => f.name), ['sauvegarde.sh', 'page.html.txt', 'projet.zip.txt']);
-  assert.match(systeme, /Only text files: you cannot make a \.zip/);
+  assert.match(systeme, /To give a \.zip, name each block « archive\.zip\/path/);
   const f = await fetch(base + `/api/conversations/${conv.id}/fichiers/${m.files[0].id}`, { headers: { cookie } });
   assert.equal(await f.text(), '#!/bin/sh\necho ok');
   reponse = 'ok'; await message(conv, 'merci');
@@ -193,7 +193,7 @@ test('pièces jointes pour Ollama : un .zip est lu (liste + fichiers texte), un 
   assert.doesNotMatch(u, /File cineva\/logo\.png:|File __MACOSX/);
   assert.match(u, /\[Attached file: outil\.py\]\n````\nprint\("bonjour"\)/);
   assert.doesNotMatch(u, /not readable/);
-  assert.equal(corpsOllama.options, undefined, 'a short prompt keeps the default window');
+  assert.ok(!corpsOllama.options || corpsOllama.options.num_ctx <= 8192, 'a short prompt keeps a small window');
   await envoyer(conv, { content: 'Et ce long texte ?', files: [{ name: 'long.txt', data: Buffer.from('mot '.repeat(15000)).toString('base64') }] });
   assert.ok(corpsOllama.options.num_ctx >= 16384 && corpsOllama.options.num_ctx <= 32768, String(corpsOllama.options.num_ctx));
 });
@@ -217,14 +217,53 @@ test('une note de zip écrite par 0.29.0–0.29.2 reçoit la formulation claire'
   assert.match(echanges.at(-1).content, /a zip archive of 3 files\. MuxAI has already opened it for you/);
 });
 
-test('chaque IA apprend ses outils : Ollama sait qu’il n’a ni shell ni internet et que les pièces jointes sont dans le message', async () => {
+test('chaque IA apprend ses outils : Ollama a calculatrice, web, fichiers, pas de terminal sans machine', async () => {
   const conv = (await req('POST', '/api/conversations', {})).corps;
   reponse = 'ok'; await message(conv, 'Que peux-tu faire ?');
   assert.match(systeme, /# Your tools in MuxAI/);
-  assert.match(systeme, /no shell, no file system, no internet access/);
-  assert.match(systeme, /a \.zip is already opened/);
-  assert.match(systeme, /```file:name block/);
+  assert.match(systeme, /`calculator` tool/); assert.match(systeme, /`web_search`/); assert.match(systeme, /`read_file`/); assert.match(systeme, /`create_file` tool/);
+  assert.match(systeme, /No terminal: you cannot run commands/);
+  assert.deepEqual(corpsOllama.tools.map(t => t.function.name), ['calculator', 'web_search', 'open_url', 'read_file', 'create_file']);
+  assert.match(systeme, /```file:name blocks/);
   assert.match(systeme, /```questions block/);
   assert.doesNotMatch(systeme, /muxai-nav|linked machine/);
   assert.ok(systeme.indexOf('# Your tools in MuxAI') < systeme.indexOf('# Files'), 'the list comes before the details');
+});
+
+// Entries of a zip MuxAI made (central directory, stored or deflated).
+function entreesZip(buf) {
+  const zlib = require('node:zlib'); let e = buf.length - 22; while (buf.readUInt32LE(e) !== 0x06054b50) e--;
+  const out = {}; let o = buf.readUInt32LE(e + 16);
+  for (let i = 0; i < buf.readUInt16LE(e + 10); i++) {
+    const meth = buf.readUInt16LE(o + 10), cs = buf.readUInt32LE(o + 20), ln = buf.readUInt16LE(o + 28), lx = buf.readUInt16LE(o + 30), lc = buf.readUInt16LE(o + 32), loc = buf.readUInt32LE(o + 42);
+    const nom = buf.slice(o + 46, o + 46 + ln).toString(); o += 46 + ln + lx + lc;
+    const d = loc + 30 + buf.readUInt16LE(loc + 26) + buf.readUInt16LE(loc + 28), brut = buf.slice(d, d + cs);
+    out[nom] = meth === 8 ? zlib.inflateRawSync(brut) : brut;
+  }
+  return out;
+}
+
+test('zip d’une IA sans outils : blocs archive.zip/chemin → vrai zip ; un zip joint est modifié, le reste gardé octet pour octet', async () => {
+  const conv = (await req('POST', '/api/conversations', {})).corps;
+  // A new archive from blocks.
+  reponse = 'Voici.\n```file:site.zip/index.html\n<h1>Salut</h1>\n```\n```file:site.zip/css/style.css\nbody{margin:0}\n```\n```file:site.zip/../../etc/passwd\nnon\n```';
+  let m = await envoyer(conv, { content: 'un petit site en zip' });
+  assert.deepEqual(m.files.map(f => [f.name, f.type]), [['site.zip', 'application/zip']]);
+  let z = entreesZip(Buffer.from(await (await fetch(base + `/api/conversations/${conv.id}/fichiers/${m.files[0].id}`, { headers: { cookie } })).arrayBuffer()));
+  assert.deepEqual(Object.keys(z).sort(), ['css/style.css', 'index.html'], 'a path that climbs out of the archive is dropped');
+  assert.equal(z['index.html'].toString(), '<h1>Salut</h1>');
+  // Changing an attached zip: only the given files change, a binary file stays as it was, [delete] removes.
+  const archive = zip([['cineva/README.md', '# Cineva', true], ['cineva/package.json', '{"name":"cineva"}', false], ['cineva/logo.png', PNG, false], ['cineva/app.js', 'ancien()', true]]);
+  reponse = 'vu';
+  await envoyer(conv, { content: 'modifie-le', files: [{ name: 'Cineva.zip', data: archive.toString('base64') }] });
+  assert.match(echanges.at(-1).content, /```file:Cineva\.zip\/path blocks/);
+  reponse = 'Fait.\n```file:Cineva.zip/cineva/app.js\nnouveau()\n```\n```file:Cineva.zip/cineva/src/ajout.js\nplus()\n```\n```file:Cineva.zip/cineva/package.json\n[delete]\n```';
+  m = await envoyer(conv, { content: 'vas-y' });
+  assert.deepEqual(m.files.map(f => f.name), ['Cineva.zip']);
+  z = entreesZip(Buffer.from(await (await fetch(base + `/api/conversations/${conv.id}/fichiers/${m.files[0].id}`, { headers: { cookie } })).arrayBuffer()));
+  assert.deepEqual(Object.keys(z).sort(), ['cineva/README.md', 'cineva/app.js', 'cineva/logo.png', 'cineva/src/ajout.js']);
+  assert.equal(z['cineva/app.js'].toString(), 'nouveau()');
+  assert.equal(z['cineva/README.md'].toString(), '# Cineva');
+  assert.ok(z['cineva/logo.png'].equals(Buffer.from(PNG)), 'binary file kept byte for byte');
+  reponse = '';
 });

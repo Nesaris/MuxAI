@@ -6,7 +6,7 @@ const path = require('path');
 
 const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
 const debut = src.indexOf('const OLLAMA_CTX_MAX');
-const fin = src.indexOf('const drivers = {');
+const fin = src.indexOf('/* ───────────── Tools for Ollama');
 const { ajusterOllama, contexteOllama } = new Function('process', src.slice(debut, fin) + '\nreturn { ajusterOllama, contexteOllama };')({ env: {} });
 const taille = ms => ms.reduce((n, m) => n + String(m.content).length, 0);
 const budget = Math.floor((32768 - 2048) * 2.5);
