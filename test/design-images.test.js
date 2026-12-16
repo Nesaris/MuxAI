@@ -61,7 +61,7 @@ async function message(conv, content) {
 before(async () => {
   for (const s of [ollama, comfy, oai]) await new Promise(r => s.listen(0, '127.0.0.1', r));
   const port = await new Promise(r => { const x = require('node:net').createServer().listen(0, '127.0.0.1', () => { const n = x.address().port; x.close(() => r(n)); }); });
-  proc = spawn(process.execPath, [path.join(racine, 'server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', MUXAI_IMAGES: '1', MUXAI_DATA: fs.mkdtempSync(path.join(os.tmpdir(), 'muxai-design-')) }, stdio: ['ignore', 'pipe', 'inherit'] });
+  proc = spawn(process.execPath, [path.join(racine, 'server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', MUXAI_IMAGES: '1', MUXAI_PREVIEW_HOST: 'preview.test', MUXAI_DATA: fs.mkdtempSync(path.join(os.tmpdir(), 'muxai-design-')) }, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise((ok, ko) => { let s = ''; proc.stdout.on('data', d => { s += d; if (s.includes('écoute')) setTimeout(ok, 150); }); proc.on('exit', c => ko(new Error('arrêt ' + c))); });
   base = 'http://127.0.0.1:' + port;
   const r = await fetch(base + '/api/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'admin', password: 'mot-de-passe-solide-1' }) });
@@ -162,6 +162,30 @@ test('design : outils de la page (réglages, présentation, impression), export 
   assert.equal((await fetch(base + '/p/' + 'x'.repeat(43))).status, 404);
   await req('DELETE', url + '/partage');
   assert.equal((await fetch(base + '/p/' + p[0].token)).status, 404, 'lien révoqué');
+  // Publish: the version under a chosen name on the preview host, which serves nothing else.
+  const surApercu = (chemin, methode = 'GET') => new Promise((ok, ko) => {
+    const u = new URL(base); const r = http.request({ host: u.hostname, port: u.port, path: chemin, method: methode, headers: { host: 'preview.test' } }, rs => { let b = ''; rs.on('data', d => { b += d; }); rs.on('end', () => ok({ code: rs.statusCode, h: rs.headers, corps: b })); });
+    r.on('error', ko); r.end();
+  });
+  assert.equal((await req('POST', url + '/publication', { nom: 'la-demo' }, cookieUser)).code, 404, 'pas la conversation d’un autre');
+  assert.equal((await req('POST', url + '/publication', { nom: 'La Démo!' })).code, 400);
+  const pb = (await req('POST', url + '/publication', { nom: 'la-demo' })).corps;
+  assert.equal(pb.apercu, 'preview.test'); assert.deepEqual(pb.publications, [{ fid: f.id, nom: 'la-demo' }]);
+  assert.deepEqual((await req('GET', '/api/conversations/' + conv.id)).corps.publications, pb.publications);
+  const vue = await surApercu('/la-demo');
+  assert.equal(vue.code, 200); assert.match(vue.corps, /Plan &amp; objectifs/); assert.doesNotMatch(vue.corps, /muxai-js/);
+  assert.match(vue.h['content-security-policy'], /^sandbox /); assert.doesNotMatch(vue.h['content-security-policy'], /allow-same-origin/);
+  for (const autre of ['/', '/api/boot', '/healthz', '/p/' + p[0].token, '/icone-512.png', '/inconnue']) assert.equal((await surApercu(autre)).code, 404, autre);
+  assert.equal((await surApercu('/la-demo', 'POST')).code, 405);
+  assert.equal((await fetch(base + '/la-demo')).status, 404, 'rien sur l’adresse de MuxAI');
+  const conv2 = (await req('POST', '/api/conversations', { design: true }, cookieUser)).corps;
+  reponse = '```html\n<!doctype html><html><body><p>autre</p></body></html>\n```';
+  const m2 = await (async () => { const t = await (await fetch(base + `/api/conversations/${conv2.id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json', cookie: cookieUser }, body: JSON.stringify({ content: 'x', providerId: prov.id, model: 'essai' }) })).text(); return t.split('\n').filter(l => l.startsWith('data: ')).map(l => JSON.parse(l.slice(6))).find(e => e.t === 'done'); })();
+  if (m2 && m2.message && m2.message.files && m2.message.files[0]) {
+    assert.equal((await req('POST', `/api/conversations/${conv2.id}/fichiers/${m2.message.files[0].id}/publication`, { nom: 'la-demo' }, cookieUser)).code, 409, 'nom pris par un autre compte');
+  }
+  await req('DELETE', url + '/publication');
+  assert.equal((await surApercu('/la-demo')).code, 404, 'page retirée');
 });
 
 test('images : seul un administrateur règle un générateur ; la clé ne revient jamais', async () => {

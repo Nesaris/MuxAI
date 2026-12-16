@@ -410,7 +410,7 @@ code.inl{font:13px var(--mono);background:#1a1a1a;border-radius:5px;padding:2px 
 .pdlg{align-items:center;justify-content:center}.pdlg .pbox{width:min(460px,100%);background:var(--main);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:14px 16px 16px}
 .pdlg .phead{display:flex;align-items:center;justify-content:space-between;margin:0 -6px 6px 0}.pdlg .phead b{font-weight:500;font-size:16px}
 .pdlg p{color:var(--muted);font-size:14px;line-height:1.5;margin:0 0 14px}.pdlg .plien{width:100%;height:38px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--side);color:var(--text);font:13px var(--mono);margin-bottom:14px}
-.pdlg .pacts{display:flex;flex-wrap:wrap;gap:8px}.btn.danger{color:var(--bad)}
+.pdlg .pacts{display:flex;flex-wrap:wrap;gap:8px}.pdlg .ppub{border-top:1px solid var(--line);margin-top:18px;padding-top:16px}.pdlg .ppub b{display:block;margin-bottom:6px}.pdlg .ppub p{overflow-wrap:anywhere}.btn.danger{color:var(--bad)}
 .seg.txt button{width:auto;padding:0 10px;font-size:13px}
 .dzspin{display:block;width:22px;height:22px;margin:0 auto 12px;border:2px solid var(--line);border-top-color:var(--text);border-radius:50%;animation:dzt .8s linear infinite}@keyframes dzt{to{transform:rotate(360deg)}}
 .dzlab{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;color:var(--muted);font-size:13px}
@@ -2183,7 +2183,28 @@ function partager(conv, f, n) {
         p ? [h('button', { class: 'btn go', type: 'button', onclick: () => { copyText(lien); toast('Lien copié'); } }, icon('copy'), 'Copier le lien'),
           h('a', { class: 'btn', href: lien, target: '_blank', rel: 'noopener noreferrer' }, 'Ouvrir'),
           h('button', { class: 'btn danger', type: 'button', onclick: act(() => api('DELETE', urlFichier(conv, f, '/partage'))) }, 'Arrêter le partage')]
-          : h('button', { class: 'btn go', type: 'button', onclick: act(() => api('POST', urlFichier(conv, f, '/partage'))) }, icon('share'), 'Créer le lien')));
+          : h('button', { class: 'btn go', type: 'button', onclick: act(() => api('POST', urlFichier(conv, f, '/partage'))) }, icon('share'), 'Créer le lien')),
+      publier());
+  };
+  // « Publier » : the version on the preview address, under a name chosen here, like a small public site.
+  const publier = () => {
+    const pub = (S.cur.publications || []).find(x => x.fid === f.id), base = S.cur.apercu ? 'https://' + S.cur.apercu + '/' : '';
+    const lien = pub && base + pub.nom;
+    const majPub = fn => async () => { try { const r = await fn(); S.cur.publications = r.publications; S.cur.apercu = r.apercu || S.cur.apercu; peindre(); } catch (e) { toast(e.message); } };
+    const champ = h('input', { class: 'plien', type: 'text', value: pub ? pub.nom : '', placeholder: 'nom-de-la-page', 'aria-label': 'Nom de la page publiée', autocapitalize: 'off', spellcheck: false, maxlength: 48,
+      oninput: e => { e.target.value = e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'); } });
+    const envoyer = majPub(async () => { const r = await api('POST', urlFichier(conv, f, '/publication'), { nom: champ.value.replace(/^-+|-+$/g, '') }); const n = r.publications.find(x => x.fid === f.id); if (n) { copyText('https://' + r.apercu + '/' + n.nom); toast('Page publiée, lien copié'); } return r; });
+    champ.addEventListener('keydown', e => { if (e.key === 'Enter') envoyer(); });
+    return h('div', { class: 'ppub' },
+      h('b', {}, 'Publier comme un site'),
+      h('p', {}, !base ? 'Aucune adresse de publication : un administrateur la règle dans Réglages.'
+        : pub ? 'En ligne pour tout le monde, sans compte : ' + lien : 'Choisis un nom : cette version sera visible sur ' + base + '<nom>, sans compte. Le même nom sur une autre version la remplace.'),
+      base && champ,
+      base && h('div', { class: 'pacts' },
+        h('button', { class: 'btn go', type: 'button', onclick: envoyer }, icon('share'), pub ? 'Changer le nom' : 'Publier'),
+        pub && [h('button', { class: 'btn', type: 'button', onclick: () => { copyText(lien); toast('Lien copié'); } }, icon('copy'), 'Copier'),
+          h('a', { class: 'btn', href: lien, target: '_blank', rel: 'noopener noreferrer' }, 'Ouvrir'),
+          h('button', { class: 'btn danger', type: 'button', onclick: majPub(() => api('DELETE', urlFichier(conv, f, '/publication'))) }, 'Retirer')]));
   };
   const boite = h('div', { class: 'apercu pdlg', role: 'dialog', 'aria-label': 'Partager', onclick: e => { if (e.target === boite) fermer(); } },
     h('div', { class: 'pbox' }, h('div', { class: 'phead' }, h('b', {}, 'Partager la version ' + n), ib('x', 'Fermer', fermer)), corps));
@@ -2558,7 +2579,7 @@ async function openConv(id) {
   try {
     const j = await api('GET', '/api/conversations/' + id);
     const autre = !S.cur || S.cur.conv.id !== id; if (autre) rangerBrouillon();
-    S.cur = { conv: j.conv, messages: j.messages, partages: j.partages || [] }; if (autre) reprendreBrouillon(); S.draftAgent = undefined;
+    S.cur = { conv: j.conv, messages: j.messages, partages: j.partages || [], publications: j.publications || [], apercu: j.apercu || '' }; if (autre) reprendreBrouillon(); S.draftAgent = undefined;
     if (providerById(j.conv.providerId)) S.pick = { providerId: j.conv.providerId, model: j.conv.model, label: j.conv.modelLabel };
     S.live = j.conv.running ? { convId: id, text: '', tools: [], head: {} } : null;
     go('chat');

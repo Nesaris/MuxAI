@@ -49,7 +49,7 @@ function unseal(text) {
   try { return Buffer.concat([d.update(raw.subarray(28)), d.final()]).toString('utf8'); }
   catch { throw new Error('Déchiffrement impossible : MUXAI_KEY ne correspond pas aux données, ou le fichier a été modifié.'); }
 }
-let db = { users: [], sessions: {}, providers: [], agents: [], projects: [], convs: [], devices: [], mcps: [], skills: [], imagers: [], partages: [], settings: { openSignup: false }, telegram: { liens: {} } };
+let db = { users: [], sessions: {}, providers: [], agents: [], projects: [], convs: [], devices: [], mcps: [], skills: [], imagers: [], partages: [], publications: [], settings: { openSignup: false }, telegram: { liens: {} } };
 if (fs.existsSync(DB_FILE)) {
   try { db = Object.assign(db, JSON.parse(unseal(fs.readFileSync(DB_FILE, 'utf8')))); }
   catch (e) { console.error('MuxAI ne peut pas lire sa base : ' + e.message); process.exit(1); }
@@ -2609,6 +2609,11 @@ R('POST', '/api/hub/appareils', c => {
 R('PATCH', '/api/settings', c => {
   if ('openSignup' in c.body) db.settings.openSignup = !!c.body.openSignup;
   if ('concis' in c.body) db.settings.concis = !!c.body.concis;
+  if ('apercuHote' in c.body) {
+    const v = str(c.body.apercuHote, 253).toLowerCase().replace(/^https?:\/\//, '').replace(/\/+$/, '');
+    if (v && !/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$/.test(v)) bad('Preview address: a host name such as preview.example.com');
+    db.settings.apercuHote = v;
+  }
   save(); return db.settings;
 }, { admin: true });
 
@@ -3704,7 +3709,7 @@ R('POST', '/api/conversations', c => {
   db.convs.push(conv); saveMsgs(conv.id, []); save(); return convView(conv);
 });
 R('POST', '/api/conversations/:id/titre', async c => { const conv = own(db.convs, c); if (runs.has(conv.id)) bad('Wait for the answer to finish'); await renommer(conv, c.user); return convView(conv); });
-R('GET', '/api/conversations/:id', c => { const conv = own(db.convs, c); return { conv: convView(conv), messages: loadMsgs(conv.id), partages: partagesDe(conv) }; });
+R('GET', '/api/conversations/:id', c => { const conv = own(db.convs, c); return { conv: convView(conv), messages: loadMsgs(conv.id), partages: partagesDe(conv), publications: publicationsDe(conv), apercu: apercuHote() }; });
 R('PATCH', '/api/conversations/:id', c => {
   const conv = own(db.convs, c);
   if ('title' in c.body) { conv.title = str(c.body.title, 120); delete conv.titreAuto; }
@@ -3868,6 +3873,54 @@ R('DELETE', '/api/conversations/:id/fichiers/:fid/partage', c => {
   if (db.partages.length !== avant) { save(); audit('design.partage.fin', { compte: c.user.name, conv: conv.id, fichier: c.p.fid }); }
   return { partages: partagesDe(conv) };
 });
+/* « Publier » : a design version shown at https://<preview host>/<name>, public and read-only, like a small web site.
+   The preview host serves these pages and nothing else of MuxAI (no sign-in, no API); each page stays sandboxed. */
+const NOM_PUBLIE = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/;
+function apercuHote() {
+  const v = String(process.env.MUXAI_PREVIEW_HOST || db.settings.apercuHote || '').trim().toLowerCase();
+  if (v) return v;
+  try { const h = new URL(PUBLIC_URL).hostname; return h.startsWith('muxai.') ? 'preview.' + h.slice(6) : ''; } catch { return ''; }
+}
+const publicationsDe = conv => db.publications.filter(x => x.convId === conv.id).map(x => ({ fid: x.fid, nom: x.nom }));
+R('POST', '/api/conversations/:id/fichiers/:fid/publication', c => {
+  const conv = own(db.convs, c), f = fichierConv(conv, c.p.fid);
+  if (!f || f.type !== 'text/html' || conv.incognito) bad('Not found', 404);
+  if (!apercuHote()) bad('No preview address yet: set it in Settings', 409);
+  const nom = str(c.body.nom, 48).toLowerCase();
+  if (!NOM_PUBLIE.test(nom)) bad('Name: lowercase letters, digits and dashes, 48 at most');
+  const pris = db.publications.find(x => x.nom === nom);
+  if (pris && pris.userId !== c.user.id) bad('This name is already taken', 409);
+  // The name moves to this version (from an older one, or another design of the same person); one name per version.
+  db.publications = db.publications.filter(x => x.nom !== nom && !(x.convId === conv.id && x.fid === f.id));
+  if (db.publications.filter(x => x.userId === c.user.id).length >= PARTAGES_MAX) bad('Too many published pages');
+  db.publications.push({ nom, convId: conv.id, fid: f.id, userId: c.user.id, ts: Date.now() });
+  save(); audit('design.publie', { compte: c.user.name, conv: conv.id, fichier: f.id, nom });
+  return { publications: publicationsDe(conv), apercu: apercuHote() };
+});
+R('DELETE', '/api/conversations/:id/fichiers/:fid/publication', c => {
+  const conv = own(db.convs, c), avant = db.publications.length;
+  db.publications = db.publications.filter(x => !(x.convId === conv.id && x.fid === c.p.fid));
+  if (db.publications.length !== avant) { save(); audit('design.depublie', { compte: c.user.name, conv: conv.id, fichier: c.p.fid }); }
+  return { publications: publicationsDe(conv), apercu: apercuHote() };
+});
+function servirApercu(req, res, url) {
+  const fin = (code, texte) => { res.writeHead(code, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' }); res.end(texte); };
+  if (req.method !== 'GET' && req.method !== 'HEAD') return fin(405, 'Method not allowed');
+  const ip = 'ip:' + clientIp(req);
+  try { throttle(ip); } catch { return fin(429, 'Too many attempts, try again in a few minutes'); }
+  const m = /^\/([a-z0-9-]{1,48})\/?$/.exec(url.pathname);
+  const p = m && db.publications.find(x => x.nom === m[1]);
+  const conv = p && db.convs.find(x => x.id === p.convId && x.userId === p.userId && !x.incognito);
+  const f = conv && fichierConv(conv, p.fid);
+  const data = f && f.type === 'text/html' && pageDe(conv, f);
+  if (!data) { if (m) failed(ip); return fin(404, 'Not found'); }
+  res.writeHead(200, {
+    'Content-Type': 'text/html; charset=utf-8', 'Content-Length': data.length,
+    'Content-Security-Policy': "sandbox allow-scripts allow-forms allow-popups allow-modals; default-src * data: blob: 'unsafe-inline' 'unsafe-eval'; frame-ancestors 'none'",
+    'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'no-cache',
+  });
+  res.end(req.method === 'HEAD' ? undefined : data);
+}
 function pagePartagee(req, res, token, present) {
   const ip = 'ip:' + clientIp(req); throttle(ip);
   const h = Buffer.from(sha(token));
@@ -3892,6 +3945,7 @@ function pagePartagee(req, res, token, present) {
 function supprimerConv(conv) {
   db.convs = db.convs.filter(x => x !== conv);
   db.partages = db.partages.filter(x => x.convId !== conv.id);
+  db.publications = db.publications.filter(x => x.convId !== conv.id);
   runs.get(conv.id)?.ac.abort();
   fs.rmSync(convPath(conv.id), { force: true });
   fs.rmSync(path.join(FILE_DIR, conv.id), { recursive: true, force: true });
@@ -4574,9 +4628,13 @@ const server = http.createServer(async (req, res) => {
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=(), payment=(), usb=(), interest-cohort=()');
   try {
+    const url = new URL(req.url, 'http://x'), ap = apercuHote();
+    if (ap && String(req.headers.host || '').toLowerCase().replace(/:\d{1,5}$/, '') === ap) {
+      if (isHttps(req)) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+      return servirApercu(req, res, url);
+    }
     hostOf(req);
     if (isHttps(req)) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
-    const url = new URL(req.url, 'http://x');
     if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html' || url.pathname === '/miniapp')) {
       const p = page(url.pathname === '/miniapp' ? MINIAPP : INDEX);
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'Content-Security-Policy': p.csp });

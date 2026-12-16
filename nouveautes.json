@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.33.0",
+    "date": "2026-12-16",
+    "points": [
+      "Publish a design like a small web site: in « Share », pick a name and the version is online for everyone at https://preview.<your domain>/<name>, without an account. The same name on another version replaces it; « Remove » takes it down.",
+      "The preview address only serves these pages: nothing else of MuxAI (no sign-in, no API) answers there."
+    ]
+  },
+  {
     "version": "0.32.0",
     "date": "2026-12-16",
     "points": [
