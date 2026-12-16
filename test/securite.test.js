@@ -424,6 +424,36 @@ console.log(JSON.stringify({ type: 'result', result: 'Fait.', session_id: 's1' }
   assert.ok(!fs.existsSync(path.join(s.data, 'files', conv.id)), 'parti avec la conversation');
 });
 
+test('les captures que Claude Code regarde s’affichent dans sa réponse, sauf celles d’un dossier caché', async () => {
+  const s = await lancer(); const a = await admin(s);
+  const poste = fs.mkdtempSync(path.join(os.tmpdir(), 'muxai-poste-'));
+  const faux = path.join(poste, 'faux-claude.js');
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  fs.writeFileSync(faux, `#!${process.execPath}
+const lu = (id, p) => console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name: 'Read', input: { file_path: p } }] } }));
+const vu = (id, data) => console.log(JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data } }] }] } }));
+lu('t1', '/tmp/v1.png'); vu('t1', '${png}');
+lu('t2', '/tmp/v1-bis.png'); vu('t2', '${png}');
+lu('t3', '/home/x/.cache/secret.png'); vu('t3', '${png.replace('A', 'B')}');
+console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'Vu.' }] } }));
+console.log(JSON.stringify({ type: 'result', result: 'Vu.', session_id: 's1' }));
+`, { mode: 0o755 });
+  const d = (await req(s, 'POST', '/api/devices', { cookie: a, corps: { name: 'Poste' } })).json;
+  const travail = path.join(poste, 'travail'); fs.mkdirSync(travail);
+  const agent = spawn(process.execPath, [path.join(racine, 'agent', 'muxai-agent.js'), '--server', 'http://127.0.0.1:' + s.port, '--token', d.token, '--dir', travail, '--allow', 'faux-claude.js'], { stdio: 'ignore', env: { ...process.env, HOME: poste } });
+  lances.push(agent);
+  for (let i = 0; i < 80 && !(await req(s, 'GET', '/api/devices', { cookie: a })).json.find(x => x.id === d.id && x.online); i++) await new Promise(r => setTimeout(r, 100));
+  const p = (await req(s, 'POST', '/api/providers', { cookie: a, corps: { type: 'claude-code', name: 'Faux', command: faux, deviceId: d.id } })).json;
+  const conv = (await req(s, 'POST', '/api/conversations', { cookie: a, corps: {} })).json;
+  assert.equal((await req(s, 'POST', `/api/conversations/${conv.id}/messages`, { cookie: a, corps: { content: 'vérifie le rendu', providerId: p.id, model: '' } })).code, 200);
+  let rep = null;
+  for (let i = 0; i < 100 && !rep; i++) { await new Promise(r => setTimeout(r, 100)); rep = (await req(s, 'GET', `/api/conversations/${conv.id}`, { cookie: a })).json.messages.find(m => m.role === 'assistant'); }
+  assert.ok(rep, 'réponse enregistrée');
+  assert.deepEqual((rep.files || []).map(f => [f.name, f.type, !!f.capture]), [['v1.png', 'image/png', true]], 'une fois la même image, jamais celle d’un dossier caché');
+  const vu = await req(s, 'GET', `/api/conversations/${conv.id}/fichiers/${rep.files[0].id}?voir=1`, { cookie: a });
+  assert.equal(vu.code, 200); assert.equal(vu.entetes['content-type'], 'image/png');
+});
+
 test('connexion guidée : une adresse de retour localhost n’est rejouée que vers le port annoncé par le CLI', () => {
   const src = fs.readFileSync(path.join(racine, 'server.js'), 'utf8');
   assert.match(src, /searchParams\.get\('redirect_uri'\)\)\.port/);

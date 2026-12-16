@@ -146,7 +146,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 .apercu .ab pre,.apercu .ab .md{width:100%;height:100%;overflow:auto;margin:0;background:var(--bg,#111);color:var(--ink,#eee);border-radius:10px;padding:16px;font:13px/1.5 var(--mono);white-space:pre-wrap}
 .apercu .ab .md{font:15px/1.6 inherit;white-space:normal}
 .apercu .ab p{color:#fff}
-.files{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}.file{display:flex;align-items:center;gap:8px;max-width:100%;border:1px solid var(--line);border-radius:10px;padding:6px 10px;color:inherit;text-decoration:none;font-size:13px}.file:hover{background:var(--hover,rgba(127,127,127,.08))}.file img{width:44px;height:44px;object-fit:cover;border-radius:6px}.row.pack{cursor:pointer}.row.pack>svg{width:16px;height:16px;color:var(--muted);flex:none}.ficon.pk{display:grid;place-items:center;width:44px;padding:5px 0}.ficon.pk svg{width:18px;height:18px}.packin{padding-left:28px;border-left:1px solid var(--line);margin-left:22px}.ficon{font:600 10px var(--mono);border:1px solid var(--line);border-radius:6px;padding:8px 6px;color:var(--muted)}.fname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px}.fsize{color:var(--muted);font-size:11.5px}.ftile{flex:none;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;color:#6aa3f5;background:rgba(106,163,245,.14)}.ftile svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.file{gap:12px;padding:10px 14px;border-radius:14px}.file .fname{font-weight:600;font-size:14px}
+.files{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}.file{display:flex;align-items:center;gap:8px;max-width:100%;border:1px solid var(--line);border-radius:10px;padding:6px 10px;color:inherit;text-decoration:none;font-size:13px}.file:hover{background:var(--hover,rgba(127,127,127,.08))}.file img{width:44px;height:44px;object-fit:cover;border-radius:6px}.captures{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}.captures .cap{display:block;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--side);line-height:0}.captures img{display:block;height:160px;width:auto;max-width:min(100%,320px);object-fit:cover}.captures .cap:hover{border-color:var(--muted)}@media (max-width:640px){.captures img{height:120px;max-width:100%}}.row.pack{cursor:pointer}.row.pack>svg{width:16px;height:16px;color:var(--muted);flex:none}.ficon.pk{display:grid;place-items:center;width:44px;padding:5px 0}.ficon.pk svg{width:18px;height:18px}.packin{padding-left:28px;border-left:1px solid var(--line);margin-left:22px}.ficon{font:600 10px var(--mono);border:1px solid var(--line);border-radius:6px;padding:8px 6px;color:var(--muted)}.fname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px}.fsize{color:var(--muted);font-size:11.5px}.ftile{flex:none;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;color:#6aa3f5;background:rgba(106,163,245,.14)}.ftile svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.file{gap:12px;padding:10px 14px;border-radius:14px}.file .fname{font-weight:600;font-size:14px}
 .tools summary{cursor:pointer;width:fit-content;max-width:100%;border:1px solid var(--line);border-radius:10px;padding:5px 10px;list-style:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tools summary::-webkit-details-marker{display:none}
 .tools ol{margin:6px 0 0;padding:8px 10px 8px 30px;border:1px solid var(--line);border-radius:10px;max-height:220px;overflow:auto;font:12px/1.5 var(--mono)}
@@ -1556,9 +1556,13 @@ function filesNode(m) {
   }
   const url = (f, voir) => `/api/conversations/${encodeURIComponent(S.cur.conv.id)}/fichiers/${encodeURIComponent(f.id)}${voir ? '?voir=1' : ''}`;
   const taille = n => n < 1024 ? n + ' o' : n < 1048576 ? Math.round(n / 1024) + ' Ko' : (n / 1048576).toFixed(1) + ' Mo';
-  return h('div', { class: 'files' }, m.files.map(f => h('a', { class: 'file', href: f.id === 'local' ? '#' : url(f), download: f.name, onclick: e => { e.preventDefault(); if (f.id !== 'local') apercu(f, url); } },
+  // The images the AI looked at (its screenshots), shown large as in Claude; a tap opens them full size.
+  const caps = m.files.filter(f => f.capture), autres = m.files.filter(f => !f.capture);
+  const capsNode = caps.length ? h('div', { class: 'captures' }, caps.map(f => h('a', { class: 'cap', href: url(f), title: f.name, onclick: e => { e.preventDefault(); apercu(f, url); } }, h('img', { src: url(f, true), alt: f.name, loading: 'lazy' })))) : null;
+  if (!autres.length) return capsNode;
+  return [capsNode, h('div', { class: 'files' }, autres.map(f => h('a', { class: 'file', href: f.id === 'local' ? '#' : url(f), download: f.name, onclick: e => { e.preventDefault(); if (f.id !== 'local') apercu(f, url); } },
     /^image\/(png|jpeg|gif|webp)$/.test(f.type) ? h('img', { src: f.vue || url(f, true), alt: '' }) : h('span', { class: 'ftile' }, icon('doc')),
-    h('span', { class: 'cn' }, h('span', { class: 'fname' }, f.name), h('span', { class: 'fsize' }, genreFichier(f) + (f.size ? ' · ' + taille(f.size) : ''))))));
+    h('span', { class: 'cn' }, h('span', { class: 'fname' }, f.name), h('span', { class: 'fsize' }, genreFichier(f) + (f.size ? ' · ' + taille(f.size) : ''))))))];
 }
 /* Preview of a conversation file (like Claude): images shown, HTML pages run in a sandboxed frame, text and code
    displayed; download from the preview. */
@@ -2024,6 +2028,7 @@ function questionsLive() {
 function liveNode() {
   const l = S.live, last = l.tools.at(-1);
   return h('div', { class: 'a', id: 'live' }, who(l.head), planNode(l.plan, { debut: l.debut || Date.now(), outil: last }), toolsNode(l.tools), h('div', { class: 'md', html: mdSources(lisible(l.text, S.cur && S.cur.conv.design, true)) }),
+    (l.captures || []).length ? filesNode({ files: l.captures }) : null,
     h('div', { class: 'status' + (l.head && l.head.attente ? ' attend' : '') }, h('i'), l.head && l.head.attente ? 'En attente de ta réponse' : last ? `${last.name} ${last.detail}`.slice(0, 90) : l.text ? 'Écriture…' : l.head && l.head.providerType === 'image' ? 'Génération de l’image…' : 'En attente de la réponse…'));
 }
 /* The answer being written is patched in place, not rebuilt: what did not change stays the same node, so a selection,
@@ -2543,8 +2548,9 @@ async function delConv(id) {
 }
 function onEvent(ev, id) {
   if (!S.live || S.live.convId !== id) return;
-  if (ev.t === 'snapshot') { S.live.text = ev.text; S.live.tools = ev.tools.slice(); S.live.head = ev.head || {}; S.live.plan = ev.plan || null; if (ev.debut && ev.maintenant) S.live.debut = Date.now() - (ev.maintenant - ev.debut); if (S.live.head.attente && S.view === 'chat') renderMain(); else paintLive(); }
+  if (ev.t === 'snapshot') { S.live.text = ev.text; S.live.tools = ev.tools.slice(); S.live.captures = (ev.captures || []).slice(); S.live.head = ev.head || {}; S.live.plan = ev.plan || null; if (ev.debut && ev.maintenant) S.live.debut = Date.now() - (ev.maintenant - ev.debut); if (S.live.head.attente && S.view === 'chat') renderMain(); else paintLive(); }
   else if (ev.t === 'plan') { S.live.plan = ev.plan; paintLive(); }
+  else if (ev.t === 'capture') { (S.live.captures = S.live.captures || []).push(ev.fichier); paintLive(); }
   else if (ev.t === 'head') { const avant = !!(S.live.head && S.live.head.attente); S.live.head = ev.head; delete S.models[S.cur.conv.providerId]; if (avant !== !!ev.head.attente && S.view === 'chat') renderMain(); else paintLive(); }
   else if (ev.t === 'commands') { const p = providerById(ev.providerId); if (p) p.slash = ev.list; }
   else if (ev.t === 'delta') { S.live.text += ev.text; paintLive(); if (VX.ouvert && VX.suivi === id) vxFlux(S.live.text); }

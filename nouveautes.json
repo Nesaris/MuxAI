@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.31.3",
+    "date": "2026-12-16",
+    "points": [
+      "The screenshots Claude Code looks at while it works (a capture it reads, a browser screenshot) show up live in its reply, large, as in Claude. A tap opens them full size, and they stay with the answer."
+    ]
+  },
+  {
     "version": "0.31.2",
     "date": "2026-12-16",
     "points": [

@@ -306,3 +306,9 @@ No control changes status. The gitleaks check of 0.24.0 stopped on `test/publica
 
 - The front matter of a SKILL.md is read with multi-line values (YAML `>`/`|` blocks and indented continuations). It is still only text: the description is capped at 600 characters and shown through the interface's escaping, nothing in it is run. Fields such as `hooks` are read but never used.
 - At start, skills whose stored description is only `>-` or `|` get it read again from their own stored SKILL.md (no download).
+
+## Follow-up 2026-12-16 (0.31.3): images the AI looked at shown in its reply
+
+- Images come only from Claude Code's own tool results (stream-json, main thread), never from a URL. PNG, JPEG, GIF and WebP only (no SVG), 5 MB each, 20 a reply, the same image once.
+- An image read from a hidden folder (.ssh, .cache, .claude…) or from a key-like file name is not kept, with the same rule as the files the agent writes.
+- They are stored encrypted with the conversation, served only to its owner with `nosniff` and a sandbox CSP, and removed with the conversation. While the reply runs, the file route also finds them in that run, for the same owner only.

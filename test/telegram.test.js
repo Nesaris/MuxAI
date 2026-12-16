@@ -25,10 +25,11 @@ const faux = http.createServer((req, res) => {
     if (req.url === '/v1/chat/completions') { faux.dernierModele = JSON.parse(b || '{}').model; faux.dernierCorps = JSON.parse(b || '{}');
       res.writeHead(200, { 'Content-Type': 'text/event-stream' });
       const morceaux = ['Bon', 'jour', ' depuis', ' Telegram', ' !'];
-      let i = 0; const t = setInterval(() => {
+      // Slow mode: the answer starts after 8 s (time to write a second message while it runs), then streams as usual.
+      let i = 0; setTimeout(() => { const t = setInterval(() => {
         if (i < morceaux.length) res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: morceaux[i++] } }] })}\n\n`);
         else { clearInterval(t); res.end('data: [DONE]\n\n'); }
-      }, faux.lent ? 3000 : 120);
+      }, 120); }, faux.lent ? 8000 : 0);
       return;
     }
     if (req.url.startsWith(`/file/bot${JETON}/`)) { const f = fichiersTg[req.url.slice(`/file/bot${JETON}/`.length)]; res.writeHead(f ? 200 : 404); return res.end(f || ''); }

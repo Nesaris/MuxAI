@@ -265,7 +265,7 @@ function runRemote(device, spec, signal, onChunk) {
   });
 }
 /* ───────────── Files written by an agent ───────────── */
-const FICHIERS_MAX = 10, FICHIER_OCTETS = 2.5 * 1024 * 1024;
+const CAPTURES_MAX = 20, FICHIERS_MAX = 10, FICHIER_OCTETS = 2.5 * 1024 * 1024;
 const FILE_DIR = path.join(DATA, 'files');
 const TYPES_FICHIER = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.html': 'text/html', '.htm': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.md': 'text/markdown', '.txt': 'text/plain', '.pdf': 'application/pdf', '.zip': 'application/zip', '.csv': 'text/csv' };
 const IMAGE_SURE = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
@@ -1029,6 +1029,7 @@ const drivers = {
         args.push(...claudeMcpArgs(p, job.conv), ...(p.extraArgs || []));
       }
       let session = null, result = null, sawDelta = false, any = false;
+      const lus = new Map();   // tool_use id → the file it reads, to name the image it returns
       const { code, err } = await runCli(job, args, cliPrompt(job, !!resume), j => {
         if (j.session_id && j.session_id !== session) { session = j.session_id; if (job.onSession) job.onSession(session); }
         if (j.type === 'system' && j.model && job.onModel) job.onModel(String(j.model));
@@ -1042,8 +1043,14 @@ const drivers = {
         } else if (j.type === 'assistant') {
           for (const b of (j.message && j.message.content) || []) {
             if (b.type === 'tool_use' && b.name === 'TodoWrite') { if (job.onPlan) job.onPlan(planPropre(b.input && b.input.todos)); }
-            else if (b.type === 'tool_use') { job.onTool(b.name, toolDetail(b.input)); if (/^(Write|Edit|MultiEdit|NotebookEdit)$/.test(b.name) && b.input && (b.input.file_path || b.input.notebook_path) && job.onFile) job.onFile(b.input.file_path || b.input.notebook_path); }
+            else if (b.type === 'tool_use') { if (b.id) lus.set(b.id, String((b.input && (b.input.file_path || b.input.filename)) || '')); job.onTool(b.name, toolDetail(b.input)); if (/^(Write|Edit|MultiEdit|NotebookEdit)$/.test(b.name) && b.input && (b.input.file_path || b.input.notebook_path) && job.onFile) job.onFile(b.input.file_path || b.input.notebook_path); }
             else if (b.type === 'text' && !sawDelta && b.text) { job.onText((any ? '\n\n' : '') + b.text); any = true; }
+          }
+        } else if (j.type === 'user' && job.onImage) {
+          // An image the AI looked at (a screenshot it read, a browser capture of an MCP tool): shown to the user too.
+          for (const b of (j.message && j.message.content) || []) {
+            if (!b || b.type !== 'tool_result' || !Array.isArray(b.content)) continue;
+            for (const x of b.content) if (x && x.type === 'image' && x.source && x.source.type === 'base64') job.onImage(x.source.media_type, x.source.data, lus.get(b.tool_use_id) || '');
           }
         }
       });
@@ -1209,7 +1216,7 @@ function attach(run, res) {
   res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' });
   const sub = { send: ev => res.write('data: ' + JSON.stringify(ev) + '\n\n'), end: () => { clearInterval(hb); res.end(); } };
   const hb = setInterval(() => res.write(': hb\n\n'), 20000);
-  sub.send({ t: 'snapshot', text: run.text, tools: run.tools, head: run.head, plan: run.plan || null, debut: run.debut, maintenant: Date.now() });
+  sub.send({ t: 'snapshot', text: run.text, tools: run.tools, captures: run.captures || [], head: run.head, plan: run.plan || null, debut: run.debut, maintenant: Date.now() });
   run.subs.add(sub);
   res.on('close', () => { clearInterval(hb); run.subs.delete(sub); });
 }
@@ -1955,7 +1962,7 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
   // Versions edited by hand are not answers of the AI: it gets them as « Current design » instead.
   msgs = msgs.filter(m => !m.manuel);
   const head = { agentName: agent ? agent.name : '', providerType: provider.type, providerName: provider.name, model, modelLabel: modelLabel(provider, model) };
-  const run = { msgId: newId(), text: '', tools: [], files: [], subs: new Set(), ac, head, debut: Date.now(), appareil: !!provider.deviceId };
+  const run = { msgId: newId(), text: '', tools: [], files: [], captures: [], vues: new Set(), subs: new Set(), ac, head, debut: Date.now(), appareil: !!provider.deviceId };
   runs.set(conv.id, run);
   // A new message hands the browser back to the AI.
   { const n = navs.get(conv.id); if (n) n.main = 'ia'; }
@@ -2002,6 +2009,18 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
     onSession: id => { run.session = String(id).slice(0, 200); },
     onTool: (name, detail) => { notePublication(conv, detail); const tool = { name: String(name).slice(0, 80), detail: String(detail || '').slice(0, 300) }; run.tools.push(tool); emit({ t: 'tool', tool }); },
     onPlan: plan => { if (!plan) return; run.plan = plan; emit({ t: 'plan', plan }); },
+    onImage: (type, b64, chemin) => {
+      // At most 20 a reply, 5 MB each, the same image once; a file in a hidden folder is not shown (as for files it writes).
+      if (!IMAGE_SURE.has(type) || typeof b64 !== 'string' || b64.length > 7 * 1024 * 1024 || run.captures.length >= CAPTURES_MAX || !db.convs.includes(conv)) return;
+      if (chemin && !cheminRendable(chemin)) return;
+      const data = Buffer.from(b64, 'base64'), empreinte = crypto.createHash('sha256').update(data).digest('hex');
+      if (!data.length || run.vues.has(empreinte)) return;
+      run.vues.add(empreinte);
+      const ext = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp' }[type];
+      const base = path.basename(String(chemin).replace(/\\/g, '/')).replace(/[^\w.\-() ]+/g, '_').replace(/^[.\s_-]+/, '').replace(/\.[a-z0-9]+$/i, '').slice(0, 80);
+      const f = stockerFichier(conv.id, (base || `capture-${run.captures.length + 1}`) + ext, data);
+      f.capture = true; run.captures.push(f); emit({ t: 'capture', fichier: f });
+    },
     onFile: p => { p = String(p || '').slice(0, 1000); if (p && !run.files.includes(p) && run.files.length < FICHIERS_MAX) run.files.push(p); },
   };
   (async () => {
@@ -2024,6 +2043,8 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
     const message = { id: run.msgId, role: 'assistant', content: run.text, ...head, attente: undefined, ts: Date.now() };
     // What the agent wrote comes back with the answer: kept with the conversation, downloadable, sent to Telegram as a link.
     if (run.files.length && db.convs.includes(conv)) { try { const f = await recupererFichiers(provider, conv, run.files, job.cwd); if (f.length) message.files = f; } catch (e) { console.log('[fichiers]', e.message); } }
+    // The images it looked at stay with the answer, before the files it wrote (the same image written then read: once).
+    if (run.captures.length) { const noms = new Set((message.files || []).filter(f => IMAGE_SURE.has(f.type)).map(f => f.name + ':' + f.size)); message.files = [...run.captures.filter(f => !noms.has(f.name + ':' + f.size)), ...(message.files || [])]; }
     // Design: an AI without file tools gives its page as an html block, kept as the next version of the design.
     if (!error && db.convs.includes(conv)) {
       // The AI opened the canvas by itself (design.html written, or a whole page given): the conversation becomes a design.
@@ -3550,7 +3571,7 @@ if(q.get('present')==='1')presenter();
 if(q.get('print')==='1'){document.head.append(css('*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}'+(slides.length?'@page{size:1280px 720px;margin:0}html,body{margin:0!important;padding:0!important}.slide{width:1280px!important;height:720px!important;margin:0!important;box-sizing:border-box!important;overflow:hidden!important;break-after:page;page-break-after:always}':'')));if(document.readyState==='complete')setTimeout(print,300);else addEventListener('load',()=>setTimeout(print,300))}})();</script>`;
 R('GET', '/api/conversations/:id/fichiers/:fid', c => {
   const conv = own(db.convs, c), fid = String(c.p.fid || '');
-  const f = /^[a-f0-9]{16}$/.test(fid) && loadMsgs(conv.id).flatMap(m => m.files || []).find(x => x.id === fid);
+  const f = /^[a-f0-9]{16}$/.test(fid) && (loadMsgs(conv.id).flatMap(m => m.files || []).find(x => x.id === fid) || (runs.get(conv.id)?.captures || []).find(x => x.id === fid));
   if (!f) bad('Not found', 404);
   let data = pageDe(conv, f) || bad('Not found', 404);
   const voir = c.query.get('voir') === '1';
