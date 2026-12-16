@@ -6,9 +6,23 @@ const { spawn } = require('node:child_process');
 const http = require('node:http');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 
+// A stored (uncompressed) zip, as codeload.github.com serves a repository.
+function zipEssai(entrees) {
+  const loc = [], cen = []; let o = 0;
+  for (const [nom, txt] of Object.entries(entrees)) {
+    const n = Buffer.from(nom), d = Buffer.from(txt), crc = require('node:zlib').crc32(d);
+    const h = Buffer.alloc(30); h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt32LE(crc, 14); h.writeUInt32LE(d.length, 18); h.writeUInt32LE(d.length, 22); h.writeUInt16LE(n.length, 26);
+    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt32LE(crc, 16); c.writeUInt32LE(d.length, 20); c.writeUInt32LE(d.length, 24); c.writeUInt16LE(n.length, 28); c.writeUInt32LE(o, 42);
+    loc.push(h, n, d); cen.push(c, n); o += 30 + n.length + d.length;
+  }
+  const cd = Buffer.concat(cen), e = Buffer.alloc(22); e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(cen.length / 2, 8); e.writeUInt16LE(cen.length / 2, 10); e.writeUInt32LE(cd.length, 12); e.writeUInt32LE(o, 16);
+  return Buffer.concat([...loc, cd, e]);
+}
 let systeme = '', reponse = '';
 const ollama = http.createServer((rq, rs) => {
   let b = ''; rq.on('data', d => { b += d; }); rq.on('end', () => {
+    if (rq.url === '/o/r/zip/HEAD') { rs.writeHead(200, { 'Content-Type': 'application/zip' }); return rs.end(zipEssai({ 'r-HEAD/README.md': '# r', 'r-HEAD/skills/alpha/SKILL.md': '---\nname: alpha\ndescription: A\n---\nAlpha.', 'r-HEAD/skills/beta/SKILL.md': '---\nname: beta\ndescription: B\n---\nBeta.' })); }
+    if (rq.url.startsWith('/o/')) { rs.writeHead(404); return rs.end(); }
     if (rq.url === '/api/tags') { rs.writeHead(200, { 'Content-Type': 'application/json' }); return rs.end(JSON.stringify({ models: [{ name: 'essai' }] })); }
     systeme = ((JSON.parse(b || '{}').messages || []).find(m => m.role === 'system') || {}).content || '';
     rs.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
@@ -21,7 +35,7 @@ const req = (m, chemin, corps) => fetch(base + chemin, { method: m, headers: { .
 before(async () => {
   await new Promise(r => ollama.listen(0, '127.0.0.1', r));
   const port = await new Promise(r => { const x = require('node:net').createServer().listen(0, '127.0.0.1', () => { const n = x.address().port; x.close(() => r(n)); }); });
-  proc = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', MUXAI_DATA: fs.mkdtempSync(path.join(os.tmpdir(), 'muxai-proj-')) }, stdio: ['ignore', 'pipe', 'inherit'] });
+  proc = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', MUXAI_DATA: fs.mkdtempSync(path.join(os.tmpdir(), 'muxai-proj-')), MUXAI_CODELOAD: 'http://127.0.0.1:' + ollama.address().port }, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise((ok, ko) => { let s = ''; proc.stdout.on('data', d => { s += d; if (s.includes('écoute')) setTimeout(ok, 150); }); proc.on('exit', c => ko(new Error('arrêt ' + c))); });
   base = 'http://127.0.0.1:' + port;
   const r = await fetch(base + '/api/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'admin', password: 'mot-de-passe-solide-1' }) });
@@ -88,4 +102,22 @@ test('la génération d’images est coupée pour l’instant', async () => {
   assert.equal((await req('POST', '/api/images', { type: 'comfyui', name: 'X', url: 'http://192.0.2.10:8188' })).code, 404);
   assert.deepEqual((await req('GET', '/api/boot')).corps.imagers, []);
   assert.doesNotMatch(systeme, /# Images/);
+});
+
+test('« npx skills add owner/repo » dans un message : MuxAI installe les skills lui-même et le dit à l’IA', async () => {
+  const envoyer = async content => { const conv = (await req('POST', '/api/conversations', {})).corps; return (await fetch(base + `/api/conversations/${conv.id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json', cookie }, body: JSON.stringify({ content, providerId: prov.id, model: 'essai' }) })).text(); };
+  reponse = 'Installé.';
+  let t = await envoyer('installe ce skill : npx skills@latest add o/r --skill beta');
+  assert.match(systeme, /# Skills installed by MuxAI[\s\S]*: beta\./);
+  assert.match(t, /Installed in MuxAI: beta/, 'l’action est visible dans le message');
+  assert.deepEqual((await req('GET', '/api/skills')).corps.map(k => k.nom).filter(n => /^(alpha|beta)$/.test(n)), ['beta'], '--skill ne prend que celui demandé');
+  await envoyer('\`npx skills add https://github.com/o/r\`');
+  assert.deepEqual((await req('GET', '/api/skills')).corps.map(k => k.nom).filter(n => /^(alpha|beta)$/.test(n)).sort(), ['alpha', 'beta']);
+  await envoyer('npx skills add o/absent');
+  assert.match(systeme, /# Skills install failed[\s\S]*not found/i, 'un échec est dit à l’IA, qui le dit à l’utilisateur');
+  await envoyer('les skills add du sens à ma vie');
+  assert.doesNotMatch(systeme, /# Skills install/, 'sans commande, rien');
+  const page = await req('POST', '/api/skills', { url: 'npx skills add o/r -s alpha' });
+  assert.deepEqual(page.corps.skills.map(k => k.nom), ['alpha'], 'la page Skills prend aussi la commande ou « compte/depot »');
+  reponse = '';
 });

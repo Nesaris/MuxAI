@@ -4,7 +4,9 @@
     "date": "2026-12-16",
     "points": [
       "Claude Code and Codex on a linked machine wait for your answer inside their reply: after a questions form or a publish request the reply shows « Waiting for your answer », and your answer (the form, a typed message, the approval) goes straight to it. The reply goes on instead of ending, so a plan started in a reply is finished in that reply.",
-      "Your answer stays visible in the reply, where it was given."
+      "Your answer stays visible in the reply, where it was given.",
+      "Skills from a GitHub repository install again: one download of the whole repository instead of one request per file (GitHub refused after 60), and every skill of the repository is kept (no longer the first 10 only).",
+      "Write « npx skills add owner/repo » in a message (or in the Skills page, as well as « owner/repo »): MuxAI installs the skills itself and the AI confirms it. --skill name picks some of them."
     ]
   },
   {

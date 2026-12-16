@@ -1538,7 +1538,7 @@ function entete(md) {
 function skillsDepuis(fichiers, source) {
   const racines = fichiers.filter(f => /(^|\/)SKILL\.md$/i.test(f.path)).map(f => f.path.replace(/SKILL\.md$/i, ''));
   if (!racines.length) bad('No SKILL.md found');
-  return racines.slice(0, 10).map(r => {
+  return racines.slice(0, SKILLS_MAX).map(r => {
     const files = [];
     let total = 0;
     for (const f of fichiers) {
@@ -1568,22 +1568,63 @@ function enregistrerSkills(liste, user) {
   return faits.map(skillView);
 }
 const skillView = k => ({ id: k.id, nom: k.nom, titre: k.titre, description: k.description, source: k.source, fichiers: k.files.map(f => f.path), taille: k.files.reduce((n, f) => n + f.contenu.length, 0), updatedAt: k.updatedAt });
-/** A GitHub repository (or a folder of it): read through api.github.com only (tree, then blobs). */
+/** A GitHub repository (or a folder of it): its archive in one download from codeload.github.com (no API call, so
+   no 60-requests-an-hour limit), 30 MB at most, then the folders holding a SKILL.md, as for a .zip file. */
+const CODELOAD = process.env.MUXAI_CODELOAD || 'https://codeload.github.com', ARCHIVE_SKILLS = 30 * 1024 * 1024;
 async function skillsGithub(lien) {
   const m = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\/tree\/([^/]+)(?:\/(.+))?)?\/?$/.exec(str(lien, 400));
   if (!m) bad('Expected a GitHub link: https://github.com/owner/repo');
-  const [, owner, repo, ref0, sous] = m, h = { accept: 'application/vnd.github+json', 'user-agent': 'muxai' };
-  const get = async u => { const r = await fetch('https://api.github.com' + u, { headers: h, signal: AbortSignal.timeout(20000) }); if (!r.ok) bad(r.status === 404 ? 'Repository not found (public repositories only)' : 'GitHub refused ({code})', 502, { code: r.status }); return r.json(); };
-  const ref = ref0 || (await get(`/repos/${owner}/${repo}`)).default_branch;
-  const arbre = await get(`/repos/${owner}/${repo}/git/trees/${encodeURIComponent(ref)}?recursive=1`);
+  const [, owner, repo, ref0, sous] = m, ref = ref0 || 'HEAD';
+  if ([owner, repo].some(x => /^\.+$/.test(x))) bad('Expected a GitHub link: https://github.com/owner/repo');
+  let r;
+  try { r = await fetch(`${CODELOAD}/${owner}/${repo}/zip/${encodeURIComponent(ref)}`, { headers: { 'user-agent': 'muxai' }, redirect: 'error', signal: AbortSignal.timeout(60000) }); }
+  catch { bad('GitHub could not be reached', 502); }
+  if (!r.ok) bad(r.status === 404 ? 'Repository not found (public repositories only)' : 'GitHub refused ({code})', 502, { code: r.status });
+  if (Number(r.headers.get('content-length')) > ARCHIVE_SKILLS) bad('Repository too large for skills (30 MB at most)');
+  const morceaux = []; let n = 0;
+  for await (const x of r.body) { n += x.length; if (n > ARCHIVE_SKILLS) bad('Repository too large for skills (30 MB at most)'); morceaux.push(x); }
   const pref = sous ? sous.replace(/\/$/, '') + '/' : '';
-  const blobs = (arbre.tree || []).filter(t => t.type === 'blob' && t.path.startsWith(pref) && t.size <= 200 * 1024 && (TEXTE_SKILL.test(t.path)));
-  if (!blobs.some(b => /(^|\/)SKILL\.md$/i.test(b.path))) bad('No SKILL.md found');
-  const racines = blobs.filter(b => /(^|\/)SKILL\.md$/i.test(b.path)).map(b => b.path.replace(/SKILL\.md$/i, ''));
-  const utiles = blobs.filter(b => racines.some(r => b.path.startsWith(r))).slice(0, SKILL_FICHIERS * 2);
-  const fichiers = [];
-  for (const b of utiles) { const j = await get(`/repos/${owner}/${repo}/git/blobs/${b.sha}`); fichiers.push({ path: b.path.slice(pref.length), data: Buffer.from(j.content || '', 'base64') }); }
+  // Entries are « repo-ref/path »: the first folder goes, then only the asked folder is kept.
+  const garder = p => { const sans = p.slice(p.indexOf('/') + 1); return p.includes('/') && sans.startsWith(pref) && TEXTE_SKILL.test(sans) ? cheminSkill(sans.slice(pref.length)) : null; };
+  const fichiers = lireZip(Buffer.concat(morceaux), { garder, total: 16 * 1024 * 1024, max: 200 * 1024 });
   return skillsDepuis(fichiers, `https://github.com/${owner}/${repo}${sous ? `/tree/${ref}/${sous}` : ''}`);
+}
+/** « npx skills add owner/repo » (the skills.sh command) typed in a message: MuxAI installs the skills itself, for
+   every AI (an Ollama model cannot run commands, and a CLI would install them on its machine, not in MuxAI).
+   GitHub sources only: owner/repo, owner/repo/folder, github:owner/repo, a github.com link; --skill / -s picks some. */
+function commandeSkills(texte) {
+  const t = String(texte || '').replace(/\n\n\[Attached file: [\s\S]*$/, '').slice(0, 4000);
+  const m = /(?:npx|bunx|pnpx|pnpm\s+dlx|yarn\s+dlx)\s+(?:(?:-y|--yes)\s+)?skills(?:@[\w.-]+)?\s+(?:add|install|i)\s+([^\s`'"]+)([^\n`]*)/i.exec(t);
+  if (!m) return null;
+  let src = m[1].replace(/^github:/i, ''), noms = [];
+  const at = /^([\w.-]+\/[\w.-]+)@([\w.-]+)$/.exec(src); if (at) { src = at[1]; noms.push(at[2]); }
+  for (const o of m[2].matchAll(/(?:^|\s)(?:--skill|-s)(?:=|\s+)([^\s-][^\s]*)/g)) noms.push(...o[1].split(','));
+  let url = null;
+  if (/^https:\/\/github\.com\//i.test(src)) url = src.replace(/^https:\/\/github\.com/i, 'https://github.com');
+  else { const s = /^([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\/(.+?))?\/?$/.exec(src); if (s) url = `https://github.com/${s[1]}/${s[2]}${s[3] ? `/tree/HEAD/${s[3]}` : ''}`; }
+  return { commande: m[0].trim().slice(0, 300), url, noms: noms.map(n => slug(n)).filter(Boolean).slice(0, SKILLS_MAX) };
+}
+async function installerSource(cmd, user) {
+  if (!cmd.url) bad('Only skills from GitHub can be installed this way (owner/repo or a github.com link)');
+  let liste = await skillsGithub(cmd.url);
+  if (cmd.noms.length) {
+    const pris = liste.filter(k => cmd.noms.includes(k.nom) || cmd.noms.includes(slug(k.titre)));
+    if (!pris.length) bad('No skill named {noms} there. Found: {liste}', 400, { noms: cmd.noms.join(', '), liste: liste.map(k => k.nom).join(', ') });
+    liste = pris;
+  }
+  return enregistrerSkills(liste, user);
+}
+async function installerCommande(conv, texte) {
+  const cmd = commandeSkills(texte); if (!cmd) return null;
+  const user = db.users.find(u => u.id === conv.userId);
+  try {
+    if (!user || !isAdmin(user)) bad('Only an administrator of MuxAI can install skills');
+    const faits = await installerSource(cmd, user);
+    return { ok: faits.map(k => k.nom), note: `# Skills installed by MuxAI\nThe user's message holds a skills install command (${cmd.commande}). MuxAI has already done it, in MuxAI itself: ${faits.length} skill(s) installed (Settings → Skills): ${faits.map(k => k.nom).join(', ')}. Do not run that command on the machine. Confirm it in one or two short sentences, and say each skill is then ticked for a conversation or a project in its skills menu.` };
+  } catch (e) {
+    const msg = I18N.t('en', e.message, e.vars);
+    return { erreur: msg, note: `# Skills install failed\nThe user's message holds a skills install command (${cmd.commande}). MuxAI tried to install the skills in MuxAI itself and it failed: ${msg}. Do not run that command on the machine. Tell the user in one or two short sentences.` };
+  }
 }
 /** The entries of a .zip / .skill archive (stored or deflated), without any dependency. */
 function lireZip(buf, { garder = cheminSkill, total = 64 * 1024 * 1024, max = 1024 * 1024 } = {}) {
@@ -1904,7 +1945,7 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
   const emit = ev => { for (const s of run.subs) s.send(ev); };
   const project = db.projects.find(p => p.id === conv.projectId);
   const vocal = msgs.at(-1)?.role === 'user' && !!msgs.at(-1).vocal;
-  const system = [
+  let system = [
     styleNote(conv),
     noteOutils(conv, provider, { vocal }),
     agent && agent.system,
@@ -1948,6 +1989,12 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
   };
   (async () => {
     let error = null, meta = null;
+    // « npx skills add … » in the new message: installed in MuxAI first, and the AI is told what happened.
+    const dernier = msgs.at(-1);
+    if (!regenerate && dernier && dernier.role === 'user' && typeof dernier.content === 'string') {
+      const fait = await installerCommande(conv, dernier.content).catch(() => null);
+      if (fait) { system += '\n\n' + fait.note; job.system += '\n\n' + fait.note; job.onTool('Skills', fait.ok ? `Installed in MuxAI: ${fait.ok.join(', ')}` : `Not installed: ${fait.erreur}`); }
+    }
     // A CLI on a linked device reads the chosen skills from its disk (written there by the agent) instead of the prompt.
     if (provider.deviceId && CLI.has(provider.type) && (conv.skillIds || []).length) {
       try { const chemins = await skillsSurAppareil(provider, conv); if (chemins) job.system = [system, texteSkillsChemins(conv, chemins)].filter(Boolean).join('\n\n'); }
@@ -3779,7 +3826,8 @@ R('POST', '/api/conversations/:id/images', c => { sansImages();
 R('GET', '/api/skills', () => db.skills.map(skillView));
 R('POST', '/api/skills', async c => {
   const b = c.body;
-  if (b.url) return { skills: enregistrerSkills(await skillsGithub(b.url), c.user) };
+  // A github.com link, « owner/repo », or the whole « npx skills add … » command.
+  if (b.url) { const u = str(b.url, 600); return { skills: await installerSource(commandeSkills(/^(npx|bunx|pnpx|pnpm|yarn)\s/i.test(u) ? u : 'npx skills add ' + u) || bad('Expected a GitHub link: https://github.com/owner/repo'), c.user) }; }
   const data = typeof b.data === 'string' && /^[A-Za-z0-9+/]*={0,2}$/.test(b.data) ? Buffer.from(b.data, 'base64') : bad('Invalid file');
   const nom = str(b.name, 200);
   const fichiers = /\.md$/i.test(nom) ? [{ path: 'SKILL.md', data }] : lireZip(data);

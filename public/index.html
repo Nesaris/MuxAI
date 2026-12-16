@@ -3025,13 +3025,13 @@ const pages = {
       try { const r = await api('POST', '/api/skills', corps); await reload(); toast(r.skills.map(k => k.titre).join(', ') + ' installé'); renderMain(); }
       catch (e) { toast(e.message); bouton.disabled = false; bouton.textContent = avant; }
     };
-    const lien = h('input', { type: 'url', placeholder: 'https://github.com/compte/depot', 'aria-label': 'Lien GitHub du skill', style: 'flex:1;min-width:0' });
+    const lien = h('input', { type: 'text', placeholder: 'compte/depot, lien GitHub ou npx skills add …', 'aria-label': 'Lien GitHub du skill', style: 'flex:1;min-width:0' });
     const ok = h('button', { class: 'btn', type: 'button', onclick: () => { const u = lien.value.trim(); if (u) install({ url: u }, ok); } }, 'Installer');
     const fic = h('button', { class: 'btn', type: 'button', onclick: () => {
       const i = h('input', { type: 'file', accept: '.md,.zip,.skill', style: 'display:none', onchange: async () => { const f = i.files[0]; i.remove(); if (f) install({ name: f.name, data: await enBase64(f) }, fic); } });
       document.body.append(i); i.click(); } }, 'Depuis un fichier');
     return [
-      h('p', {}, 'Un skill apprend à l’IA une façon de faire (audit, rédaction, procédure…). Installe-le depuis un lien GitHub ou un fichier (SKILL.md, .zip, .skill), puis choisis-le dans une conversation avec le bouton +.'),
+      h('p', {}, 'Un skill apprend à l’IA une façon de faire (audit, rédaction, procédure…). Installe-le depuis un lien GitHub, « compte/depot », la commande « npx skills add … » ou un fichier (SKILL.md, .zip, .skill), puis choisis-le dans une conversation avec le bouton +. La commande marche aussi écrite dans le chat : MuxAI installe les skills et l’IA te le confirme.'),
       isAdmin() && h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 22px' }, lien, ok, fic),
       S.skills.length ? S.skills.map(k => row(h('span', { class: 'ficon' }, 'SKILL'), k.titre, k.description || k.source,
         isAdmin() && ib('trash', 'Retirer ' + k.titre, async () => { try { await api('DELETE', '/api/skills/' + k.id); await reload(); renderMain(); } catch (e) { toast(e.message); } }, 'sm')))
