@@ -541,7 +541,7 @@ function cliPrompt(job, resuming) {
 /* The progress of a long task (like Claude): a title and its steps, from a ```plan block any AI can write, or from
    the CLI's own list (Claude Code's TodoWrite, Codex's todo list). Plain text only, at most 20 steps. */
 const PLAN_MAX = 20;
-const PLAN_NOTE = '# Progress\nFor a task of 3 steps or more (several commands, a build, a release…), show your progress with a ```plan block: first line a short title of the task (2 to 5 words, in the user\'s language), then one step per line starting with [x] done, [>] in progress or [ ] to do. Write it at the start, then the whole block again, updated, each time a step is done. MuxAI shows it as a progress bar, not as text. No plan for a short answer.';
+const PLAN_NOTE = '# Progress\nFor a task of 3 steps or more (several commands, a build, a release…), show your progress with a ```plan block: first line a short title of the task (2 to 5 words, in the user\'s language), then one step per line starting with [x] done, [>] in progress or [ ] to do. Write it at the start, then the whole block again, updated, each time a step is done. MuxAI shows it as a progress bar, not as text. No plan for a short answer.\n# Finishing\nYour reply ends when you stop writing: nothing runs after it until the user writes again. So never end with « I continue », « next I will… » or « without waiting »: either do that work now, in this reply, or stop and say plainly what is done and what is left, with the plan block updated as the last thing.';
 const net1 = v => String(v ?? '').replace(/\s+/g, ' ').trim();
 function planPropre(list, titre = '') {
   const etapes = (Array.isArray(list) ? list : []).filter(t => t && typeof t === 'object').slice(0, PLAN_MAX).map(t => ({

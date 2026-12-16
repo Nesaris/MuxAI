@@ -284,3 +284,8 @@ No control changes status. The gitleaks check of 0.24.0 stopped on `test/publica
 ## Follow-up 2026-12-16 (0.30.3): matching joined files for every Ollama model
 
 - The matching excerpts of 0.30.2 now also go to Ollama models that have tools. Same source (the conversation's own stored files), same limits (24 KB per question, 400 characters per long line); nothing else changes.
+
+## Follow-up 2026-12-16 (0.30.4): drafts per conversation
+
+- The draft of each conversation (text and joined files) is kept in the open tab's memory only, keyed by conversation, and dropped when the conversation is deleted. Nothing is stored on the server or in the browser storage; closing the tab clears it.
+- One more paragraph in the instructions MuxAI gives the AIs (how a reply ends). No new route, no change to authentication, CSP or limits.

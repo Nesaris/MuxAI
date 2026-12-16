@@ -28,7 +28,7 @@ const faux = http.createServer((req, res) => {
       let i = 0; const t = setInterval(() => {
         if (i < morceaux.length) res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: morceaux[i++] } }] })}\n\n`);
         else { clearInterval(t); res.end('data: [DONE]\n\n'); }
-      }, faux.lent ? 500 : 120);
+      }, faux.lent ? 3000 : 120);
       return;
     }
     if (req.url.startsWith(`/file/bot${JETON}/`)) { const f = fichiersTg[req.url.slice(`/file/bot${JETON}/`.length)]; res.writeHead(f ? 200 : 404); return res.end(f || ''); }
@@ -43,7 +43,7 @@ const faux = http.createServer((req, res) => {
 let base, cookie, proc, idUpd = 0;
 // Conversations are renamed by the AI after their first answer: found here by their first message.
 const convOu = async pred => { for (const c of (await req('GET', '/api/conversations')).corps) { const m = (await req('GET', `/api/conversations/${c.id}`)).corps.messages; if (m[0] && pred(m[0])) return c; } return null; };
-const attendre = async (pred, ms = 10000) => { const fin = Date.now() + ms; while (Date.now() < fin) { const x = appels.find(pred); if (x) return x; await new Promise(r => setTimeout(r, 50)); } return null; };
+const attendre = async (pred, ms = 20000) => { const fin = Date.now() + ms; while (Date.now() < fin) { const x = appels.find(pred); if (x) return x; await new Promise(r => setTimeout(r, 50)); } return null; };
 const envoyerFichier = (de, nom, contenu, extra = {}) => { const id = 'f' + (++idUpd); fichiersTg[`documents/${id}`] = Buffer.from(contenu); file.push({ update_id: idUpd, message: { message_id: idUpd, date: Math.floor(Date.now() / 1000), chat: { id: de.id, type: 'private' }, from: de, document: { file_id: id, file_name: nom, file_size: Buffer.byteLength(contenu), ...extra }, ...(extra.caption ? { caption: extra.caption } : {}) } }); };
 const ecrire = (de, text) => file.push({ update_id: ++idUpd, message: { message_id: idUpd, date: Math.floor(Date.now() / 1000), chat: { id: de.id, type: 'private' }, from: de, text } });
 const req = (methode, chemin, corps, avecCookie = true) => fetch(base + chemin, { method: methode, headers: { ...(corps ? { 'Content-Type': 'application/json' } : {}), ...(avecCookie && cookie ? { cookie } : {}) }, body: corps ? JSON.stringify(corps) : undefined })

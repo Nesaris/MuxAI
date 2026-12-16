@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.30.4",
+    "date": "2026-12-16",
+    "points": [
+      "Each conversation keeps its own draft: the text you are writing and the files you joined stay in that conversation when you open another one, and come back when you return.",
+      "The AIs are told that their reply ends when they stop writing, so they no longer end with « I continue » and then stop: they finish the work or say what is left."
+    ]
+  },
+  {
     "version": "0.30.3",
     "date": "2026-12-16",
     "points": [

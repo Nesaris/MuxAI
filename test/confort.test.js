@@ -16,7 +16,10 @@ let reponse = '', systeme = '', echanges = [], corpsOllama = {};
 const ollama = http.createServer((rq, rs) => {
   let b = ''; rq.on('data', d => { b += d; }); rq.on('end', () => {
     if (rq.url === '/api/tags') { rs.writeHead(200, { 'Content-Type': 'application/json' }); return rs.end(JSON.stringify({ models: [{ name: 'essai' }] })); }
-    const j = JSON.parse(b || '{}'); corpsOllama = j; echanges = (j.messages || []).filter(m => m.role !== 'system'); systeme = ((j.messages || []).find(m => m.role === 'system') || {}).content || '';
+    const j = JSON.parse(b || '{}');
+    // The conversation title is asked for after the reply: it must not replace the request a test looks at.
+    if (/^Give this conversation a short title/.test(((j.messages || []).at(-1) || {}).content || '')) { rs.writeHead(200, { 'Content-Type': 'application/x-ndjson' }); return rs.end(JSON.stringify({ message: { content: 'Titre' } }) + '\n' + JSON.stringify({ done: true }) + '\n'); }
+    corpsOllama = j; echanges = (j.messages || []).filter(m => m.role !== 'system'); systeme = ((j.messages || []).find(m => m.role === 'system') || {}).content || '';
     rs.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
     rs.end(JSON.stringify({ message: { content: reponse } }) + '\n' + JSON.stringify({ done: true }) + '\n');
   });
