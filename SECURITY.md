@@ -289,3 +289,9 @@ No control changes status. The gitleaks check of 0.24.0 stopped on `test/publica
 
 - The draft of each conversation (text and joined files) is kept in the open tab's memory only, keyed by conversation, and dropped when the conversation is deleted. Nothing is stored on the server or in the browser storage; closing the tab clears it.
 - One more paragraph in the instructions MuxAI gives the AIs (how a reply ends). No new route, no change to authentication, CSP or limits.
+
+## Follow-up 2026-12-16 (0.31.0): the AI waits for the user inside its reply
+
+- New route `POST /api/run/wait`, authenticated by the run ticket only (the same short-lived ticket as muxai-push and muxai-nav, throttled the same way). It only reaches the conversation of that run, only while its reply runs, holds 50 s at most, and is capped at 2000 calls per run. It returns the user's next message of that conversation; it cannot read anything else.
+- While a reply waits, the next message of the conversation goes to the AI instead of the queue. Messages with files keep the queue. A 6-digit validation code is still refused before it reaches the AI (the check runs first).
+- The answer is stored in the reply as a `reponse` block, rendered as text through the same Markdown sanitizer as the rest of the reply.

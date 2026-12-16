@@ -162,6 +162,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 @media (prefers-reduced-motion:reduce){.pgb i.encours,.pdots i,.pg li.encours .pm{animation:none}}
 .status{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px;margin-top:8px}
 .status i{width:8px;height:8px;border-radius:50%;background:#fff;animation:pulse 1s ease-in-out infinite}
+.status.attend{color:var(--text)}.status.attend i{animation-duration:2.4s}
 @keyframes pulse{50%{opacity:.25}}
 .err{margin-top:8px;padding:8px 12px;border:1px solid var(--bad);border-radius:10px;color:var(--bad);font-size:14px;overflow-wrap:anywhere}
 .md{overflow-wrap:anywhere}
@@ -1595,7 +1596,7 @@ function mdSources(t) {
   return md(s.corps) + `<details class="src" data-cle="${esc(cle)}"${SRC_OUVERTES.has(cle) ? ' open' : ''}><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${P.globe}"/></svg>Sources <b>${s.liens.length}</b></summary><ol>${li}</ol></details>`;
 }
 function lisible(t, design, enCours) {
-  t = String(t || '').replace(/```image[^\n]*\n([\s\S]*?)(?:```|$)/g, (_, j) => { let q = ''; try { q = JSON.parse(j).prompt || ''; } catch { q = enCours ? '' : j.trim(); } return `\n\n*Image demandée${q ? ' : ' + q.replace(/[*_`]/g, '') : '…'}*\n\n`; });
+  t = blocsReponse(String(t || '')).replace(/```image[^\n]*\n([\s\S]*?)(?:```|$)/g, (_, j) => { let q = ''; try { q = JSON.parse(j).prompt || ''; } catch { q = enCours ? '' : j.trim(); } return `\n\n*Image demandée${q ? ' : ' + q.replace(/[*_`]/g, '') : '…'}*\n\n`; });
   t = t.replace(/```questions[^\n]*\n[\s\S]*?(```|$)/g, (_, fin) => (fin ? '' : '\n\n*Préparation des questions…*\n\n'));
   t = t.replace(/```(memory|plan)[^\n]*\n[\s\S]*?(```|$)/g, '');
   t = t.replace(/```file:([^\n`]+)\n[\s\S]*?(```|$)/g, (_, nom, fin) => `\n\n*${fin ? 'Fichier joint' : 'Écriture du fichier'} : ${nom.trim().replace(/[*_`]/g, '')}${fin ? '' : '…'}*\n\n`);
@@ -1605,13 +1606,16 @@ function lisible(t, design, enCours) {
 /* Questions asked by the AI (a ```questions block): a step-by-step form, one question at a time, with the suggested
    answers and a free field; the answers are sent as the next message. */
 function questionsDe(t) {
-  const m = /```questions[^\n]*\n([\s\S]*?)\n```/.exec(String(t || '')); if (!m) return null;
+  t = String(t || ''); const m = [...t.matchAll(/```questions[^\n]*\n([\s\S]*?)\n```/g)].at(-1); if (!m) return null;
   let j; try { j = JSON.parse(m[1]); } catch { return null; }
   const l = (Array.isArray(j) ? j : (j && j.questions) || []).filter(q => q && typeof q.question === 'string' && q.question.trim()).slice(0, 8)
     .map(q => ({ question: q.question.trim().slice(0, 400), multiple: !!(q.multiple || q.multiSelect),
       options: (Array.isArray(q.options) ? q.options : []).map(o => String(o && typeof o === 'object' ? o.label || '' : o || '').trim().slice(0, 160)).filter(Boolean).slice(0, 6) }));
+  if (l.length) l.repondu = /(```|~~~~)reponse\n/.test(t.slice(m.index + m[0].length));
   return l.length ? l : null;
 }
+/* The user's answer given while the AI waited inside its reply (a ```reponse block MuxAI adds to the reply). */
+const blocsReponse = t => t.replace(/(```|~~~~)reponse\n([\s\S]*?)(?:\n\1|$)/g, (_, f, r) => '\n\n> **Ta réponse**\n' + r.split('\n').map(x => '> ' + x).join('\n') + '\n\n');
 function questionnaireNode(qs, cle) {
   if (!S.qz || S.qz.cle !== cle) S.qz = { cle, i: 0, rep: qs.map(() => ({ choix: [], libre: '' })) };
   const z = S.qz, q = qs[z.i], r = z.rep[z.i], dernier = z.i === qs.length - 1;
@@ -1660,7 +1664,7 @@ function messageNode(m, last) {
     m.content && h('div', { class: 'md', html: mdSources(lisible(m.content, S.cur && S.cur.conv.design)) }),
     filesNode(m),
     (() => { const qs = m.content && questionsDe(m.content); if (!qs) return null; const cle = S.cur.conv.id + ':' + (m.id || m.ts);
-      return last && !(S.qz && S.qz.cle === cle && S.qz.envoye) ? questionnaireNode(qs, cle) : h('div', { class: 'dzlab' }, icon('check'), `${qs.length} question${qs.length > 1 ? 's' : ''} posée${qs.length > 1 ? 's' : ''}`); })(),
+      return last && !qs.repondu && !(S.qz && S.qz.cle === cle && S.qz.envoye) ? questionnaireNode(qs, cle) : h('div', { class: 'dzlab' }, icon('check'), `${qs.length} question${qs.length > 1 ? 's' : ''} posée${qs.length > 1 ? 's' : ''}`); })(),
     m.memorise && h('div', { class: 'dzlab' }, icon('mark'), m.memorise > 1 ? `${m.memorise} souvenirs gardés` : 'Souvenir gardé', h('button', { class: 'lnk', type: 'button', onclick: () => go('settings') }, 'Voir')),
     m.stopped && h('div', { class: 'status' }, 'Réponse arrêtée.'),
     m.error && h('div', { class: 'err' }, m.error),
@@ -1986,10 +1990,17 @@ function planNode(plan, o = {}) {
       h('span', { class: 'pgc' }, live && h('span', { class: 'pdots' }, h('i'), h('i'), h('i')), h('span', { class: 't' }, ligne), icon('right', 'chev'))),
     h('ol', {}, e.map(t => h('li', { class: t.etat }, h('span', { class: 'pm' }, t.etat === 'fait' && icon('check')), h('span', {}, t.etat === 'encours' && t.actif ? t.actif : t.texte)))));
 }
+// The AI waits for the answers inside its reply: the form shows under it, the answers go straight to it.
+function questionsLive() {
+  const l = S.live; if (!l || !l.head || !l.head.attente) return null;
+  const qs = questionsDe(l.text); if (!qs || qs.repondu) return null;
+  const cle = S.cur.conv.id + ':live:' + (l.text.match(/```questions/g) || []).length;
+  return S.qz && S.qz.cle === cle && S.qz.envoye ? null : questionnaireNode(qs, cle);
+}
 function liveNode() {
   const l = S.live, last = l.tools.at(-1);
   return h('div', { class: 'a', id: 'live' }, who(l.head), planNode(l.plan, { debut: l.debut || Date.now(), outil: last }), toolsNode(l.tools), h('div', { class: 'md', html: mdSources(lisible(l.text, S.cur && S.cur.conv.design, true)) }),
-    h('div', { class: 'status' }, h('i'), last ? `${last.name} ${last.detail}`.slice(0, 90) : l.text ? 'Écriture…' : l.head && l.head.providerType === 'image' ? 'Génération de l’image…' : 'En attente de la réponse…'));
+    h('div', { class: 'status' + (l.head && l.head.attente ? ' attend' : '') }, h('i'), l.head && l.head.attente ? 'En attente de ta réponse' : last ? `${last.name} ${last.detail}`.slice(0, 90) : l.text ? 'Écriture…' : l.head && l.head.providerType === 'image' ? 'Génération de l’image…' : 'En attente de la réponse…'));
 }
 /* The answer being written is patched in place, not rebuilt: what did not change stays the same node, so a selection,
    a click on Copy or an open block survive the next words. A different element (or class) is replaced whole. */
@@ -2283,7 +2294,7 @@ function renderMain() {
   const chatAvant = $('#chat'), hautAvant = chatAvant ? chatAvant.scrollTop : 0;
   const conv = S.cur && S.cur.conv, memeFil = !!(conv && chatAvant && S.filAffiche === conv.id), busy = !!S.live, k = pick(), prov = k && providerById(k.providerId), agent = currentAgent();
   if (k && prov && !S.models[k.providerId]) loadModels(k.providerId);
-  const input = h('textarea', { id: 'input', rows: 1, autocomplete: 'off', placeholder: prov ? (busy ? 'Écrire la suite (envoyée après la réponse)' : 'Demander à ' + iaNom(prov)) : 'Ajoute d’abord un connecteur', 'aria-label': 'Message', disabled: !prov, value: draft,
+  const input = h('textarea', { id: 'input', rows: 1, autocomplete: 'off', placeholder: prov ? (busy && S.live.head && S.live.head.attente ? 'Répondre à l’IA' : busy ? 'Écrire la suite (envoyée après la réponse)' : 'Demander à ' + iaNom(prov)) : 'Ajoute d’abord un connecteur', 'aria-label': 'Message', disabled: !prov, value: draft,
     oninput: e => { e.target.style.height = 'auto'; e.target.style.height = e.target.scrollHeight + 'px'; slashIdx = 0; slashUpdate(e.target); majEnvoi(); },
     onblur: () => setTimeout(() => { if (document.activeElement === $('#input')) return; const b = $('#slash'); if (b) b.classList.remove('show'); slashList = []; }, 120),
     onpaste: e => { const f = [...(e.clipboardData && e.clipboardData.files || [])]; if (f.length) { e.preventDefault(); joindre(f); } },
@@ -2303,7 +2314,7 @@ function renderMain() {
     // The reader scrolling up stops the follow at once (wheel, finger, keys, scroll bar), before the next words pull the chat down.
     onwheel: e => { S.geste = Date.now(); if (e.deltaY < 0) S.colle = false; }, ontouchmove: () => { S.geste = Date.now(); }, onpointerdown: () => { S.geste = Date.now(); },
     onkeydown: e => { if (/^(ArrowUp|PageUp|Home)$/.test(e.key)) { S.geste = Date.now(); S.colle = false; } }, onclick: e => { const b = e.target.closest('.copy'); if (!b) return; copyText(b.parentNode.querySelector('code').textContent); b.textContent = 'Copié'; b.dataset.fixe = '1'; setTimeout(() => { b.textContent = 'Copier'; delete b.dataset.fixe; }, 1500); } },
-    h('div', { class: 'col' }, S.cur.messages.map((m, i) => messageNode(m, !busy && i === S.cur.messages.length - 1 && m.role === 'assistant')), busy && liveNode(), fileNode()));
+    h('div', { class: 'col' }, S.cur.messages.map((m, i) => messageNode(m, !busy && i === S.cur.messages.length - 1 && m.role === 'assistant')), busy && liveNode(), busy && questionsLive(), fileNode()));
   const dockNode = () => h('div', { class: 'dock' }, h('div', {}, validBarre(), codeProposition(), horsLigneNode(conv, prov), pill, h('div', { class: 'hint' }, conv.design ? 'Demande des changements : chaque réponse donne une nouvelle version.' : 'La réponse continue côté serveur même si l’onglet est fermé.')));
   const proj = S.projects.find(p => p.id === S.project);
   const projConvs = proj ? S.convs.filter(c => c.projectId === proj.id && !c.archived).sort((a, b) => b.updatedAt - a.updatedAt) : [];
@@ -2508,9 +2519,9 @@ async function delConv(id) {
 }
 function onEvent(ev, id) {
   if (!S.live || S.live.convId !== id) return;
-  if (ev.t === 'snapshot') { S.live.text = ev.text; S.live.tools = ev.tools.slice(); S.live.head = ev.head || {}; S.live.plan = ev.plan || null; if (ev.debut && ev.maintenant) S.live.debut = Date.now() - (ev.maintenant - ev.debut); paintLive(); }
+  if (ev.t === 'snapshot') { S.live.text = ev.text; S.live.tools = ev.tools.slice(); S.live.head = ev.head || {}; S.live.plan = ev.plan || null; if (ev.debut && ev.maintenant) S.live.debut = Date.now() - (ev.maintenant - ev.debut); if (S.live.head.attente && S.view === 'chat') renderMain(); else paintLive(); }
   else if (ev.t === 'plan') { S.live.plan = ev.plan; paintLive(); }
-  else if (ev.t === 'head') { S.live.head = ev.head; delete S.models[S.cur.conv.providerId]; paintLive(); }
+  else if (ev.t === 'head') { const avant = !!(S.live.head && S.live.head.attente); S.live.head = ev.head; delete S.models[S.cur.conv.providerId]; if (avant !== !!ev.head.attente && S.view === 'chat') renderMain(); else paintLive(); }
   else if (ev.t === 'commands') { const p = providerById(ev.providerId); if (p) p.slash = ev.list; }
   else if (ev.t === 'delta') { S.live.text += ev.text; paintLive(); if (VX.ouvert && VX.suivi === id) vxFlux(S.live.text); }
   else if (ev.t === 'tool') { S.live.tools.push(ev.tool); paintLive(); }

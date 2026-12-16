@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.31.0",
+    "date": "2026-12-16",
+    "points": [
+      "Claude Code and Codex on a linked machine wait for your answer inside their reply: after a questions form or a publish request the reply shows « Waiting for your answer », and your answer (the form, a typed message, the approval) goes straight to it. The reply goes on instead of ending, so a plan started in a reply is finished in that reply.",
+      "Your answer stays visible in the reply, where it was given."
+    ]
+  },
+  {
     "version": "0.30.4",
     "date": "2026-12-16",
     "points": [

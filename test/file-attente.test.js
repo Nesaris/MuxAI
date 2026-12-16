@@ -20,7 +20,7 @@ const tg = http.createServer((rq, rs) => {
     setTimeout(() => { rs.writeHead(200, { 'Content-Type': 'application/json' }); rs.end(JSON.stringify({ ok: true, result: r })); }, m && m[1] === 'getUpdates' ? 300 : 0);
   });
 });
-let proc, base, cookie, poste, prov;
+let proc, base, cookie, poste, prov, jetonPoste;
 const req = (m, chemin, corps) => fetch(base + chemin, { method: m, headers: { ...(corps ? { 'Content-Type': 'application/json' } : {}), cookie }, body: corps ? JSON.stringify(corps) : undefined })
   .then(async r => ({ code: r.status, corps: r.headers.get('content-type')?.includes('json') ? await r.json() : await r.text() }));
 const attendre = async (f, ms = 8000) => { const fin = Date.now() + ms; for (;;) { const x = await f(); if (x) return x; if (Date.now() > fin) return null; await new Promise(r => setTimeout(r, 50)); } };
@@ -51,13 +51,13 @@ before(async () => {
   await new Promise(r => tg.listen(0, '127.0.0.1', r));
   const port = await new Promise(r => { const x = require('node:net').createServer().listen(0, '127.0.0.1', () => { const n = x.address().port; x.close(() => r(n)); }); });
   proc = spawn(process.execPath, [path.join(racine, 'server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', MUXAI_DATA: fs.mkdtempSync(path.join(os.tmpdir(), 'muxai-file-')),
-    TELEGRAM_BOT_TOKEN: BOT, MUXAI_TELEGRAM_API: `http://127.0.0.1:${tg.address().port}`, MUXAI_HUB_TOKEN: HUB }, stdio: ['ignore', 'pipe', 'inherit'] });
+    MUXAI_ATTENTE_MS: '1500', TELEGRAM_BOT_TOKEN: BOT, MUXAI_TELEGRAM_API: `http://127.0.0.1:${tg.address().port}`, MUXAI_HUB_TOKEN: HUB }, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise((ok, ko) => { let s = ''; proc.stdout.on('data', d => { s += d; if (s.includes('écoute')) setTimeout(ok, 150); }); proc.on('exit', c => ko(new Error('arrêt ' + c))); });
   base = 'http://127.0.0.1:' + port;
   const r = await fetch(base + '/api/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'admin', password: 'mot-de-passe-solide-1' }) });
   cookie = (r.headers.get('set-cookie') || '').split(';')[0];
   const d = (await req('POST', '/api/devices', { name: 'Poste-A' })).corps;
-  poste = appareil(d.token);
+  jetonPoste = d.token; poste = appareil(d.token);
   prov = (await req('POST', '/api/providers', { type: 'claude-code', name: 'Claude Code Poste-A', deviceId: d.id })).corps;
   assert.ok(await attendre(async () => (await req('GET', '/api/devices')).corps.find(x => x.id === d.id && x.online)));
 });
@@ -135,6 +135,42 @@ test('code à 6 chiffres pendant une demande sensible : jamais transmis à l’I
   assert.ok(!poste.jobs.slice(j0).some(j => (j.input || '').includes(code)));
   // The code still works where it belongs.
   assert.equal((await req('POST', '/api/validations/' + (await v.json()).id, { decision: 'ok', code })).corps.statut, 'validee');
+});
+
+/* The AI waits for the user inside its reply (/api/run/wait with its run ticket). */
+const duPoste = (route, corps) => fetch(base + route, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + jetonPoste }, body: JSON.stringify(corps) });
+const ecrit = (job, text) => duPoste('/api/device/out', { id: job.id, data: JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text }] } }) + '\n' });
+const attendreUser = job => fetch(base + '/api/run/wait', { method: 'POST', headers: { Authorization: 'Bearer ' + job.env.MUXAI_PUSH_TICKET } }).then(r => r.json());
+async function etat(conv) {
+  const ac = new AbortController(), r = await fetch(base + `/api/conversations/${conv.id}/stream`, { headers: { cookie }, signal: ac.signal });
+  const lecteur = r.body.getReader(); let s = '';
+  while (!s.includes('\n\n')) { const { value, done } = await lecteur.read(); if (done) break; s += Buffer.from(value).toString(); }
+  ac.abort(); return JSON.parse(s.slice(s.indexOf('data: ') + 6, s.indexOf('\n\n')));
+}
+
+test('l’IA attend la réponse dans son message : le formulaire ou un message tapé lui parvient, et la réponse continue', async () => {
+  const { conv } = await enCours();
+  const job = jobDe('premier ' + conv.id);
+  const sys = job.args[job.args.indexOf('--append-system-prompt') + 1];
+  assert.match(sys, /# Waiting for the user/); assert.match(sys, /\/api\/run\/wait/); assert.doesNotMatch(sys, /holding JSON, then end your turn/);
+  await ecrit(job, 'Avant de continuer :\n```questions\n{"questions":[{"question":"Quelle option ?","options":["A","B"]}]}\n```\n');
+  const w = attendreUser(job);
+  assert.ok(await attendre(async () => (await etat(conv)).head.attente), 'la réponse s’affiche « en attente de ta réponse »');
+  const r = await req('POST', `/api/conversations/${conv.id}/messages`, { content: 'Mes réponses : A', providerId: prov.id });
+  assert.equal(r.code, 200); assert.deepEqual(r.corps.attente, [], 'pas mis en file : donné à l’IA');
+  assert.deepEqual(await w, { answer: 'Mes réponses : A', note: 'This is the user\'s answer (or the owner\'s decision). Go on with your task in this same reply.' });
+  const e = await etat(conv); assert.ok(!e.head.attente); assert.match(e.text, /```reponse\nMes réponses : A\n```/);
+  // No answer in time: the AI is told to wait again.
+  assert.equal((await attendreUser(job)).waiting, true);
+  // The reply ends while it waits: the wait is released.
+  const w2 = attendreUser(job);
+  assert.ok(await attendre(async () => (await etat(conv)).head.attente));
+  await ecrit(job, 'Option A retenue, c’est fait.');
+  await duPoste('/api/device/done', { id: job.id, code: 0, err: '' });
+  assert.equal((await w2).stopped, true, 'la réponse finie libère l’attente');
+  const m = await attendre(async () => (await req('GET', `/api/conversations/${conv.id}`)).corps.messages.find(x => x.role === 'assistant'));
+  assert.match(m.content, /```questions[\s\S]*```reponse\nMes réponses : A\n```[\s\S]*Option A retenue/);
+  assert.equal(m.attente, undefined);
 });
 
 test('interface : au retour sur la page, la conversation se recharge et reprend la réponse en cours', () => {

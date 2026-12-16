@@ -1226,9 +1226,12 @@ const DESIGN_CLI = 'Write the page to design.html in the working folder (create 
 // The user talks out loud (voice mode on the web, a voice message on Telegram): the answer is read aloud by VOX.
 const VOCAL_NOTE = '# Voice\nThe user is talking to you out loud (MuxAI voice mode) and your answer will be read aloud. Answer as in a spoken conversation, in the language the user speaks: short (two to four sentences unless asked for more), plain sentences, no markdown, no lists, no tables, no code blocks, no links, no emoji. When the task needs code, files or commands, do the work with your tools as usual and only say briefly what you did and what comes next.';
 const QUESTIONS_NOTE = '# Asking questions\nWhen you need answers from the user before going on (a choice between options, missing details), do not list the questions in prose: write ONE fenced code block whose language is `questions`, holding JSON, then end your turn. MuxAI shows it as a step-by-step form, one question at a time, with your suggested answers and a free field; the answers come back as the next message. Format:\n```questions\n{"questions": [{"question": "Which layout?", "options": ["Sidebar", "Top bar"], "multiple": false}, {"question": "Anything else to know?"}]}\n```\nAt most 8 questions, at most 6 short options each (omit options for an open question; "multiple": true when several can be chosen). Ask only what you truly need. Do not use the AskUserQuestion tool: it cannot be shown here.';
+// A CLI on a linked machine (it has a run ticket) waits for the user inside its reply instead of ending it.
+const QUESTIONS_ATTENTE = QUESTIONS_NOTE.replace('then end your turn', 'then wait for the answers in this same reply (see « Waiting for the user »)').replace('the answers come back as the next message', 'the answers come back from the wait command');
+const ATTENTE_NOTE = '# Waiting for the user\nWhen you need the user before going on (answers to your questions, a choice, a validation or the decision on a request you sent, such as a publication), do not end your reply: run `curl -sS -X POST "${MUXAI_PUSH_URL:-$MUXAI_SERVER}/api/run/wait" -H "Authorization: Bearer $MUXAI_PUSH_TICKET"`. MuxAI shows your reply as waiting for an answer; the command blocks up to a minute and prints JSON. `answer`: the user\'s next message (or the owner\'s decision): go on with your task in this same reply. `waiting`: no answer yet, run the same command again. `stopped`: end your reply. A plan started in a reply is finished in that reply.';
 /** Telegram has no form: the questions are shown as a numbered list with their suggested answers, answered in text. */
 function questionsEnTexte(t) {
-  return String(t || '').replace(/```(memory|plan)[^\n]*\n[\s\S]*?\n```/g, '').replace(/```questions[^\n]*\n([\s\S]*?)\n```/g, (x, j) => {
+  return String(t || '').replace(/(```|~~~~)reponse\n([\s\S]*?)\n\1/g, (_, f, r) => '↳ ' + r).replace(/```(memory|plan)[^\n]*\n[\s\S]*?\n```/g, '').replace(/```questions[^\n]*\n([\s\S]*?)\n```/g, (x, j) => {
     let l; try { l = JSON.parse(j); l = Array.isArray(l) ? l : l.questions; } catch { return x; }
     if (!Array.isArray(l)) return x;
     return l.filter(q => q && typeof q.question === 'string').slice(0, 8).map((q, i) => {
@@ -1616,10 +1619,43 @@ function texteSkills(conv) {
    Stopping a reply keeps the queue; it goes on with the next reply or the next message. */
 const FILE_MAX = 10;
 function mettreEnFile(conv, item) {
+  if (livrerAttente(conv, item)) return { livre: true };
   conv.file = conv.file || [];
   if (conv.file.length >= FILE_MAX) bad('Too many messages waiting in this conversation', 429);
   const f = { id: newId(), ts: Date.now(), ...item, texte: str(item.texte, 400000) };
   conv.file.push(f); save(); return f;
+}
+/* The AI waits inside its reply (POST /api/run/wait with its run ticket): after a questions form, before a publish
+   decision. Its reply shows « waiting for your answer », and the next message of the conversation (the form's answers,
+   the owner's decision, anything typed, on the web or Telegram) goes to it instead of the queue: the reply goes on.
+   A message with files keeps the queue (files reach the AI with a new message). Each wait holds ATTENTE_MS at most
+   (under the usual proxy timeouts), then the AI is told to run the same command again. */
+const ATTENTE_MS = Number(process.env.MUXAI_ATTENTE_MS) || 50000;
+const envoiRun = (run, ev) => { for (const x of run.subs) x.send(ev); };
+function blocReponse(texte) { const f = /```/.test(texte) ? '~~~~' : '```'; return `\n\n${f}reponse\n${texte}\n${f}\n\n`; }
+function finAttente(run, texte) {
+  const w = run.attend; if (!w) return;
+  run.attend = null; clearTimeout(w.t); delete run.head.attente;
+  envoiRun(run, { t: 'head', head: run.head });
+  if (texte == null) return w.ok({ stopped: true, note: 'The reply was stopped: end your turn now.' });
+  const bloc = blocReponse(texte); run.text += bloc; envoiRun(run, { t: 'delta', text: bloc });
+  w.ok({ answer: texte, note: 'This is the user\'s answer (or the owner\'s decision). Go on with your task in this same reply.' });
+}
+function livrerAttente(conv, item) {
+  const run = runs.get(conv.id);
+  if (!run || !run.attend || (item.pieces || []).length) return false;
+  finAttente(run, str(item.texte, 400000));
+  return true;
+}
+function attendreReponse(conv, run) {
+  if (run.attend) finAttente(run, null);
+  // Something typed while the AI was still writing its question: it is the answer.
+  const i = (conv.file || []).findIndex(f => !(f.pieces || []).length && f.source !== 'telegram');
+  if (i >= 0) { const [f] = conv.file.splice(i, 1); save(); const bloc = blocReponse(f.texte); run.text += bloc; envoiRun(run, { t: 'delta', text: bloc }); return Promise.resolve({ answer: f.texte, note: 'This is the user\'s answer. Go on with your task in this same reply.' }); }
+  return new Promise(ok => {
+    run.attend = { ok, t: setTimeout(() => { if (run.attend && run.attend.ok === ok) { run.attend = null; delete run.head.attente; envoiRun(run, { t: 'head', head: run.head }); ok({ waiting: true, note: 'No answer yet. Run the same command again to keep waiting (do not end your reply).' }); } }, ATTENTE_MS) };
+    run.head.attente = true; envoiRun(run, { t: 'head', head: run.head });
+  });
 }
 let tgReprendre = null;   // set by the Telegram bot: a queued Telegram message is answered in Telegram
 const horsLigne = p => { const d = p && p.deviceId && db.devices.find(x => x.id === p.deviceId); return !!d && !online(d); };
@@ -1883,7 +1919,7 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
     conv.recherche && CLI.has(provider.type) && RECHERCHE_NOTE,
     CLI.has(provider.type) && navSurAppareil(provider) && NAV_NOTE,
     !CLI.has(provider.type) && FICHIER_NOTE,
-    msgs.at(-1)?.role === 'user' && msgs.at(-1).vocal ? VOCAL_NOTE : QUESTIONS_NOTE,
+    msgs.at(-1)?.role === 'user' && msgs.at(-1).vocal ? VOCAL_NOTE : CLI.has(provider.type) && provider.deviceId ? QUESTIONS_ATTENTE + '\n' + ATTENTE_NOTE : QUESTIONS_NOTE,
     !(msgs.at(-1)?.role === 'user' && msgs.at(-1).vocal) && PLAN_NOTE,
   ].filter(Boolean).join('\n\n');
   const avecSkills = [system, texteSkills(conv)].filter(Boolean).join('\n\n');
@@ -1921,7 +1957,7 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
     catch (e) { if (!ac.signal.aborted) error = e.name === 'TimeoutError' ? 'Délai dépassé' : (e.cause && e.cause.code ? `Connecteur injoignable (${e.cause.code})` : e.message || String(e)); }
     // Le CLI écrit parfois son erreur comme une réponse : on ne l'affiche qu'une fois, en erreur.
     if (error && run.text.trim() && error.trim().includes(run.text.trim())) run.text = '';
-    const message = { id: run.msgId, role: 'assistant', content: run.text, ...head, ts: Date.now() };
+    const message = { id: run.msgId, role: 'assistant', content: run.text, ...head, attente: undefined, ts: Date.now() };
     // What the agent wrote comes back with the answer: kept with the conversation, downloadable, sent to Telegram as a link.
     if (run.files.length && db.convs.includes(conv)) { try { const f = await recupererFichiers(provider, conv, run.files, job.cwd); if (f.length) message.files = f; } catch (e) { console.log('[fichiers]', e.message); } }
     // Design: an AI without file tools gives its page as an html block, kept as the next version of the design.
@@ -1962,6 +1998,7 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
       if (session) conv.cli = { providerId: provider.id, session };
       save();
     }
+    if (run.attend) finAttente(run, null);
     runs.delete(conv.id);
     finAgents(conv);
     if (run.appareil) conv.finAppareil = Date.now();
@@ -3281,6 +3318,13 @@ R('POST', '/api/push', async c => {
     return { id: v.id, statut: v.statut, sensible: v.sensible, raisons: v.raisons };
   } catch (err) { fs.rmSync(dir, { recursive: true, force: true }); throw err; }
 }, { pousse: true, max: 64 * 1024 * 1024 });
+// The AI waits for the user's answer inside its reply (see attendreReponse).
+R('POST', '/api/run/wait', c => {
+  const t = c.ticket, conv = db.convs.find(x => x.id === t.convId) || bad('Not found', 404);
+  const run = runs.get(conv.id) || bad('No reply in progress', 404);
+  if ((t.attentes = (t.attentes || 0) + 1) > 2000) bad('Too many waits from this run', 429);
+  return attendreReponse(conv, run);
+}, { pousse: true, max: 4096 });
 // muxai-push waits for the owner's answer, then for the push.
 R('GET', '/api/push/:id', c => {
   const v = db.validations.find(x => x.id === c.p.id && x.action && x.action.userId === c.ticket.userId) || bad('Not found', 404);
@@ -4000,8 +4044,9 @@ function demarrerTelegram() {
     let conv = convImposee || db.convs.find(c => c.id === l.conv && c.userId === u.id);
     if (!conv) { conv = tgNouvelleConv(u, l.prov); l.conv = conv.id; save(); }
     if (runs.has(conv.id)) {
-      try { mettreEnFile(conv, { source: 'telegram', texte, chat, lang, from: tgDe || chat, ...(vocal ? { vocal: true } : {}) }); }
+      let f; try { f = mettreEnFile(conv, { source: 'telegram', texte, chat, lang, from: tgDe || chat, ...(vocal ? { vocal: true } : {}) }); }
       catch (e) { return tgDire(chat, '⚠️ ' + I18N.t(lang, e.message)); }
+      if (f && f.livre) return tgDire(chat, I18N.t(lang, '✅ Given to the AI, which was waiting for your answer: it goes on.'));
       return tgDire(chat, I18N.t(lang, '⏳ Queued ({n} waiting): sent as soon as the current reply ends.', { n: conv.file.length }));
     }
     const provider = provPour(u, conv);
