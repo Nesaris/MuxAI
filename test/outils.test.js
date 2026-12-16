@@ -256,3 +256,15 @@ test('sans outils : un gros zip donne d’abord le vrai code, nomme ce qui manqu
   await envoyer(conv, { content: 'merci' }, p);
   assert.doesNotMatch(requetes[0].messages.at(-1).content, /from the files joined/, 'nothing added when no word matches');
 });
+
+test('Ollama avec outils : les fichiers utiles à la question viennent quand même avec elle', async () => {
+  const conv = (await req('POST', '/api/conversations', {})).corps;
+  const archive = zip([['web/page.html', '<html>' + 'y'.repeat(120000) + '\n<button id="bouton-envoi">Envoyer</button>\n' + 'y'.repeat(1000) + '</html>', true], ['web/a.txt', 'a', true]]);
+  script = [{ content: 'reçu' }];
+  await envoyer(conv, { content: 'voici', files: [{ name: 'web.zip', data: archive.toString('base64') }] });
+  requetes = []; script = [{ content: 'vu' }];
+  await envoyer(conv, { content: 'que fait bouton-envoi ?' });
+  assert.ok(requetes[0].tools && requetes[0].tools.length, 'the tools are still offered');
+  assert.match(requetes[0].messages.at(-1).content, /Excerpt of web\.zip\/web\/page\.html[\s\S]*id="bouton-envoi"/);
+  assert.match(requetes[0].messages.at(-1).content, /You can read them now with the read_file tool/);
+});

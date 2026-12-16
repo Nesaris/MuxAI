@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.30.3",
+    "date": "2026-12-16",
+    "points": [
+      "Ollama models get the joined files that match your question even when they have tools: small local models seldom read files by themselves, so the right code now always comes with the question."
+    ]
+  },
+  {
     "version": "0.30.2",
     "date": "2026-12-16",
     "points": [

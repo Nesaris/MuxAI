@@ -280,3 +280,7 @@ No control changes status. The gitleaks check of 0.24.0 stopped on `test/publica
 
 - For a model without tools, MuxAI adds to the user's message the joined text files (or entries of a joined zip) whose names or contents match the words of the question, at most 24 KB, read from the conversation's own stored files. Plain word matching on the server; nothing is sent anywhere else and no file outside the conversation is read.
 - Zip entries are read with the same limits as before (200 KB per entry, 16 MB in total); long lines are cut to 400 characters around the match.
+
+## Follow-up 2026-12-16 (0.30.3): matching joined files for every Ollama model
+
+- The matching excerpts of 0.30.2 now also go to Ollama models that have tools. Same source (the conversation's own stored files), same limits (24 KB per question, 400 characters per long line); nothing else changes.

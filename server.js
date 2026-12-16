@@ -864,7 +864,7 @@ async function executerOutil(job, outils, nom, args) {
   try { return couper(await o.run(args), OUTIL_SORTIE + 2000); }
   catch (e) { if (job.signal && job.signal.aborted) throw e; return 'Error: ' + String(e.message || e).slice(0, 500); }
 }
-/* A model without tools cannot open what was left out of a big zip: for each question, MuxAI adds to the user's
+/* A model without tools (and any Ollama model: small local models seldom call read_file) cannot open what was left out of a big zip: for each question, MuxAI adds to the user's
    message the joined text files (or files inside a joined zip) that match its words best and that the model does not
    already have, within a budget. Plain word matching on names and contents; nothing leaves the server. */
 const EXTRAITS_OCTETS = 24 * 1024, MOTS_VIDES = new Set('avec dans pour sans quoi quel quelle quels quelles cette ceci cela comme mais donc peux peut faire fais dois être etre tout tous toute toutes the and for with that this what from have your file files fichier fichiers code projet project zip moi toi nous vous elle elles leur leurs plus moins bien alors aussi ensuite depuis quand pourquoi comment trouve cherche'.split(' '));
@@ -939,7 +939,7 @@ const NOTE_SANS_OUTILS = '\n\n[MuxAI: this model cannot call tools. Ignore the t
 const drivers = {
   async ollama(job) {
     if (!job.model) throw new Error('Pick a model for this connector');
-    const brut = chatMessages(job), preparer = avec => { const m = ajusterOllama(brut); return rappelPieces(job, avec ? m : ajusterOllama(extraitsPieces(job, m)), avec); };
+    const brut = chatMessages(job), preparer = avec => rappelPieces(job, ajusterOllama(extraitsPieces(job, ajusterOllama(brut))), avec);   // small local models seldom call read_file: the matching files always come with the question
     let outils = outilsPour(job), messages = preparer(outils.length > 0), ecrit = false, coupure = false;
     for (let tour = 0; ; tour++) {
       const avec = outils.length > 0 && tour < OUTILS_TOURS, ctx = contexteOllama(messages);
