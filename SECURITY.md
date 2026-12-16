@@ -275,3 +275,8 @@ No control changes status. The gitleaks check of 0.24.0 stopped on `test/publica
 - The answer being written is patched node by node (text, attributes, children) from the same escaped Markdown rendering as before; no new HTML source, no `innerHTML` from the stream beyond what `md()` already produced.
 - The chat only listens to the reader's own scroll gestures (wheel, touch, keys, pointer) to stop following the answer; nothing else changed.
 - Ollama and API requests get a reminder appended to the last user message: the names of the files joined to the conversation (at most 20) and how to read them with `read_file`. Only names are added; file contents still come only from `read_file`, which reads the conversation's own stored files.
+
+## Follow-up 2026-12-16 (0.30.2): matching joined files for models without tools
+
+- For a model without tools, MuxAI adds to the user's message the joined text files (or entries of a joined zip) whose names or contents match the words of the question, at most 24 KB, read from the conversation's own stored files. Plain word matching on the server; nothing is sent anywhere else and no file outside the conversation is read.
+- Zip entries are read with the same limits as before (200 KB per entry, 16 MB in total); long lines are cut to 400 characters around the match.

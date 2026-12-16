@@ -227,3 +227,32 @@ test('terminal : sur une machine reliée avec un shell, chaque commande validée
     assert.match(requetes[0].messages[0].content, /No terminal/);
   } finally { stop = true; await req('PATCH', '/api/providers/' + prov.id, { toolDeviceId: '' }); }
 });
+
+test('sans outils : un gros zip donne d’abord le vrai code, nomme ce qui manque, et les fichiers utiles à la question sont ajoutés', async () => {
+  const p = (await req('POST', '/api/providers', { type: 'ollama', name: 'SansOutils', baseUrl: adresse(ollama) })).corps;
+  await req('PATCH', '/api/providers/' + p.id, { outilsOff: true });
+  const conv = (await req('POST', '/api/conversations', {})).corps;
+  const gros = n => 'x'.repeat(n);
+  const archive = zip([
+    ['app/page.html', '<html>' + gros(60000) + '</html>', true],
+    ['app/page.html.bak', '<html>' + gros(40000) + '</html>', true],
+    ['app/server.py', 'def demarrer():\n    pass\n', true],
+    ['app/vendor.js', gros(40000) + '\nconst QUOTA_EXPORT = 5;\n' + gros(40000), true],
+    ['app/README.md', '# App', true]]);
+  requetes = []; script = [{ content: 'reçu' }];
+  await envoyer(conv, { content: 'voici', files: [{ name: 'app.zip', data: archive.toString('base64') }] }, p);
+  const note = requetes[0].messages.at(-1).content;
+  assert.match(note, /File app\/server\.py:/, 'the small code file comes first');
+  assert.doesNotMatch(note, /File app\/page\.html\.bak:/, 'the backup copy comes last');
+  assert.match(note, /more text files not included, too large for one message: [^)]*app\/vendor\.js/);
+  requetes = []; script = [{ content: 'vu' }];
+  await envoyer(conv, { content: 'où est réglé QUOTA_EXPORT ?' }, p);
+  const der = requetes[0].messages.at(-1).content;
+  assert.ok(!requetes[0].tools);
+  assert.match(der, /^où est réglé QUOTA_EXPORT \?\n\n\[MuxAI: from the files joined/);
+  assert.match(der, /Excerpt of app\.zip\/app\/vendor\.js[\s\S]*const QUOTA_EXPORT = 5;/);
+  assert.ok(der.length < 30000, 'only the lines around the match');
+  requetes = []; script = [{ content: 'ok' }];
+  await envoyer(conv, { content: 'merci' }, p);
+  assert.doesNotMatch(requetes[0].messages.at(-1).content, /from the files joined/, 'nothing added when no word matches');
+});

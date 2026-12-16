@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.30.2",
+    "date": "2026-12-16",
+    "points": [
+      "A big zip joined for Ollama or an API: the real code comes first (small files before big pages, backup copies such as .bak last), and the files left out are named instead of only counted.",
+      "Models without tools get, with each question, the joined files that match its words and that they did not have yet (whole, or only the matching lines of a long file), so they answer from the real code instead of inventing it."
+    ]
+  },
+  {
     "version": "0.30.1",
     "date": "2026-12-15",
     "points": [

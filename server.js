@@ -318,6 +318,7 @@ async function preparerFichier(conv, provider, nomBrut, data) {
 /* For connectors that only read text (Ollama, OpenAI-compatible APIs): text and code files are given in full, a .zip
    archive as its list of files plus the text files inside it, within a budget, so the model can work on them. */
 const PJ_TEXTE = 200 * 1024, PJ_ZIP_TEXTE = 96 * 1024;
+const estCopie = p => /(\.(bak|backup|old|orig|save|swp)[^/]*|~)$|\.(bak|backup)[._-]|[._-](bak|backup|copie|copy)\d*\.[a-z0-9]+$/i.test(p) ? 1 : 0;
 const estTexte = d => !d.includes(0) && !d.toString('utf8').includes('\uFFFD');
 const bloc = (titre, d) => `${titre}\n\`\`\`\`\n${d.toString('utf8').replace(/^\uFEFF/, '')}\n\`\`\`\``;
 function noteLisible(nom, type, data) {
@@ -325,12 +326,14 @@ function noteLisible(nom, type, data) {
     let entrees = null; try { entrees = lireZip(data, { garder: p => p, total: 16 * 1024 * 1024 }); } catch { entrees = null; }
     if (entrees) {
       const textes = entrees.filter(e => e.data.length && e.data.length <= PJ_TEXTE && estTexte(e.data) && !/(^|\/)(__MACOSX|\.git|node_modules)\//.test(e.path) && !/(^|\/)\.DS_Store$/.test(e.path));
+      // Copies (.bak, .backup, .orig, ~) come last and small files first, so the real code fits before the big pages.
+      textes.sort((a, b) => estCopie(a.path) - estCopie(b.path) || a.data.length - b.data.length);
       let reste = PJ_ZIP_TEXTE; const lus = [];
       for (const e of textes) { if (e.data.length > reste) continue; reste -= e.data.length; lus.push(e); }
       const liste = entrees.slice(0, 300).map(e => `- ${e.path} (${e.data.length} bytes)`).join('\n') + (entrees.length > 300 ? `\n- … ${entrees.length - 300} more` : '');
       const omis = textes.length - lus.length;
       return `[Attached file: ${nom}, a zip archive of ${entrees.length} files. MuxAI has already opened it for you: its list of files and the full text of its text files are given below, so read them and answer from them; never say you cannot open the zip. To give it back changed, write only the changed files as \`\`\`file:${nom}/path blocks (see « Files »).]\nFiles in the archive:\n${liste}\n\n` +
-        lus.map(e => bloc(`File ${e.path}:`, e.data)).join('\n\n') + (omis > 0 ? `\n\n(${omis} more text files not included: too large for one message)` : '');
+        lus.map(e => bloc(`File ${e.path}:`, e.data)).join('\n\n') + (omis > 0 ? `\n\n(${omis} more text files not included, too large for one message: ${textes.filter(e => !lus.includes(e)).slice(0, 80).map(e => e.path).join(', ')}. Read them with the read_file tool if you have it; otherwise MuxAI adds those that match each question to the user's message. Never guess the content of a file you were not given: name the file you need.)` : '');
     }
   }
   if (data.length <= PJ_TEXTE && (/^(text\/|application\/json)/.test(type) || estTexte(data))) return bloc(`[Attached file: ${nom}]`, data);
@@ -861,6 +864,56 @@ async function executerOutil(job, outils, nom, args) {
   try { return couper(await o.run(args), OUTIL_SORTIE + 2000); }
   catch (e) { if (job.signal && job.signal.aborted) throw e; return 'Error: ' + String(e.message || e).slice(0, 500); }
 }
+/* A model without tools cannot open what was left out of a big zip: for each question, MuxAI adds to the user's
+   message the joined text files (or files inside a joined zip) that match its words best and that the model does not
+   already have, within a budget. Plain word matching on names and contents; nothing leaves the server. */
+const EXTRAITS_OCTETS = 24 * 1024, MOTS_VIDES = new Set('avec dans pour sans quoi quel quelle quels quelles cette ceci cela comme mais donc peux peut faire fais dois être etre tout tous toute toutes the and for with that this what from have your file files fichier fichiers code projet project zip moi toi nous vous elle elles leur leurs plus moins bien alors aussi ensuite depuis quand pourquoi comment trouve cherche'.split(' '));
+function motsQuestion(t) {
+  const propre = String(t || '').replace(/\[Attached file:[\s\S]*$/, '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return [...new Set(propre.match(/[a-z0-9_.-]{3,}/g) || [])].map(m => m.replace(/^[.-]+|[.-]+$/g, '')).filter(m => m.length >= 3 && (m.length >= 4 || /\d/.test(m)) && !MOTS_VIDES.has(m)).slice(0, 24);
+}
+function extraitsPieces(job, messages) {
+  if (!job.conv || !job.conv.id) return messages;
+  const k = messages.map(m => m.role).lastIndexOf('user');
+  if (k < 0) return messages;
+  const mots = motsQuestion(messages[k].content);
+  if (!mots.length) return messages;
+  let liste; try { liste = piecesJointes(job.conv); } catch { return messages; }
+  const deja = messages.map(m => String(m.content || '')).join('\n');
+  const candidats = [];
+  for (const f of liste) {
+    const d = pageDe(job.conv, f);
+    if (!d) continue;
+    if (f.type === 'application/zip' || d.slice(0, 4).toString('hex') === '504b0304') {
+      let entrees; try { entrees = lireZip(d, { garder: p => p, total: 16 * 1024 * 1024, max: PJ_TEXTE }); } catch { continue; }
+      for (const e of entrees) if (e.data.length && e.data.length <= PJ_TEXTE && estTexte(e.data) && !deja.includes(`File ${e.path}:`)) candidats.push({ titre: `${f.name}/${e.path}`, chemin: e.path, data: e.data });
+    } else if (d.length <= PJ_TEXTE && estTexte(d) && !deja.includes(`[Attached file: ${f.name}]`)) candidats.push({ titre: f.name, chemin: f.name, data: d });
+  }
+  if (!candidats.length) return messages;
+  for (const c of candidats) {
+    const nom = c.chemin.toLowerCase(), texte = c.data.toString('utf8').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    c.score = 0;
+    for (const m of mots) { if (nom.includes(m)) c.score += 20; let n = 0, i = -1; while (n < 10 && (i = texte.indexOf(m, i + 1)) >= 0) n++; c.score += n; }
+    c.score = c.score / (1 + estCopie(c.chemin) * 3);
+  }
+  const choisis = candidats.filter(c => c.score > 0).sort((a, b) => b.score - a.score);
+  let reste = EXTRAITS_OCTETS; const blocs = [];
+  for (const c of choisis) {
+    if (reste < 600) break;
+    const t = c.data.toString('utf8');
+    if (t.length <= reste) { blocs.push(bloc(`File ${c.titre}:`, c.data)); reste -= t.length; continue; }
+    // Too long: the lines around the first matches only.
+    const lignes = t.split('\n'), garde = new Set();
+    lignes.forEach((l, i) => { const b = l.toLowerCase(); if (mots.some(m => b.includes(m))) for (let j = Math.max(0, i - 6); j <= Math.min(lignes.length - 1, i + 6); j++) garde.add(j); });
+    let morceau = '', avant = -2;
+    for (const i of [...garde].sort((a, b) => a - b)) { const l = lignes[i].length <= 400 ? lignes[i] : (x => { const b = x.toLowerCase(), at = Math.max(0, Math.min(...mots.map(m => b.indexOf(m)).filter(v => v >= 0), x.length) - 200); return (at ? '… ' : '') + x.slice(at, at + 400) + ' …'; })(lignes[i]), ajout = (i !== avant + 1 ? `… (line ${i + 1})\n` : '') + l + '\n'; if (morceau.length + ajout.length > Math.min(reste, 8000)) break; morceau += ajout; avant = i; }
+    if (morceau) { blocs.push(bloc(`Excerpt of ${c.titre} (${t.length} characters, only the lines that match):`, Buffer.from(morceau))); reste -= morceau.length; }
+  }
+  if (!blocs.length) return messages;
+  const out = messages.slice();
+  out[k] = { ...out[k], content: `${out[k].content}\n\n[MuxAI: from the files joined to this conversation, the ones that match this question, which you did not have yet. Answer from them; for a file not given here, name it and ask for it.]\n${blocs.join('\n\n')}` };
+  return out;
+}
 /* Small models forget a file joined many messages ago, or trust their own earlier « I cannot read it »: the last
    message reminds them, each time, which files the conversation holds and how to read them. Without tools, a file
    whose content no longer fits is named, so the model asks for it again instead of inventing it. */
@@ -874,7 +927,7 @@ function rappelPieces(job, messages, avecOutils) {
   if (avecOutils) note = `[MuxAI: files joined to this conversation: ${noms.join(', ')}. You can read them now with the read_file tool (name, and path for a file inside a .zip). If you said earlier that you could not read them, that was wrong: read them before answering about them, and never invent their content.]`;
   else {
     const absents = noms.filter(n => !dernier.includes(`[Attached file: ${n}`) && !messages.some(m => m.role === 'user' && String(m.content || '').includes(`[Attached file: ${n}`) && !/cut by MuxAI/.test(String(m.content))));
-    if (absents.length) note = `[MuxAI: ${absents.join(', ')} ${absents.length > 1 ? 'were' : 'was'} joined earlier in this conversation, but ${absents.length > 1 ? 'their' : 'its'} content no longer fits in what this model can read. Never describe or change ${absents.length > 1 ? 'them' : 'it'} from memory: ask the user to join ${absents.length > 1 ? 'them' : 'it'} again in their next message.]`;
+    if (absents.length) note = `[MuxAI: ${absents.join(', ')} ${absents.length > 1 ? 'were' : 'was'} joined earlier in this conversation, but ${absents.length > 1 ? 'their' : 'its'} content no longer fits in what this model can read (apart from the excerpts MuxAI may have added to this message). Never describe or change ${absents.length > 1 ? 'them' : 'it'} from memory: ask the user to join ${absents.length > 1 ? 'them' : 'it'} again in their next message.]`;
   }
   if (!note) return messages;
   const out = messages.slice();
@@ -886,16 +939,15 @@ const NOTE_SANS_OUTILS = '\n\n[MuxAI: this model cannot call tools. Ignore the t
 const drivers = {
   async ollama(job) {
     if (!job.model) throw new Error('Pick a model for this connector');
-    let outils = outilsPour(job), messages = ajusterOllama(chatMessages(job)), ecrit = false, coupure = false;
-    const base = messages;
-    messages = rappelPieces(job, base, outils.length > 0);
+    const brut = chatMessages(job), preparer = avec => { const m = ajusterOllama(brut); return rappelPieces(job, avec ? m : ajusterOllama(extraitsPieces(job, m)), avec); };
+    let outils = outilsPour(job), messages = preparer(outils.length > 0), ecrit = false, coupure = false;
     for (let tour = 0; ; tour++) {
       const avec = outils.length > 0 && tour < OUTILS_TOURS, ctx = contexteOllama(messages);
       const r = await fetch(baseUrl(job.provider) + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders(job.provider) }, body: JSON.stringify({ model: job.model, messages, stream: true, ...(avec ? { tools: outils.map(o => o.schema) } : {}), ...(ctx ? { options: { num_ctx: ctx } } : {}) }), signal: job.signal });
       if (!r.ok) {
         const e = await failText(r, 'Ollama');
         // A model without tool support: asked again without them, and remembered.
-        if (avec && r.status === 400 && refuseOutils(e.message)) { sansOutils.add(outilsCle(job)); outils = []; messages = rappelPieces(job, base, false); if (messages[0] && messages[0].role === 'system') messages[0] = { ...messages[0], content: messages[0].content + NOTE_SANS_OUTILS }; tour--; continue; }
+        if (avec && r.status === 400 && refuseOutils(e.message)) { sansOutils.add(outilsCle(job)); outils = []; messages = preparer(false); if (messages[0] && messages[0].role === 'system') messages[0] = { ...messages[0], content: messages[0].content + NOTE_SANS_OUTILS }; tour--; continue; }
         throw e;
       }
       let texte = '';
@@ -919,15 +971,14 @@ const drivers = {
 
   async openai(job) {
     if (!job.model) throw new Error('Pick a model for this connector');
-    let outils = outilsPour(job), messages = chatMessages(job), ecrit = false, coupure = false;
-    const base = messages;
-    messages = rappelPieces(job, base, outils.length > 0);
+    const brut = chatMessages(job), preparer = avec => rappelPieces(job, avec ? brut : extraitsPieces(job, brut), avec);
+    let outils = outilsPour(job), messages = preparer(outils.length > 0), ecrit = false, coupure = false;
     for (let tour = 0; ; tour++) {
       const avec = outils.length > 0 && tour < OUTILS_TOURS;
       const r = await fetch(baseUrl(job.provider) + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders(job.provider) }, body: JSON.stringify({ model: job.model, messages, stream: true, ...(avec ? { tools: outils.map(o => o.schema) } : {}) }), signal: job.signal });
       if (!r.ok) {
         const e = await failText(r, job.provider.name);
-        if (avec && [400, 404, 422].includes(r.status) && refuseOutils(e.message)) { sansOutils.add(outilsCle(job)); outils = []; messages = rappelPieces(job, base, false); if (messages[0] && messages[0].role === 'system') messages[0] = { ...messages[0], content: messages[0].content + NOTE_SANS_OUTILS }; tour--; continue; }
+        if (avec && [400, 404, 422].includes(r.status) && refuseOutils(e.message)) { sansOutils.add(outilsCle(job)); outils = []; messages = preparer(false); if (messages[0] && messages[0].role === 'system') messages[0] = { ...messages[0], content: messages[0].content + NOTE_SANS_OUTILS }; tour--; continue; }
         throw e;
       }
       let texte = '';
