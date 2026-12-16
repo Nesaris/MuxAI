@@ -1236,9 +1236,15 @@ const QUESTIONS_NOTE = '# Asking questions\nWhen you need answers from the user 
 // A CLI on a linked machine (it has a run ticket) waits for the user inside its reply instead of ending it.
 const QUESTIONS_ATTENTE = QUESTIONS_NOTE.replace('then end your turn', 'then wait for the answers in this same reply (see « Waiting for the user »)').replace('the answers come back as the next message', 'the answers come back from the wait command');
 const ATTENTE_NOTE = '# Waiting for the user\nWhen you need the user before going on (answers to your questions, a choice, a validation or the decision on a request you sent, such as a publication), do not end your reply: run `curl -sS -X POST "${MUXAI_PUSH_URL:-$MUXAI_SERVER}/api/run/wait" -H "Authorization: Bearer $MUXAI_PUSH_TICKET"`. MuxAI shows your reply as waiting for an answer; the command blocks up to a minute and prints JSON. `answer`: the user\'s next message (or the owner\'s decision): go on with your task in this same reply. `waiting`: no answer yet, run the same command again. `stopped`: end your reply. A plan started in a reply is finished in that reply.';
+/* Scheduled tasks: any AI may ask to run a prompt later or on a schedule; the person approves it with one tap. */
+function noteTache(conv) {
+  const tz = fuseauDe(db.users.find(u => u.id === conv.userId)), p = partiesTz(Date.now(), tz), z = n => String(n).padStart(2, '0');
+  const jour = JOURS[new Date(Date.UTC(p.y, p.m - 1, p.d)).getUTCDay()];
+  return `# Scheduled tasks\nMuxAI can send a prompt for the user later or on a schedule (a reminder, a daily check, a weekly report…). When the user asks for it, or agrees to your offer, write ONE fenced code block whose language is \`schedule\`, holding JSON. MuxAI asks the user to approve it (one tap, in the conversation or on Telegram), then sends the prompt at those times as a new message, and you answer it then. Format:\n\`\`\`schedule\n{"title": "Daily CI check", "prompt": "Check the CI of my repositories and tell me what failed.", "every": "day", "at": "08:00"}\n\`\`\`\n\`every\`: "once" (with "date": "YYYY-MM-DD"), "day", "week" (with "days": ["mon", "fri"]), "hours" or "minutes" (with "n": how many; ${TACHE_MIN_MINUTES} minutes at least). \`at\`: the user's local time, HH:MM. Optional \`where\`: "here" (default, this conversation) or "new" (its own conversation). The prompt must stand on its own: say exactly what to do and what to report. Up to 3 blocks in a reply. Do not wait for the approval, and never say the task exists before the user approves it. The user's time zone: ${tz}; now there: ${jour} ${p.y}-${z(p.m)}-${z(p.d)} ${z(p.h)}:${z(p.mi)}.`;
+}
 /** Telegram has no form: the questions are shown as a numbered list with their suggested answers, answered in text. */
 function questionsEnTexte(t) {
-  return String(t || '').replace(/(```|~~~~)reponse\n([\s\S]*?)\n\1/g, (_, f, r) => '↳ ' + r).replace(/```(memory|plan)[^\n]*\n[\s\S]*?\n```/g, '').replace(/```questions[^\n]*\n([\s\S]*?)\n```/g, (x, j) => {
+  return String(t || '').replace(/(```|~~~~)reponse\n([\s\S]*?)\n\1/g, (_, f, r) => '↳ ' + r).replace(/```(memory|plan)[^\n]*\n[\s\S]*?\n```/g, '').replace(/```schedule[^\n]*\n([\s\S]*?)\n```/g, (x, j) => { try { const b = JSON.parse(j); return '⏰ ' + String(b.title || b.titre || '').slice(0, 120); } catch { return ''; } }).replace(/```questions[^\n]*\n([\s\S]*?)\n```/g, (x, j) => {
     let l; try { l = JSON.parse(j); l = Array.isArray(l) ? l : l.questions; } catch { return x; }
     if (!Array.isArray(l)) return x;
     return l.filter(q => q && typeof q.question === 'string').slice(0, 8).map((q, i) => {
@@ -1740,10 +1746,11 @@ function suivant(conv) {
     const agent = f.agentId ? visibleAgents(user).find(a => a.id === f.agentId) || null : null;
     const model = str(f.model ?? conv.model ?? '', 160), msgs = loadMsgs(conv.id);
     const msg = ajouterPieces(messageUtilisateur(msgs, f.texte), f.pieces);
-    if (msg) { if (f.vocal) msg.vocal = true; else delete msg.vocal; }
+    if (msg) { if (f.vocal) msg.vocal = true; else delete msg.vocal; if (f.tache) msg.tache = true; }
     Object.assign(conv, { agentId: agent ? agent.id : null, providerId: provider.id, model, modelLabel: modelLabel(provider, model), updatedAt: Date.now() });
     saveMsgs(conv.id, msgs); save();
-    startRun(conv, msgs, agent, provider, model, false, !!f.reprise);
+    const run = startRun(conv, msgs, agent, provider, model, false, !!f.reprise);
+    if (f.tache) run.tache = f.tache;
   } catch (e) { console.log('[file]', e.message); }
 }
 /* Titles found by an AI from the first exchange. A light connector the account may use answers first (the
@@ -1951,6 +1958,7 @@ function noteOutils(conv, provider, { vocal = false } = {}) {
   }
   if (IMAGES && db.imagers.length) l.push('- Creating images: an ```image block (see « Images »).');
   if (!vocal) l.push('- Asking the user to choose or fill in details: a ```questions block (a form). Showing progress on a long task: a ```plan block.');
+  if (!vocal && !conv.incognito) l.push('- Running something later or on a schedule: a ```schedule block (see « Scheduled tasks »); the user approves it with one tap.');
   const user = db.users.find(u => u.id === conv.userId);
   if (user && !conv.incognito && memoireDe(user).on) l.push('- Remembering a lasting fact about the user: a ```memory block.');
   l.push(conv.design ? '- This conversation is a design: the page you write is shown live next to the chat (see « Design mode »).' : '- Designing a page or a screen: a single self-contained HTML file, shown live next to the chat (see « Design canvas »).');
@@ -1986,6 +1994,7 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
     !CLI.has(provider.type) && FICHIER_NOTE,
     msgs.at(-1)?.role === 'user' && msgs.at(-1).vocal ? VOCAL_NOTE : CLI.has(provider.type) && provider.deviceId ? QUESTIONS_ATTENTE + '\n' + ATTENTE_NOTE : QUESTIONS_NOTE,
     !(msgs.at(-1)?.role === 'user' && msgs.at(-1).vocal) && PLAN_NOTE,
+    !(msgs.at(-1)?.role === 'user' && msgs.at(-1).vocal) && !conv.incognito && noteTache(conv),
   ].filter(Boolean).join('\n\n');
   const avecSkills = [system, texteSkills(conv)].filter(Boolean).join('\n\n');
   // A CLI on a linked machine gets a publish ticket that lives as long as this run: muxai-push can only ASK with it.
@@ -2062,6 +2071,8 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
       try { const f = fichiersDuTexte(conv, run.text, job.blocs || []); if (f.length) message.files = [...(message.files || []), ...f]; } catch (e) { console.log('[fichiers]', e.message); }
     }
     if (!error && db.convs.includes(conv)) { const n = memoriser(conv, run.text); if (n) message.memorise = n; }
+    // Tasks the AI asked to schedule: requests the person approves (nothing runs before).
+    if (!error && !ac.signal.aborted && db.convs.includes(conv) && run.text.includes('```schedule')) { try { const n = await demandesTache(conv, run.text); if (n) message.planifie = n; } catch (e) { console.log('[tache]', e.message); } }
     // Images the AI asked for: generated now, while the reply still shows as running, then attached to it.
     const demandes = IMAGES && !ac.signal.aborted && db.imagers.length && db.convs.includes(conv) ? blocsImage(run.text) : [];
     for (const d of demandes) {
@@ -2086,6 +2097,7 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
     if (run.attend) finAttente(run, null);
     runs.delete(conv.id);
     finAgents(conv);
+    if (run.tache && db.convs.includes(conv)) { try { finTache(run.tache, conv, message); } catch (e) { console.log('[tache]', e.message); } }
     if (run.appareil) conv.finAppareil = Date.now();
     if (ticket) finTicket(ticket);
     // The first answer gives the conversation a real title; the client sees "titrage" and picks it up.
@@ -2257,7 +2269,7 @@ const VALIDITE = Math.min(30 * 60000, (Number(process.env.MUXAI_VALIDATION_SECON
 function statutDe(v) { if (v.statut === 'attente' && Date.now() > v.expire) { v.statut = 'expiree'; delete v.codeHash; finirMessages(v); if (v.action) finPush(v); save(); } return v.statut; }
 const DEMANDE_IA = new Set(['agents', 'terminal']);   // asked by an AI during its reply: yes once, always here, or no
 const demandeIa = v => !!(v.action && DEMANDE_IA.has(v.action.type));
-const vView = v => ({ id: v.id, type: demandeIa(v) ? v.action.type : '', ...(demandeIa(v) ? { ia: v.action.ia, toujours: !!v.toujours, ...(v.action.machine ? { machine: v.action.machine } : {}) } : {}), titre: v.titre, details: v.details, sensible: !!v.sensible, raisons: v.raisons || [], statut: statutDe(v), cree: v.cree, expire: v.expire, canal: v.canal || '', convId: v.convId || '', ...(v.resultat ? { resultat: v.resultat } : {}) });
+const vView = v => ({ id: v.id, type: demandeIa(v) ? v.action.type : v.action && v.action.type === 'tache' ? 'tache' : '', ...(v.action && v.action.type === 'tache' ? { tache: { quand: v.action.spec.quand, tz: v.action.spec.tz, nouvelle: !v.action.spec.convId, prompt: v.action.spec.prompt } } : {}), ...(demandeIa(v) ? { ia: v.action.ia, toujours: !!v.toujours, ...(v.action.machine ? { machine: v.action.machine } : {}) } : {}), titre: v.titre, details: v.details, sensible: !!v.sensible, raisons: v.raisons || [], statut: statutDe(v), cree: v.cree, expire: v.expire, canal: v.canal || '', convId: v.convId || '', ...(v.resultat ? { resultat: v.resultat } : {}) });
 const ETIQUETTES = { validee: '✅ Approved', refusee: '❌ Refused', expiree: '⌛ Expired' };
 function finirMessages(v) {
   for (const [chat, id] of v.messages || []) {
@@ -2275,6 +2287,14 @@ function decider(v, user, decision, code, canal) {
     if (conv) { conv[v.action.type === 'terminal' ? 'terminalOk' : 'agentsOk'] = true; v.toujours = true; }
     finirMessages(v); save();
     audit(v.action.type + '.' + v.statut, { par: user.name, canal, toujours: !!conv });
+    return vView(v);
+  }
+  // A task asked by an AI: approved, it is scheduled at once; nothing to resume in the conversation.
+  if (v.action && v.action.type === 'tache') {
+    v.statut = decision === 'non' ? 'refusee' : 'validee'; v.decide = Date.now(); v.canal = canal;
+    if (v.statut === 'validee') creerTacheApprouvee(v);
+    finirMessages(v); save();
+    audit('tache.' + v.statut, { titre: v.titre.slice(0, 80), par: user.name, canal });
     return vView(v);
   }
   if (decision === 'toujours') decision = 'ok';
@@ -2379,6 +2399,189 @@ R('GET', '/api/hub/validations/:id', c => {
 // The owner, in MuxAI.
 R('GET', '/api/validations', c => db.validations.filter(v => v.userId === c.user.id).map(vView).sort((a, b) => (a.statut === 'attente') - (b.statut === 'attente') || a.cree - b.cree).reverse().slice(0, 50));
 R('POST', '/api/validations/:id', c => decider(own(db.validations, c), c.user, ['ok', 'toujours'].includes(c.body.decision) ? c.body.decision : 'non', str(c.body.code, 12).trim(), 'muxai'));
+/* ───────────── Scheduled tasks ─────────────
+   A prompt MuxAI sends for the person at set times (once, every day, some days of the week, every N hours or
+   minutes), in the user's time zone. Each run is an ordinary message of its conversation, queued like any other: it
+   waits for a reply in progress or for its machine. Made on the Tasks page, or asked by an AI with a ```schedule
+   block: then nothing is scheduled until the person approves the request (in MuxAI or on Telegram). */
+if (!Array.isArray(db.taches)) db.taches = [];
+const TACHES_MAX = 30, TACHE_MIN_MINUTES = 15, JOURS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+const FUSEAU_SERVEUR = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } })();
+function fuseauValide(tz) { tz = str(tz, 64); if (!tz) return ''; try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); return tz; } catch { return ''; } }
+const fuseauDe = user => (user && fuseauValide(user.tz)) || FUSEAU_SERVEUR;
+function partiesTz(ts, tz) {
+  const o = {};
+  for (const p of new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(ts)) o[p.type] = p.value;
+  return { y: +o.year, m: +o.month, d: +o.day, h: +o.hour % 24, mi: +o.minute };
+}
+// The instant of a local date and time in a zone (the hour skipped by a clock change falls an hour later).
+function instantTz(y, m, d, h, mi, tz) {
+  const voulu = Date.UTC(y, m - 1, d, h, mi);
+  let t = voulu;
+  for (let i = 0; i < 3; i++) { const p = partiesTz(t, tz); const ecart = Date.UTC(p.y, p.m - 1, p.d, p.h, p.mi) - voulu; if (!ecart) break; t -= ecart; }
+  return t;
+}
+const heureDe = s => { const m = /^([01]?\d|2[0-3])[:h]([0-5]\d)$/.exec(String(s || '').trim()); return m ? [+m[1], +m[2]] : null; };
+// Checks a schedule (from the page or from an AI) and gives it back clean: { every, at, date, days, n }.
+function quandValide(q) {
+  q = q && typeof q === 'object' ? q : {};
+  const every = ({ once: 'once', day: 'day', daily: 'day', week: 'week', weekly: 'week', hours: 'hours', hour: 'hours', hourly: 'hours', minutes: 'minutes', minute: 'minutes' })[String(q.every || '').toLowerCase()] || bad('Schedule: « every » must be once, day, week, hours or minutes');
+  if (every === 'hours' || every === 'minutes') {
+    const n = Math.round(Number(q.n) || (every === 'hours' ? 1 : 60));
+    if (every === 'minutes' && (n < TACHE_MIN_MINUTES || n > 1440)) bad('Schedule: every {min} minutes at least', 400, { min: TACHE_MIN_MINUTES });
+    if (every === 'hours' && (n < 1 || n > 168)) bad('Schedule: between 1 and 168 hours');
+    return { every, n };
+  }
+  const h = heureDe(q.at) || bad('Schedule: a time HH:MM is needed');
+  const at = String(h[0]).padStart(2, '0') + ':' + String(h[1]).padStart(2, '0');
+  if (every === 'once') {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(q.date || '').trim()) || bad('Schedule: a date YYYY-MM-DD is needed');
+    return { every, at, date: m[0] };
+  }
+  if (every === 'week') {
+    const days = [...new Set((Array.isArray(q.days) ? q.days : String(q.days || '').split(/[\s,]+/)).map(x => String(x).slice(0, 3).toLowerCase()).filter(x => JOURS.includes(x)))];
+    if (!days.length) bad('Schedule: pick at least one day');
+    return { every, at, days: JOURS.filter(x => days.includes(x)) };
+  }
+  return { every, at };
+}
+// The next run after a moment, or 0 when there is none (a single run already past).
+function prochaineFois(q, tz, apres, depuis = apres) {
+  if (q.every === 'minutes' || q.every === 'hours') { const pas = q.n * (q.every === 'hours' ? 3600000 : 60000); let t = depuis + pas; while (t <= apres) t += pas; return t; }
+  const [h, mi] = heureDe(q.at);
+  if (q.every === 'once') { const [y, m, d] = q.date.split('-').map(Number); const t = instantTz(y, m, d, h, mi, tz); return t > apres ? t : 0; }
+  const p = partiesTz(apres, tz);
+  for (let k = 0; k <= 8; k++) {
+    const j = new Date(Date.UTC(p.y, p.m - 1, p.d + k));
+    if (q.every === 'week' && !q.days.includes(JOURS[j.getUTCDay()])) continue;
+    const t = instantTz(j.getUTCFullYear(), j.getUTCMonth() + 1, j.getUTCDate(), h, mi, tz);
+    if (t > apres) return t;
+  }
+  return 0;
+}
+const NOMS_JOURS = { sun: 'Sunday', mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday' };
+function quandEnTexte(q) {
+  if (q.every === 'minutes') return `Every ${q.n} minutes`;
+  if (q.every === 'hours') return q.n === 1 ? 'Every hour' : `Every ${q.n} hours`;
+  if (q.every === 'once') return `Once, on ${q.date} at ${q.at}`;
+  if (q.every === 'week') return `Every ${q.days.map(d => NOMS_JOURS[d]).join(', ')} at ${q.at}`;
+  return `Every day at ${q.at}`;
+}
+const tacheView = t => ({ id: t.id, titre: t.titre, prompt: t.prompt, quand: t.quand, tz: t.tz, actif: !!t.actif, prochain: t.actif ? t.prochain || 0 : 0,
+  dernier: t.dernier || null, convId: t.convId || '', projectId: t.projectId || '', providerId: t.providerId || '', model: t.model || '', par: t.par || '', cree: t.cree });
+// Builds a task from what the page or an AI gave; the caller adds it.
+function tacheDepuis(user, b, base = {}) {
+  const t = { id: newId(), userId: user.id, cree: Date.now(), actif: true, ...base };
+  if ('titre' in b || !t.titre) t.titre = str(b.titre, 120).trim() || bad('Name required');
+  if ('prompt' in b || !t.prompt) t.prompt = str(b.prompt, 4000).trim() || bad('Schedule: say what the AI must do');
+  if ('quand' in b || !t.quand) t.quand = quandValide(b.quand);
+  if ('tz' in b || !t.tz) t.tz = fuseauValide(b.tz) || fuseauDe(user);
+  if ('providerId' in b) { const p = b.providerId && db.providers.find(x => x.id === str(b.providerId, 40) && canUse(user, x) && !surServeur(x)); t.providerId = p ? p.id : ''; t.model = p ? str(b.model, 160) : ''; }
+  if ('projectId' in b) { const p = b.projectId && db.projects.find(x => x.id === str(b.projectId, 40) && x.userId === user.id); t.projectId = p ? p.id : ''; }
+  if ('actif' in b) t.actif = !!b.actif;
+  t.prochain = t.actif ? prochaineFois(t.quand, t.tz, Date.now()) : 0;
+  if (t.actif && !t.prochain) bad('Schedule: this moment is already past');
+  return t;
+}
+const PREFIXE_TACHE = '⏰ ';
+// Sends the task's prompt in its conversation (made the first time, in its project, on its AI), like a typed message.
+function lancerTache(t, manuel = false) {
+  const user = db.users.find(u => u.id === t.userId); if (!user) return null;
+  let conv = t.convId && db.convs.find(c => c.id === t.convId && c.userId === user.id);
+  const provider = db.providers.find(p => p.id === (t.providerId || (conv && conv.providerId) || '') && canUse(user, p) && !surServeur(p))
+    || db.providers.find(p => canUse(user, p) && !surServeur(p) && !p.interne);
+  if (!provider) { t.dernier = { ts: Date.now(), statut: 'erreur', erreur: 'No AI connector available' }; save(); return null; }
+  if (!conv) {
+    const projet = t.projectId && db.projects.find(p => p.id === t.projectId && p.userId === user.id);
+    conv = { id: newId(), userId: user.id, title: t.titre.slice(0, 120), createdAt: Date.now(), updatedAt: Date.now(), projectId: projet ? projet.id : null, agentId: null,
+      providerId: provider.id, model: t.model || '', modelLabel: modelLabel(provider, t.model || ''), ...(projet && projet.effort ? { effort: projet.effort } : {}), ...(projet && (projet.skillIds || []).length ? { skillIds: skillsValides(projet.skillIds) } : {}) };
+    db.convs.push(conv); saveMsgs(conv.id, []); t.convId = conv.id;
+  }
+  // The previous run still waits or runs: this one is skipped rather than piled up.
+  if (!manuel && ((conv.file || []).some(f => f.tache === t.id) || (runs.get(conv.id) || {}).tache === t.id)) { t.dernier = { ts: Date.now(), statut: 'saute', convId: conv.id }; save(); return conv; }
+  conv.file = conv.file || [];
+  if (conv.file.length >= FILE_MAX) { t.dernier = { ts: Date.now(), statut: 'erreur', erreur: 'Too many messages waiting in this conversation', convId: conv.id }; save(); return conv; }
+  conv.file.push({ id: newId(), ts: Date.now(), source: 'web', texte: PREFIXE_TACHE + t.titre + '\n\n' + t.prompt, providerId: provider.id, model: t.providerId ? t.model || '' : conv.model || '', tache: t.id });
+  t.dernier = { ts: Date.now(), statut: 'lancee', convId: conv.id };
+  save(); audit('tache.lancee', { titre: t.titre.slice(0, 80), manuel });
+  suivant(conv);
+  return conv;
+}
+// The reply of a run is there: marked on the task, and sent on Telegram (the person did not watch it come).
+function finTache(id, conv, message) {
+  const t = db.taches.find(x => x.id === id); if (!t) return;
+  t.dernier = { ts: Date.now(), statut: message.error ? 'erreur' : message.stopped ? 'arretee' : 'ok', convId: conv.id, ...(message.error ? { erreur: String(message.error).slice(0, 300) } : {}) };
+  save();
+  for (const [chat, l] of Object.entries(db.telegram.liens)) {
+    if (l.userId !== t.userId) continue;
+    const lang = I18N.pick(l.langue), corps = questionsEnTexte(message.content || '').trim() || (message.error ? '⚠️ ' + message.error : '…');
+    const lien = /^https:\/\//.test(PUBLIC_URL) ? { reply_markup: { inline_keyboard: [[{ text: I18N.t(lang, 'Open the conversation'), url: `${PUBLIC_URL}/?c=${conv.id}` }]] } } : {};
+    tgDire(chat, `${PREFIXE_TACHE}${t.titre}\n\n${corps}`.slice(0, 3900), lien);
+  }
+}
+// The clock: what is due runs once (a server stopped for a while does not run every missed time), then the next time.
+function tourTaches() {
+  const maintenant = Date.now();
+  for (const t of db.taches) {
+    if (!t.actif || !t.prochain || t.prochain > maintenant) continue;
+    try { lancerTache(t); } catch (e) { console.log('[tache]', e.message); }
+    t.prochain = prochaineFois(t.quand, t.tz, maintenant, t.prochain);
+    if (!t.prochain) t.actif = false;
+    save();
+  }
+}
+setInterval(tourTaches, Number(process.env.MUXAI_TACHES_MS) || 20000).unref();
+R('GET', '/api/taches', c => db.taches.filter(t => t.userId === c.user.id).map(tacheView).sort((a, b) => b.cree - a.cree));
+R('POST', '/api/taches', c => {
+  if (db.taches.filter(t => t.userId === c.user.id).length >= TACHES_MAX) bad('Too many scheduled tasks ({max} at most)', 409, { max: TACHES_MAX });
+  if (fuseauValide(c.body.tz)) c.user.tz = fuseauValide(c.body.tz);
+  const t = tacheDepuis(c.user, c.body, { par: 'moi' });
+  db.taches.push(t); save(); audit('tache.creee', { titre: t.titre.slice(0, 80), par: 'moi' });
+  return tacheView(t);
+});
+R('PATCH', '/api/taches/:id', c => {
+  const t = own(db.taches, c), b = c.body;
+  const neuve = tacheDepuis(c.user, b, { ...t });
+  Object.assign(t, neuve, { id: t.id, cree: t.cree });
+  save(); return tacheView(t);
+});
+R('POST', '/api/taches/:id/lancer', c => { const t = own(db.taches, c); const conv = lancerTache(t, true) || bad('No AI connector available', 409); return { ...tacheView(t), convId: conv.id }; });
+R('DELETE', '/api/taches/:id', c => { const t = own(db.taches, c); db.taches = db.taches.filter(x => x !== t); save(); audit('tache.supprimee', { titre: t.titre.slice(0, 80) }); return { ok: true }; });
+R('POST', '/api/fuseau', c => { const tz = fuseauValide(c.body.tz); if (tz && c.user.tz !== tz) { c.user.tz = tz; save(); } return { tz: fuseauDe(c.user) }; }, { max: 1024 });
+
+/* Asked by an AI: each ```schedule block of its reply becomes a request the person approves (one tap). The request
+   shows exactly what will run and when; once approved, the task exists and runs. */
+const TACHE_VALIDITE = 24 * 3600000;
+function blocsTache(texte) {
+  const out = [];
+  for (const m of String(texte || '').matchAll(/```schedule[^\n]*\n([\s\S]*?)\n```/g)) { try { const j = JSON.parse(m[1]); if (j && typeof j === 'object') out.push(j); } catch {} if (out.length >= 3) break; }
+  return out;
+}
+async function demandesTache(conv, texte) {
+  const user = db.users.find(u => u.id === conv.userId); if (!user) return 0;
+  let n = 0;
+  for (const b of blocsTache(texte)) {
+    let t;
+    try { t = tacheDepuis(user, { titre: b.title || b.titre, prompt: b.prompt, quand: { every: b.every, at: b.at, date: b.date, days: b.days, n: b.n } }, { par: 'ia' }); }
+    catch (e) { console.log('[tache]', e.message); continue; }
+    const ailleurs = String(b.where || '').toLowerCase() === 'new';
+    const spec = { titre: t.titre, prompt: t.prompt, quand: t.quand, tz: t.tz, convId: ailleurs ? '' : conv.id, projectId: conv.projectId || '', providerId: conv.providerId || '', model: conv.model || '' };
+    const details = `${quandEnTexte(t.quand)} (${t.tz}) · ${ailleurs ? 'in its own conversation' : 'in this conversation'}\n${t.prompt}`;
+    const v = await creerValidation(user, { titre: `Schedule: ${t.titre}`, details }, { type: 'tache', convId: conv.id, userId: user.id, spec });
+    v.expire = v.cree + TACHE_VALIDITE; save(); n++;
+  }
+  return n;
+}
+function creerTacheApprouvee(v) {
+  const s = v.action.spec, user = db.users.find(u => u.id === v.userId);
+  if (!user) return;
+  if (db.taches.filter(t => t.userId === user.id).length >= TACHES_MAX) { v.resultat = { ok: false, erreur: 'Too many scheduled tasks' }; return; }
+  try {
+    const t = tacheDepuis(user, { titre: s.titre, prompt: s.prompt, quand: s.quand, tz: s.tz, providerId: s.providerId, model: s.model, projectId: s.projectId }, { par: 'ia', convId: s.convId || '' });
+    db.taches.push(t); v.resultat = { ok: true, tache: t.id };
+    audit('tache.creee', { titre: t.titre.slice(0, 80), par: 'ia' });
+  } catch (e) { v.resultat = { ok: false, erreur: String(e.message || e).slice(0, 200) }; }
+}
 // The publishing machine pushes with the GitHub account connected here (never handed to an AI).
 R('POST', '/api/hub/github/jeton', () => {
   if (!db.github.token) bad('GitHub is not connected', 409);
@@ -3638,7 +3841,7 @@ R('DELETE', '/api/conversations/:id/partage', c => {
 const echapper = t => String(t).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 function pageConversation(conv, jusqua) {
   const msgs = loadMsgs(conv.id).filter(m => m.ts <= jusqua && m.content && !m.attente && !m.manuel);
-  const net = t => String(t).replace(/\n\n\[Attached file: [\s\S]*$/, '').replace(/```(memory|questions|image|plan)[^\n]*\n[\s\S]*?\n```/g, '').replace(/```html[^\n]*\n[\s\S]*?\n```/gi, '[page]').trim();
+  const net = t => String(t).replace(/\n\n\[Attached file: [\s\S]*$/, '').replace(/```(memory|questions|image|plan|schedule)[^\n]*\n[\s\S]*?\n```/g, '').replace(/```html[^\n]*\n[\s\S]*?\n```/gi, '[page]').trim();
   const corps = msgs.map(m => `<div class="${m.role === 'user' ? 'u' : 'a'}"><b>${m.role === 'user' ? 'You' : echapper(m.modelLabel || m.providerName || 'AI')}</b><p>${echapper(net(m.content))}</p>${(m.files || []).length ? `<small>${m.files.length} file(s)</small>` : ''}</div>`).join('');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${echapper(conv.title || 'Conversation')}</title><style>
 :root{color-scheme:light dark;--bg:#fff;--fg:#1d1d1f;--mu:#6e6e73;--bu:#f2f2f4}@media(prefers-color-scheme:dark){:root{--bg:#111113;--fg:#ececf0;--mu:#9a9aa2;--bu:#232327}}

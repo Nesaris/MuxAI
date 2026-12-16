@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.32.0",
+    "date": "2026-12-16",
+    "points": [
+      "Scheduled tasks: a new Tasks page sends a prompt to the AI at the time you choose — once, every day, some days of the week, or every N hours or minutes — in its own conversation or in the one where it was asked. Pause, resume, run now, edit.",
+      "Ask for one in the chat (« every morning at 8, check … »): the AI proposes the task, and you approve it with one tap above the message field or on Telegram. Nothing is scheduled before you approve.",
+      "The answer of a scheduled run also arrives on Telegram when your account is linked."
+    ]
+  },
+  {
     "version": "0.31.3",
     "date": "2026-12-16",
     "points": [

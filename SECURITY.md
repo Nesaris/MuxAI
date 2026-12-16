@@ -312,3 +312,10 @@ No control changes status. The gitleaks check of 0.24.0 stopped on `test/publica
 - Images come only from Claude Code's own tool results (stream-json, main thread), never from a URL. PNG, JPEG, GIF and WebP only (no SVG), 5 MB each, 20 a reply, the same image once.
 - An image read from a hidden folder (.ssh, .cache, .claude…) or from a key-like file name is not kept, with the same rule as the files the agent writes.
 - They are stored encrypted with the conversation, served only to its owner with `nosniff` and a sandbox CSP, and removed with the conversation. While the reply runs, the file route also finds them in that run, for the same owner only.
+
+## Follow-up 2026-12-16 (0.32.0): scheduled tasks
+
+- A task only sends its prompt as an ordinary message of its owner's conversation, with the owner's own rights: the AIs the account may use (never Claude Code or Codex on the MuxAI server itself), the same queue, the same tools and approvals (agents, terminal commands, publishing) as a typed message. It cannot reach another account's conversations or projects.
+- An AI cannot schedule anything by itself. A ```schedule block in its reply only opens a request (Validations, above the message field, and Telegram) that shows the exact prompt, the schedule and where it runs; the task exists only once the owner approves it (« Valider » held, or Approve on Telegram). Unanswered, the request lapses after 24 hours. At most 3 requests a reply; blocks that do not parse or break the limits ask nothing.
+- Limits: 30 tasks per account, 15 minutes between runs at least, 4000 characters per prompt. A run is skipped (not piled up) while the previous run of the same task still waits or runs; a server stopped for a while runs a missed task once, not every missed time.
+- The time zone is the browser's (checked against the runtime's zone list), stored with the account. New routes `GET/POST /api/taches`, `PATCH/DELETE /api/taches/:id`, `POST /api/taches/:id/lancer`, `POST /api/fuseau`: signed-in owner only, the usual body limits; every creation, run and deletion is in the audit log (title only).
