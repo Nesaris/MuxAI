@@ -8,6 +8,7 @@ const dns = require('node:dns');
 const net = require('node:net');
 const fs = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
 const crypto = require('node:crypto');
 const I18N = require('./i18n');
 const { spawn } = require('node:child_process');
@@ -278,6 +279,42 @@ function cheminRendable(p) {
   if (/\.(key|pem|p12|pfx|env|kdbx)$/i.test(p) || /^(id_[a-z0-9]+|credentials|secrets?)(\.|$)/i.test(parts.at(-1) || '')) return false;
   return true;
 }
+/* Paths written in backticks in an answer that one of its shell commands also used (`cp a.html /home/x/b.html`, then
+   « the file is `/home/x/b.html` »): files the AI made in the terminal, returned like the ones its file tools wrote. */
+function fichiersDesCommandes(texte, commandes) {
+  if (!commandes || !commandes.length) return [];
+  const out = [];
+  for (const [, p] of String(texte || '').matchAll(/`([^`\n]{1,400})`/g)) {
+    const c = p.trim();
+    if (out.includes(c) || !TYPES_FICHIER[path.extname(c).toLowerCase()] || !cheminRendable(c) || /\s/.test(c)) continue;
+    if (commandes.some(cmd => cmd.includes(c))) out.push(c);
+    if (out.length >= 5) break;
+  }
+  return out;
+}
+/* The design pages (design.html, design-a.html…) the shell commands of a reply touched, the last one of each command
+   (a copy's destination). */
+function pagesDesCommandes(commandes) {
+  const out = [];
+  for (const cmd of commandes || []) {
+    const vus = [...String(cmd).matchAll(/(?:^|[\s'"=>:(])((?:~\/|\$HOME\/)?[\w./-]*?design(?:-[a-z0-9]+)?\.html)(?=$|[\s'";|&)<>])/gi)].map(m => m[1]);
+    const p = vus.at(-1);
+    if (p && !out.includes(p) && cheminRendable(p)) out.push(p);
+    if (out.length >= 4) break;
+  }
+  return out;
+}
+/* A design page fetched because a command named it, identical to the version already shown: not a new version. */
+function sansPageInchangee(conv, fichiers) {
+  const avant = new Map();
+  for (const m of loadMsgs(conv.id)) for (const f of m.files || []) if (/^design(-[a-z0-9]+)?\.html$/i.test(f.name)) avant.set(f.name, f);
+  return fichiers.filter(f => {
+    const a = avant.get(f.name); if (!a || a.size !== f.size) return true;
+    const x = pageDe(conv, a), y = pageDe(conv, f);
+    if (x && y && x.equals(y)) { try { fs.rmSync(path.join(FILE_DIR, conv.id, f.id), { force: true }); } catch {} return false; }
+    return true;
+  });
+}
 function stockerFichier(convId, nom, data) {
   const id = newId(), dir = path.join(FILE_DIR, convId);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -385,14 +422,17 @@ async function recupererFichiers(provider, conv, chemins, cwd) {
   for (const p of chemins.filter(cheminRendable).slice(0, FICHIERS_MAX)) {
     try {
       let nom, data;
+      // « ~/x » or « $HOME/x » (as the AI often writes it): from the home folder. Agents before version 10 do not know
+      // « ~ »: they get the path from their own folder, which is the home folder by default.
+      const maison = /^(~|\$HOME)\//.test(p), reste = p.replace(/^(~|\$HOME)\//, '');
       if (provider.deviceId) {
         const device = db.devices.find(d => d.id === provider.deviceId);
         if (!device || Number((device.info || {}).version) < 3) break;   // older agents cannot send files
-        const r = await runRemote(device, { lire: p, cwd }, AbortSignal.timeout(60000), () => {});
+        const r = await runRemote(device, maison && Number(device.info.version) < 10 ? { lire: reste, cwd: null } : { lire: p, cwd }, AbortSignal.timeout(60000), () => {});
         if (!r || !r.fichier) continue;
         nom = path.basename(str(r.fichier.name, 200)); data = Buffer.from(String(r.fichier.data || ''), 'base64');
       } else {
-        const abs = path.resolve(cwd || WORKDIR, p), reel = fs.realpathSync(abs);
+        const abs = maison ? path.join(os.homedir(), reste) : path.resolve(cwd || WORKDIR, p), reel = fs.realpathSync(abs);
         const ouvert = [WORKDIR, REPOS].some(d => reel.startsWith(d + path.sep));
         if ((reel.startsWith(DATA + path.sep) && !ouvert) || !cheminRendable(reel)) continue;
         const st = fs.statSync(reel);
@@ -1043,7 +1083,7 @@ const drivers = {
         } else if (j.type === 'assistant') {
           for (const b of (j.message && j.message.content) || []) {
             if (b.type === 'tool_use' && b.name === 'TodoWrite') { if (job.onPlan) job.onPlan(planPropre(b.input && b.input.todos)); }
-            else if (b.type === 'tool_use') { if (b.id) lus.set(b.id, String((b.input && (b.input.file_path || b.input.filename)) || '')); job.onTool(b.name, toolDetail(b.input)); if (/^(Write|Edit|MultiEdit|NotebookEdit)$/.test(b.name) && b.input && (b.input.file_path || b.input.notebook_path) && job.onFile) job.onFile(b.input.file_path || b.input.notebook_path); }
+            else if (b.type === 'tool_use') { if (b.id) lus.set(b.id, String((b.input && (b.input.file_path || b.input.filename)) || '')); job.onTool(b.name, toolDetail(b.input)); if (b.name === 'Bash' && b.input && job.onCommande) job.onCommande(b.input.command); if (/^(Write|Edit|MultiEdit|NotebookEdit)$/.test(b.name) && b.input && (b.input.file_path || b.input.notebook_path) && job.onFile) job.onFile(b.input.file_path || b.input.notebook_path); }
             else if (b.type === 'text' && !sawDelta && b.text) { job.onText((any ? '\n\n' : '') + b.text); any = true; }
           }
         } else if (j.type === 'user' && job.onImage) {
@@ -1082,7 +1122,7 @@ const drivers = {
         else if (j.type === 'item.completed' && j.item) {
           const it = j.item;
           if (it.type === 'agent_message' && it.text) { job.onText((any ? '\n\n' : '') + it.text); any = true; }
-          else if (it.type === 'command_execution') job.onTool('shell', String(it.command || ''));
+          else if (it.type === 'command_execution') { job.onTool('shell', String(it.command || '')); if (job.onCommande) job.onCommande(String(it.command || '')); }
           else if (it.type === 'file_change') { job.onTool('fichiers', (it.changes || []).map(c => c.path).join(', ')); for (const c of it.changes || []) if (c.path && c.kind !== 'delete' && job.onFile) job.onFile(c.path); }
           else if (it.type === 'mcp_tool_call') job.onTool(`${it.server || 'mcp'}.${it.tool || ''}`, '');
           else if (it.type === 'web_search') job.onTool('recherche web', String(it.query || ''));
@@ -1934,7 +1974,7 @@ function noteOutils(conv, provider, { vocal = false } = {}) {
     const i = d.info || {};
     l.push(`- Where you run: ${provider.type === 'codex' ? 'Codex' : 'Claude Code'} on the user's linked machine « ${d.name} »${i.platform ? ` (${i.platform})` : ''}, through MuxAI. Your own CLI tools work there as usual: shell, reading and writing files, and web search or fetch if your CLI has them.`);
     l.push('- Files the user attaches are saved on that machine; the message gives their path ([Attached file: name, saved on this machine at path]). Open them with your file tools.');
-    l.push('- Files you create: save them in your working folder; MuxAI shows them to the user.');
+    l.push('- Files you create: write them with your file-writing tool (not a shell command) in your working folder: MuxAI attaches every file you write to your answer, so the user can open and download it. Never answer with a path on this machine alone: the user cannot open it.');
     const mc = mcpsActifs(provider, conv);
     if (mc.length) l.push(`- Connectors (MCP tools) enabled in this conversation: ${mc.map(m => m.name).join(', ')}. Call them as tools.`);
     if (navSurAppareil(provider)) l.push('- A real web browser the user watches live: the `muxai-nav` command (see « Built-in browser »).');
@@ -1970,7 +2010,7 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
   // Versions edited by hand are not answers of the AI: it gets them as « Current design » instead.
   msgs = msgs.filter(m => !m.manuel);
   const head = { agentName: agent ? agent.name : '', providerType: provider.type, providerName: provider.name, model, modelLabel: modelLabel(provider, model) };
-  const run = { msgId: newId(), text: '', tools: [], files: [], captures: [], vues: new Set(), subs: new Set(), ac, head, debut: Date.now(), appareil: !!provider.deviceId };
+  const run = { msgId: newId(), text: '', tools: [], files: [], commandes: [], captures: [], vues: new Set(), subs: new Set(), ac, head, debut: Date.now(), appareil: !!provider.deviceId };
   runs.set(conv.id, run);
   // A new message hands the browser back to the AI.
   { const n = navs.get(conv.id); if (n) n.main = 'ia'; }
@@ -2031,6 +2071,7 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
       f.capture = true; run.captures.push(f); emit({ t: 'capture', fichier: f });
     },
     onFile: p => { p = String(p || '').slice(0, 1000); if (p && !run.files.includes(p) && run.files.length < FICHIERS_MAX) run.files.push(p); },
+    onCommande: cmd => { if (typeof cmd === 'string' && run.commandes.length < 200) run.commandes.push(cmd.slice(0, 4000)); },
   };
   (async () => {
     let error = null, meta = null;
@@ -2050,8 +2091,15 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
     // Le CLI écrit parfois son erreur comme une réponse : on ne l'affiche qu'une fois, en erreur.
     if (error && run.text.trim() && error.trim().includes(run.text.trim())) run.text = '';
     const message = { id: run.msgId, role: 'assistant', content: run.text, ...head, attente: undefined, ts: Date.now() };
+    // A file made with a shell command (cp, a redirection…) rather than the file tools, and named in the answer as
+    // `path`: it comes back too. Only a path that a command of this reply also used, with a known file type.
+    for (const p of fichiersDesCommandes(run.text, run.commandes)) job.onFile(p);
+    // A design page made by a command (a build script, a copy…) and not with the file tools: picked up as well, so the
+    // canvas shows the new version. One that did not change is dropped below.
+    const pagesCmd = conv.design && !run.files.some(f => /(^|[\\/])design(-[a-z0-9]+)?\.html$/i.test(f)) ? pagesDesCommandes(run.commandes) : [];
+    for (const p of pagesCmd) job.onFile(p);
     // What the agent wrote comes back with the answer: kept with the conversation, downloadable, sent to Telegram as a link.
-    if (run.files.length && db.convs.includes(conv)) { try { const f = await recupererFichiers(provider, conv, run.files, job.cwd); if (f.length) message.files = f; } catch (e) { console.log('[fichiers]', e.message); } }
+    if (run.files.length && db.convs.includes(conv)) { try { let f = await recupererFichiers(provider, conv, run.files, job.cwd); if (pagesCmd.length) f = sansPageInchangee(conv, f); if (f.length) message.files = f; } catch (e) { console.log('[fichiers]', e.message); } }
     // The images it looked at stay with the answer, before the files it wrote (the same image written then read: once).
     if (run.captures.length) { const noms = new Set((message.files || []).filter(f => IMAGE_SURE.has(f.type)).map(f => f.name + ':' + f.size)); message.files = [...run.captures.filter(f => !noms.has(f.name + ':' + f.size)), ...(message.files || [])]; }
     // Design: an AI without file tools gives its page as an html block, kept as the next version of the design.

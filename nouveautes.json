@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.33.1",
+    "date": "2026-12-16",
+    "points": [
+      "A reply being written no longer vanishes when you come back to its conversation (another tab, the phone woken up, a connection that dropped): it stays on screen, and MuxAI keeps reconnecting to it until it shows again.",
+      "A file Claude Code or Codex makes with a terminal command (a copy, an export…) and names in its answer, « ~/file.html » included, now comes back attached to it, ready to open and download, instead of a path on the machine you cannot reach.",
+      "Design: a page made by a script or a copy (not written directly by the AI) now shows as the new version in the preview; a page that did not change makes no new version."
+    ]
+  },
+  {
     "version": "0.33.0",
     "date": "2026-12-16",
     "points": [

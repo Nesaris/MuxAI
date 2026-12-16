@@ -2567,25 +2567,43 @@ function quand(t) {
 function resync() {
   if (!S.me || S.view !== 'chat' || !S.cur || document.hidden) return;
   if (S.editQ || (document.activeElement && document.activeElement.classList.contains('qedit'))) return;
-  const id = S.cur.conv.id; stopListening(); S.live = null; openConv(id);
+  // The reply shown stays on screen while the conversation is reloaded (openConv puts the fresh one in its place).
+  const id = S.cur.conv.id; stopListening(); openConv(id);
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) resync(); });
 addEventListener('online', resync);
 addEventListener('pageshow', e => { if (e.persisted) resync(); });
 function stopListening() { if (S.ac) { S.ac.abort(); S.ac = null; } }
-async function openConv(id) {
+async function openConv(id, essai = 0) {
   quitterIncognito(id);
   stopListening();
+  const tour = S.ouverture = { id };
   try {
     const j = await api('GET', '/api/conversations/' + id);
+    if (S.ouverture !== tour) return; // opened again (or another one) meanwhile: the latest call wins
+    S.ouverture = null;
     const autre = !S.cur || S.cur.conv.id !== id; if (autre) rangerBrouillon();
     S.cur = { conv: j.conv, messages: j.messages, partages: j.partages || [], publications: j.publications || [], apercu: j.apercu || '' }; if (autre) reprendreBrouillon(); S.draftAgent = undefined;
     if (providerById(j.conv.providerId)) S.pick = { providerId: j.conv.providerId, model: j.conv.model, label: j.conv.modelLabel };
     S.live = j.conv.running ? { convId: id, text: '', tools: [], head: {} } : null;
     go('chat');
     if (S.live) listen(fetch(`/api/conversations/${id}/stream`, { signal: (S.ac = new AbortController()).signal }), id);
-  } catch (e) { if (!estReseau(e)) toast(e.message); } // network: the page reloads it when the connection is back
+  } catch (e) {
+    if (S.ouverture !== tour) return;
+    S.ouverture = null;
+    if (!estReseau(e)) return toast(e.message);
+    // Network (a tab or a phone waking up often fails its first requests): tried again while this conversation is
+    // still the one on screen, so a reply in progress is never left hidden.
+    if (S.cur && S.cur.conv.id === id) setTimeout(() => { if (S.cur && S.cur.conv.id === id && S.view === 'chat' && !S.ouverture && !(S.live && S.live.convId === id && S.ac)) openConv(id, essai + 1); }, Math.min(1000 * 2 ** essai, 15000));
+  }
 }
+/* Safety net: the conversation on screen runs on the server but no reply is shown (a stream lost without an error):
+   it is picked up again. Checked every 10 s, only while the page is visible. */
+setInterval(async () => {
+  if (!S.me || document.hidden || S.view !== 'chat' || !S.cur || S.live || S.ouverture) return;
+  const id = S.cur.conv.id;
+  try { const c = (await api('GET', '/api/conversations')).find(x => x.id === id); if (c && c.running && S.cur && S.cur.conv.id === id && !S.live && !S.ouverture) openConv(id); } catch {}
+}, 10000);
 async function delConv(id) {
   try {
     await api('DELETE', '/api/conversations/' + id);
@@ -2608,14 +2626,20 @@ function onEvent(ev, id) {
   else if (ev.t === 'done') { if (VX.ouvert && VX.suivi === id) vxFini(ev.message); S.cur.messages.push(ev.message); if (S.dz && (ev.message.files || []).some(f => f.type === 'text/html')) { Object.assign(S.dz, { grp: null, fid: null, edit: false }); if (mobile()) S.dz.voir = true; } S.live = null; S.ac = null; if (S.view === 'chat') renderMain(); refreshConvs().catch(() => {}); setTimeout(() => { if (S.cur && S.cur.conv.id === id && !S.live) openConv(id); }, 400); }
 }
 async function listen(respPromise, id) {
+  let chien = 0;
   try {
     const r = await respPromise;
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Erreur ' + r.status);
     // Not a reply stream: the machine is offline, the message waits for it on the server.
     if ((r.headers.get('content-type') || '').includes('application/json')) { await r.json(); S.live = null; await refreshConvs().catch(() => {}); if (S.cur && S.cur.conv.id === id) await openConv(id); return; }
     const reader = r.body.getReader(), dec = new TextDecoder(); let buf = '';
+    // The server sends a heartbeat every 20 s: a stream silent for 50 s is dead (a tab put to sleep, a proxy that
+    // dropped it), and the reply is picked up again from the server.
+    let vu = Date.now();
+    chien = setInterval(() => { if (Date.now() - vu < 50000) return; clearInterval(chien); if (S.live && S.live.convId === id && S.cur && S.cur.conv.id === id) openConv(id); }, 10000);
     for (;;) {
       const { done, value } = await reader.read(); if (done) break;
+      vu = Date.now();
       buf += dec.decode(value, { stream: true });
       let i;
       while ((i = buf.indexOf('\n\n')) >= 0) {
@@ -2628,7 +2652,7 @@ async function listen(respPromise, id) {
     if (e.name === 'AbortError') return;
     const reseau = estReseau(e); if (!reseau) toast(e.message); // a stream cut by the network is picked up again, quietly
     if (S.live && S.live.convId === id) { S.live = null; if (S.cur && S.cur.conv.id === id) setTimeout(() => openConv(id), reseau ? 1500 : 0); }
-  }
+  } finally { clearInterval(chien); }
 }
 /* Messages written while a reply runs: they wait their turn on the server (like Claude) and go out one by one. */
 /* The chosen machine is offline: said plainly above the message field. MuxAI waits for it and runs nothing elsewhere;

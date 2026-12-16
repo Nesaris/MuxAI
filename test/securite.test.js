@@ -424,6 +424,74 @@ console.log(JSON.stringify({ type: 'result', result: 'Fait.', session_id: 's1' }
   assert.ok(!fs.existsSync(path.join(s.data, 'files', conv.id)), 'parti avec la conversation');
 });
 
+test('un fichier fait dans le terminal et nommé dans la réponse revient aussi, seulement s’il vient d’une commande', async () => {
+  const s = await lancer(); const a = await admin(s);
+  const poste = fs.mkdtempSync(path.join(os.tmpdir(), 'muxai-poste-'));
+  const faux = path.join(poste, 'faux-claude.js');
+  fs.writeFileSync(faux, `#!${process.execPath}
+const fs = require('fs'), path = require('path');
+const ws = process.cwd(), cible = path.join(ws, 'kestrel-demo.html'), lu = path.join(ws, 'notes.md'), cle = path.join(ws, '.ssh', 'id_ed25519');
+fs.writeFileSync(cible, '<h1>Kestrel</h1>'); fs.writeFileSync(lu, 'rien'); fs.mkdirSync(path.dirname(cle), { recursive: true }); fs.writeFileSync(cle, 'CLE');
+// a second one in the home folder, named « ~/… » as Claude does
+fs.writeFileSync(path.join(require('os').homedir(), 'login-demo.html'), '<h1>Login</h1>');
+const cmd = 'cp design.html ' + cible + ' && cp design.html ~/login-demo.html && cat ' + cle;
+console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Bash', input: { command: cmd } }] } }));
+const t = 'Le fichier est \`' + cible + '\` et \`~/login-demo.html\`. J’ai lu \`' + lu + '\` et \`' + cle + '\`.';
+console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: t }] } }));
+console.log(JSON.stringify({ type: 'result', result: t, session_id: 's1' }));
+`, { mode: 0o755 });
+  const d = (await req(s, 'POST', '/api/devices', { cookie: a, corps: { name: 'Poste' } })).json;
+  const travail = path.join(poste, 'travail'); fs.mkdirSync(travail);
+  const agent = spawn(process.execPath, [path.join(racine, 'agent', 'muxai-agent.js'), '--server', 'http://127.0.0.1:' + s.port, '--token', d.token, '--dir', travail, '--allow', 'faux-claude.js'], { stdio: 'ignore', env: { ...process.env, HOME: poste } });
+  lances.push(agent);
+  for (let i = 0; i < 80 && !(await req(s, 'GET', '/api/devices', { cookie: a })).json.find(x => x.id === d.id && x.online); i++) await new Promise(r => setTimeout(r, 100));
+  const p = (await req(s, 'POST', '/api/providers', { cookie: a, corps: { type: 'claude-code', name: 'Faux', command: faux, deviceId: d.id } })).json;
+  const conv = (await req(s, 'POST', '/api/conversations', { cookie: a, corps: {} })).json;
+  assert.equal((await req(s, 'POST', `/api/conversations/${conv.id}/messages`, { cookie: a, corps: { content: 'donne-le moi en html', providerId: p.id, model: '' } })).code, 200);
+  let rep = null;
+  for (let i = 0; i < 100 && !rep; i++) { await new Promise(r => setTimeout(r, 100)); rep = (await req(s, 'GET', `/api/conversations/${conv.id}`, { cookie: a })).json.messages.find(m => m.role === 'assistant'); }
+  assert.ok(rep, 'réponse enregistrée');
+  assert.deepEqual((rep.files || []).map(f => f.name), ['kestrel-demo.html', 'login-demo.html'], 'ni un fichier seulement lu, ni une clé');
+  assert.equal((await req(s, 'GET', `/api/conversations/${conv.id}/fichiers/${rep.files[0].id}`, { cookie: a })).texte, '<h1>Kestrel</h1>');
+});
+
+test('design : une page faite par une commande devient la nouvelle version, une page inchangée n’en fait pas une', async () => {
+  const s = await lancer(); const a = await admin(s);
+  const poste = fs.mkdtempSync(path.join(os.tmpdir(), 'muxai-poste-'));
+  const faux = path.join(poste, 'faux-claude.js');
+  // 1st reply: a build script writes design.html (v1); 2nd: it only reads it; 3rd: v2.
+  fs.writeFileSync(faux, `#!${process.execPath}
+const fs = require('fs'), path = require('path');
+const ws = process.cwd(), entree = fs.readFileSync(0, 'utf8') + process.argv.join(' ');
+if (/Conversation title|<conversation>/.test(entree)) { console.log(JSON.stringify({ type: 'result', result: 'Titre', session_id: 't' })); process.exit(0); }
+const tour = /montre-la/.test(entree) ? 2 : /change-la/.test(entree) ? 3 : 1;
+if (tour !== 2) fs.writeFileSync(path.join(ws, 'design.html'), '<h1>v' + (tour === 1 ? 1 : 2) + '</h1>');
+const cmd = tour === 2 ? 'cat design.html' : 'node build.js > design.html';
+console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Bash', input: { command: cmd } }] } }));
+console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'Fait.' }] } }));
+console.log(JSON.stringify({ type: 'result', result: 'Fait.', session_id: 's1' }));
+`, { mode: 0o755 });
+  const d = (await req(s, 'POST', '/api/devices', { cookie: a, corps: { name: 'Poste' } })).json;
+  const travail = path.join(poste, 'travail'); fs.mkdirSync(travail);
+  const agent = spawn(process.execPath, [path.join(racine, 'agent', 'muxai-agent.js'), '--server', 'http://127.0.0.1:' + s.port, '--token', d.token, '--dir', travail, '--allow', 'faux-claude.js'], { stdio: 'ignore', env: { ...process.env, HOME: poste } });
+  lances.push(agent);
+  for (let i = 0; i < 80 && !(await req(s, 'GET', '/api/devices', { cookie: a })).json.find(x => x.id === d.id && x.online); i++) await new Promise(r => setTimeout(r, 100));
+  const p = (await req(s, 'POST', '/api/providers', { cookie: a, corps: { type: 'claude-code', name: 'Faux', command: faux, deviceId: d.id } })).json;
+  const conv = (await req(s, 'POST', '/api/conversations', { cookie: a, corps: { design: true } })).json;
+  const tour = async (n, texte) => {
+    assert.equal((await req(s, 'POST', `/api/conversations/${conv.id}/messages`, { cookie: a, corps: { content: texte, providerId: p.id, model: '' } })).code, 200);
+    let reps = [];
+    for (let i = 0; i < 100 && reps.length < n; i++) { await new Promise(r => setTimeout(r, 100)); reps = (await req(s, 'GET', `/api/conversations/${conv.id}`, { cookie: a })).json.messages.filter(m => m.role === 'assistant'); }
+    assert.equal(reps.length, n); return reps.at(-1);
+  };
+  const r1 = await tour(1, 'fais la page');
+  assert.deepEqual((r1.files || []).map(f => f.name), ['design.html']);
+  assert.equal((await req(s, 'GET', `/api/conversations/${conv.id}/fichiers/${r1.files[0].id}`, { cookie: a })).texte, '<h1>v1</h1>');
+  assert.deepEqual(((await tour(2, 'montre-la')).files || []).map(f => f.name), [], 'lue, pas changée : pas de nouvelle version');
+  const r3 = await tour(3, 'change-la');
+  assert.equal((await req(s, 'GET', `/api/conversations/${conv.id}/fichiers/${r3.files[0].id}`, { cookie: a })).texte, '<h1>v2</h1>');
+});
+
 test('les captures que Claude Code regarde s’affichent dans sa réponse, sauf celles d’un dossier caché', async () => {
   const s = await lancer(); const a = await admin(s);
   const poste = fs.mkdtempSync(path.join(os.tmpdir(), 'muxai-poste-'));

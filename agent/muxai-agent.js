@@ -50,7 +50,7 @@ function version(cmd) {
 // A shell given with --allow (bash, sh, zsh, pwsh, powershell or cmd) is offered to Ollama and API connectors as a
 // terminal: MuxAI asks the owner before each command it sends.
 const SHELL = ['bash', 'zsh', 'sh', 'pwsh', 'powershell', 'cmd'].find(x => ALLOW.has(x)) || '';
-const info = { hostname: os.hostname(), platform: `${os.platform()} ${os.arch()}`, version: '9', clis: [], navigateur: '', shell: SHELL };
+const info = { hostname: os.hostname(), platform: `${os.platform()} ${os.arch()}`, version: '10', clis: [], navigateur: '', shell: SHELL };
 
 /* muxai-push: fetched from the server and put first in the CLIs' PATH. With it an AI can only ASK to publish (with a
    ticket that lives as long as its run); the owner approves in MuxAI and the server pushes. No GitHub token here. */
@@ -78,7 +78,8 @@ async function lire(job) {
   try {
     const p = String(job.lire || '');
     const base = job.cwd && fs.existsSync(job.cwd) ? job.cwd : DIR;
-    const reel = fs.realpathSync(path.resolve(base, p));
+    // « ~/x » or « $HOME/x », as the AI writes it: in the home folder.
+    const reel = fs.realpathSync(/^(~|\$HOME)[\\/]/.test(p) ? path.join(os.homedir(), p.replace(/^(~|\$HOME)[\\/]/, '')) : path.resolve(base, p));
     const dedans = [os.homedir(), DIR].some(d => reel === d || reel.startsWith(d + path.sep));
     const parts = reel.split(/[\\/]+/).filter(Boolean);
     const cache = parts.some(x => x.startsWith('.')) || /\.(key|pem|p12|pfx|env|kdbx)$/i.test(reel) || /^(id_[a-z0-9]+|credentials|secrets?)(\.|$)/i.test(parts.at(-1) || '');
