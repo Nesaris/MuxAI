@@ -297,3 +297,7 @@ No control changes status. The gitleaks check of 0.24.0 stopped on `test/publica
 - The answer is stored in the reply as a `reponse` block, rendered as text through the same Markdown sanitizer as the rest of the reply.
 - Skills from GitHub are downloaded as one archive from codeload.github.com (no redirect followed, 60 s timeout, 30 MB at most, 16 MB unpacked, 200 KB a file, text files only, paths checked as for an uploaded .zip). At most 40 skills, the existing cap.
 - « npx skills add … » in a message installs skills only when the conversation's owner is a MuxAI administrator (the same right as the Skills page), only from GitHub, and only from the text the user typed (never from joined files or from the AI's reply). Nothing is run: the command is read, not executed. The AI is told the result and told not to run the command itself.
+
+## Follow-up 2026-12-16 (0.31.1): the skills list is fetched again
+
+- The interface fetches the skills list again (`GET /api/skills`, the same view as before, open to signed-in users) when the Skills page opens and when a reply installs skills. No new route, no new right.

@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.31.1",
+    "date": "2026-12-16",
+    "points": [
+      "Skills installed from a chat with « npx skills add » show up at once in the Skills page and in the skills menu of conversations, without reloading MuxAI."
+    ]
+  },
+  {
     "version": "0.31.0",
     "date": "2026-12-16",
     "points": [

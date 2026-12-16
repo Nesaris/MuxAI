@@ -1083,6 +1083,11 @@ function go(view, edit) {
   S.view = view; S.edit = edit || null; S.newDevice = null; S.mcpSetup = null;
   if (mobile() && S.folded) { S.folded = false; $('#app').classList.remove('closed'); }
   renderSide(); renderMain();
+  if (view === 'skills') skillsAJour();
+}
+/* Skills installed elsewhere (a « npx skills add » in a chat, another tab): the list is fetched again. */
+async function skillsAJour() {
+  try { const l = await api('GET', '/api/skills'); if (JSON.stringify(l) === JSON.stringify(S.skills)) return; S.skills = l; if (S.view === 'skills') renderMain(); } catch {}
 }
 /* Leaving an incognito chat erases it (the server erases forgotten ones after a day). */
 function quitterIncognito(versId) {
@@ -2524,7 +2529,7 @@ function onEvent(ev, id) {
   else if (ev.t === 'head') { const avant = !!(S.live.head && S.live.head.attente); S.live.head = ev.head; delete S.models[S.cur.conv.providerId]; if (avant !== !!ev.head.attente && S.view === 'chat') renderMain(); else paintLive(); }
   else if (ev.t === 'commands') { const p = providerById(ev.providerId); if (p) p.slash = ev.list; }
   else if (ev.t === 'delta') { S.live.text += ev.text; paintLive(); if (VX.ouvert && VX.suivi === id) vxFlux(S.live.text); }
-  else if (ev.t === 'tool') { S.live.tools.push(ev.tool); paintLive(); }
+  else if (ev.t === 'tool') { S.live.tools.push(ev.tool); paintLive(); if (ev.tool.name === 'Skills') skillsAJour(); }
   else if (ev.t === 'nav') navEvenement(ev);
   else if (ev.t === 'done') { if (VX.ouvert && VX.suivi === id) vxFini(ev.message); S.cur.messages.push(ev.message); if (S.dz && (ev.message.files || []).some(f => f.type === 'text/html')) { Object.assign(S.dz, { grp: null, fid: null, edit: false }); if (mobile()) S.dz.voir = true; } S.live = null; S.ac = null; if (S.view === 'chat') renderMain(); refreshConvs().catch(() => {}); setTimeout(() => { if (S.cur && S.cur.conv.id === id && !S.live) openConv(id); }, 400); }
 }
