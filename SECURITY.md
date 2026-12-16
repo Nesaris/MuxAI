@@ -301,3 +301,8 @@ No control changes status. The gitleaks check of 0.24.0 stopped on `test/publica
 ## Follow-up 2026-12-16 (0.31.1): the skills list is fetched again
 
 - The interface fetches the skills list again (`GET /api/skills`, the same view as before, open to signed-in users) when the Skills page opens and when a reply installs skills. No new route, no new right.
+
+## Follow-up 2026-12-16 (0.31.2): skill descriptions on several lines
+
+- The front matter of a SKILL.md is read with multi-line values (YAML `>`/`|` blocks and indented continuations). It is still only text: the description is capped at 600 characters and shown through the interface's escaping, nothing in it is run. Fields such as `hooks` are read but never used.
+- At start, skills whose stored description is only `>-` or `|` get it read again from their own stored SKILL.md (no download).

@@ -24,7 +24,7 @@ const ollama = http.createServer((rq, rs) => {
     if (rq.url === '/o/r/zip/HEAD') { rs.writeHead(200, { 'Content-Type': 'application/zip' }); return rs.end(zipEssai({ 'r-HEAD/README.md': '# r', 'r-HEAD/skills/alpha/SKILL.md': '---\nname: alpha\ndescription: A\n---\nAlpha.', 'r-HEAD/skills/beta/SKILL.md': '---\nname: beta\ndescription: B\n---\nBeta.' })); }
     if (rq.url.startsWith('/o/')) { rs.writeHead(404); return rs.end(); }
     if (rq.url === '/api/tags') { rs.writeHead(200, { 'Content-Type': 'application/json' }); return rs.end(JSON.stringify({ models: [{ name: 'essai' }] })); }
-    systeme = ((JSON.parse(b || '{}').messages || []).find(m => m.role === 'system') || {}).content || '';
+    { const sys = ((JSON.parse(b || '{}').messages || []).find(m => m.role === 'system') || {}).content || ''; if (sys.includes('# Replies')) systeme = sys; }   // title requests aside
     rs.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
     rs.end(JSON.stringify({ message: { content: reponse || 'Deux questions.\n```questions\n{"questions":[{"question":"Which layout?","options":["Sidebar","Top bar"]}]}\n```' } }) + '\n' + JSON.stringify({ done: true }) + '\n');
   });
@@ -120,4 +120,12 @@ test('« npx skills add owner/repo » dans un message : MuxAI installe les skill
   const page = await req('POST', '/api/skills', { url: 'npx skills add o/r -s alpha' });
   assert.deepEqual(page.corps.skills.map(k => k.nom), ['alpha'], 'la page Skills prend aussi la commande ou « compte/depot »');
   reponse = '';
+});
+
+test('une description de skill sur plusieurs lignes (« >- » ou « | ») est lue en entier', async () => {
+  const md = '---\nname: plusieurs-lignes\ndescription: >-\n  Première ligne\n  et la suite.\nmetadata:\n  version: 1\n---\nCorps.\n';
+  const k = (await req('POST', '/api/skills', { name: 'SKILL.md', data: Buffer.from(md).toString('base64') })).corps.skills[0];
+  assert.equal(k.description, 'Première ligne et la suite.');
+  const md2 = '---\nname: "barre"\ndescription: |\n  a\n  b\n---\nx';
+  assert.equal((await req('POST', '/api/skills', { name: 'SKILL.md', data: Buffer.from(md2).toString('base64') })).corps.skills[0].description, 'a\nb');
 });

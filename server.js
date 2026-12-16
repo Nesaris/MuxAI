@@ -1530,8 +1530,19 @@ function cheminSkill(p) {
   return p;
 }
 function entete(md) {
-  const m = /^---\s*\n([\s\S]*?)\n---/.exec(md); const out = {};
-  if (m) for (const l of m[1].split('\n')) { const x = /^(\w[\w-]*)\s*:\s*(.*)$/.exec(l); if (x) out[x[1].toLowerCase()] = x[2].replace(/^["']|["']$/g, '').trim(); }
+  const m = /^---\s*\r?\n([\s\S]*?)\r?\n---/.exec(md); const out = {};
+  if (!m) return out;
+  // YAML front matter, the part skills use: key: value, quoted values, and values on several lines
+  // (« description: >- » or « | » then indented lines, or a plain value going on indented).
+  const lignes = m[1].split(/\r?\n/);
+  for (let i = 0; i < lignes.length; i++) {
+    const x = /^(\w[\w-]*)\s*:\s*(.*)$/.exec(lignes[i]); if (!x) continue;
+    let v = x[2].trim(); const suite = [];
+    while (i + 1 < lignes.length && (/^\s+\S/.test(lignes[i + 1]) || !lignes[i + 1].trim())) suite.push(lignes[++i].trim());
+    if (/^[>|][-+]?\d?$/.test(v)) v = v[0] === '|' ? suite.join('\n') : suite.join(' ');
+    else if (suite.length) v = [v, ...suite].join(' ');
+    out[x[1].toLowerCase()] = v.replace(/[ \t]+/g, ' ').trim().replace(/^(["'])([\s\S]*)\1$/, '$2').trim();
+  }
   return out;
 }
 /** Folders holding a SKILL.md, from a list of { path, data } (paths relative to an archive or a repository). */
@@ -1566,6 +1577,12 @@ function enregistrerSkills(liste, user) {
   }
   save(); audit('skill.installé', { noms: faits.map(k => k.nom) });
   return faits.map(skillView);
+}
+// Skills installed before 0.31.2 with a description on several lines showed « >- »: read again from their SKILL.md.
+for (const k of db.skills) {
+  if (!/^[>|][-+]?\d?$/.test(k.description || '')) continue;
+  const e = entete((k.files.find(f => /^SKILL\.md$/i.test(f.path)) || {}).contenu || '');
+  k.description = str(e.description || '', 600);
 }
 const skillView = k => ({ id: k.id, nom: k.nom, titre: k.titre, description: k.description, source: k.source, fichiers: k.files.map(f => f.path), taille: k.files.reduce((n, f) => n + f.contenu.length, 0), updatedAt: k.updatedAt });
 /** A GitHub repository (or a folder of it): its archive in one download from codeload.github.com (no API call, so

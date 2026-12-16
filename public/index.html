@@ -146,7 +146,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 .apercu .ab pre,.apercu .ab .md{width:100%;height:100%;overflow:auto;margin:0;background:var(--bg,#111);color:var(--ink,#eee);border-radius:10px;padding:16px;font:13px/1.5 var(--mono);white-space:pre-wrap}
 .apercu .ab .md{font:15px/1.6 inherit;white-space:normal}
 .apercu .ab p{color:#fff}
-.files{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}.file{display:flex;align-items:center;gap:8px;max-width:100%;border:1px solid var(--line);border-radius:10px;padding:6px 10px;color:inherit;text-decoration:none;font-size:13px}.file:hover{background:var(--hover,rgba(127,127,127,.08))}.file img{width:44px;height:44px;object-fit:cover;border-radius:6px}.ficon{font:600 10px var(--mono);border:1px solid var(--line);border-radius:6px;padding:8px 6px;color:var(--muted)}.fname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px}.fsize{color:var(--muted);font-size:11.5px}.ftile{flex:none;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;color:#6aa3f5;background:rgba(106,163,245,.14)}.ftile svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.file{gap:12px;padding:10px 14px;border-radius:14px}.file .fname{font-weight:600;font-size:14px}
+.files{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}.file{display:flex;align-items:center;gap:8px;max-width:100%;border:1px solid var(--line);border-radius:10px;padding:6px 10px;color:inherit;text-decoration:none;font-size:13px}.file:hover{background:var(--hover,rgba(127,127,127,.08))}.file img{width:44px;height:44px;object-fit:cover;border-radius:6px}.row.pack{cursor:pointer}.row.pack>svg{width:16px;height:16px;color:var(--muted);flex:none}.ficon.pk{display:grid;place-items:center;width:44px;padding:5px 0}.ficon.pk svg{width:18px;height:18px}.packin{padding-left:28px;border-left:1px solid var(--line);margin-left:22px}.ficon{font:600 10px var(--mono);border:1px solid var(--line);border-radius:6px;padding:8px 6px;color:var(--muted)}.fname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px}.fsize{color:var(--muted);font-size:11.5px}.ftile{flex:none;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;color:#6aa3f5;background:rgba(106,163,245,.14)}.ftile svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.file{gap:12px;padding:10px 14px;border-radius:14px}.file .fname{font-weight:600;font-size:14px}
 .tools summary{cursor:pointer;width:fit-content;max-width:100%;border:1px solid var(--line);border-radius:10px;padding:5px 10px;list-style:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tools summary::-webkit-details-marker{display:none}
 .tools ol{margin:6px 0 0;padding:8px 10px 8px 30px;border:1px solid var(--line);border-radius:10px;max-height:220px;overflow:auto;font:12px/1.5 var(--mono)}
@@ -1089,6 +1089,13 @@ function go(view, edit) {
 async function skillsAJour() {
   try { const l = await api('GET', '/api/skills'); if (JSON.stringify(l) === JSON.stringify(S.skills)) return; S.skills = l; if (S.view === 'skills') renderMain(); } catch {}
 }
+/* Skills installed together (one GitHub repository, one archive) make one folder: « emilkowalski/skills · 22 skills ». */
+function groupesSkills() {
+  const cle = k => { const m = /^https:\/\/github\.com\/([^/]+\/[^/]+)/.exec(k.source || ''); return m ? m[1] : k.source || ''; };
+  const par = new Map();
+  for (const k of S.skills) { const c = cle(k); if (!par.has(c)) par.set(c, []); par.get(c).push(k); }
+  return [...par].map(([cle2, skills]) => (skills.length > 1 && cle2 ? { cle: cle2, nom: cle2.replace(/\.(zip|skill)$/i, ''), skills } : null) || skills.map(k => ({ skill: k }))).flat();
+}
 /* Leaving an incognito chat erases it (the server erases forgotten ones after a day). */
 function quitterIncognito(versId) {
   const c = S.cur && S.cur.conv;
@@ -1315,8 +1322,20 @@ function plusPage(vue) {
   }
   if (vue === 'skills') {
     const sk = skillsDuFil();
-    return [entete('Skills'), ...S.skills.map(x => coche(sk.includes(x.id), null, x.titre, '', () => regler('skillIds', sk.includes(x.id) ? sk.filter(i => i !== x.id) : [...sk, x.id]))),
+    const un = x => coche(sk.includes(x.id), null, x.titre, '', () => regler('skillIds', sk.includes(x.id) ? sk.filter(i => i !== x.id) : [...sk, x.id]));
+    return [entete('Skills'), ...groupesSkills().map(g => g.skill ? un(g.skill)
+      : h('button', { class: 'item', type: 'button', onclick: e => { e.stopPropagation(); openAgentMenu($('[data-plus]'), true, 'pack:' + g.cle); } }, icon('folder'),
+        h('span', {}, g.nom, h('small', {}, `${g.skills.filter(x => sk.includes(x.id)).length} / ${g.skills.length} activés`)), icon('right'))),
       !S.skills.length && h('div', { class: 'pnote' }, 'Aucun skill installé.'), h('hr'), gerer(S.skills.length ? 'Gérer les skills…' : 'Installer un skill…', 'skills')];
+  }
+  if (vue && vue.startsWith('pack:')) {
+    // One folder of skills: each one, or all of them at once.
+    const sk = skillsDuFil(), g = groupesSkills().find(x => x.cle === vue.slice(5));
+    if (!g) return plusPage('skills');
+    const ids = g.skills.map(x => x.id), tous = ids.every(i => sk.includes(i));
+    return [h('div', { class: 'phead' }, h('button', { class: 'pback', type: 'button', 'aria-label': 'Retour', onclick: e => { e.stopPropagation(); openAgentMenu($('[data-plus]'), true, 'skills'); } }, icon('left')), h('b', {}, g.nom)),
+      coche(tous, null, tous ? 'Tout désactiver' : 'Tout activer', `${g.skills.length} skills`, () => regler('skillIds', tous ? sk.filter(i => !ids.includes(i)) : [...sk, ...ids.filter(i => !sk.includes(i))])),
+      h('hr'), ...g.skills.map(x => coche(sk.includes(x.id), null, x.titre, '', () => regler('skillIds', sk.includes(x.id) ? sk.filter(i => i !== x.id) : [...sk, x.id])))];
   }
   if (vue === 'mcp') {
     // Connectors (MCP tools): the ones of this AI ticked per conversation; the others of the catalogue one tap away (admins).
@@ -3035,11 +3054,23 @@ const pages = {
     const fic = h('button', { class: 'btn', type: 'button', onclick: () => {
       const i = h('input', { type: 'file', accept: '.md,.zip,.skill', style: 'display:none', onchange: async () => { const f = i.files[0]; i.remove(); if (f) install({ name: f.name, data: await enBase64(f) }, fic); } });
       document.body.append(i); i.click(); } }, 'Depuis un fichier');
+    const retirer = async ids => { try { for (const id of ids) await api('DELETE', '/api/skills/' + id); } catch (e) { toast(e.message); } S.packRetrait = null; await reload(); renderMain(); };
+    const ligne = k => row(h('span', { class: 'ficon' }, 'SKILL'), k.titre, k.description || k.source, isAdmin() && ib('trash', 'Retirer ' + k.titre, () => retirer([k.id]), 'sm'));
+    S.packsOuverts = S.packsOuverts || new Set();
+    // A folder: one line (name, how many skills), opened with a tap; removing it all asks a second tap.
+    const dossier = g => {
+      const ouvert = S.packsOuverts.has(g.cle), confirme = S.packRetrait === g.cle;
+      const tete = h('div', { class: 'row pack', role: 'button', tabindex: '0', 'aria-expanded': String(ouvert), onclick: e => { if (e.target.closest('.ib,.btn')) return; ouvert ? S.packsOuverts.delete(g.cle) : S.packsOuverts.add(g.cle); renderMain(); } },
+        h('span', { class: 'ficon pk' }, icon('folder')), h('span', { class: 'n' }, h('div', {}, g.nom), h('small', {}, `${g.skills.length} skills`)),
+        isAdmin() && (confirme ? h('button', { class: 'btn sm danger', type: 'button', onclick: () => retirer(g.skills.map(k => k.id)) }, `Retirer les ${g.skills.length} ?`)
+          : ib('trash', 'Retirer ' + g.nom, () => { S.packRetrait = g.cle; renderMain(); }, 'sm')),
+        icon(ouvert ? 'down' : 'right'));
+      return [tete, ouvert && h('div', { class: 'packin' }, g.skills.map(k => ligne(k)))];
+    };
     return [
       h('p', {}, 'Un skill apprend à l’IA une façon de faire (audit, rédaction, procédure…). Installe-le depuis un lien GitHub, « compte/depot », la commande « npx skills add … » ou un fichier (SKILL.md, .zip, .skill), puis choisis-le dans une conversation avec le bouton +. La commande marche aussi écrite dans le chat : MuxAI installe les skills et l’IA te le confirme.'),
       isAdmin() && h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 22px' }, lien, ok, fic),
-      S.skills.length ? S.skills.map(k => row(h('span', { class: 'ficon' }, 'SKILL'), k.titre, k.description || k.source,
-        isAdmin() && ib('trash', 'Retirer ' + k.titre, async () => { try { await api('DELETE', '/api/skills/' + k.id); await reload(); renderMain(); } catch (e) { toast(e.message); } }, 'sm')))
+      S.skills.length ? groupesSkills().map(g => g.skill ? ligne(g.skill) : dossier(g))
         : h('p', { class: 'muted' }, 'Aucun skill installé.'),
     ];
   },

@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.31.2",
+    "date": "2026-12-16",
+    "points": [
+      "A skill whose description is written on several lines (« description: >- ») shows its whole description instead of « >- ». Skills already installed are fixed when MuxAI starts.",
+      "Skills installed together (one GitHub repository or one archive) make one folder, in the Skills page and in the + menu of a conversation: open it to see them, tick all of them at once or one by one, or remove the whole folder."
+    ]
+  },
+  {
     "version": "0.31.1",
     "date": "2026-12-16",
     "points": [
