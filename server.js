@@ -861,19 +861,41 @@ async function executerOutil(job, outils, nom, args) {
   try { return couper(await o.run(args), OUTIL_SORTIE + 2000); }
   catch (e) { if (job.signal && job.signal.aborted) throw e; return 'Error: ' + String(e.message || e).slice(0, 500); }
 }
+/* Small models forget a file joined many messages ago, or trust their own earlier « I cannot read it »: the last
+   message reminds them, each time, which files the conversation holds and how to read them. Without tools, a file
+   whose content no longer fits is named, so the model asks for it again instead of inventing it. */
+function rappelPieces(job, messages, avecOutils) {
+  if (!job.conv || !job.conv.id) return messages;
+  let liste; try { liste = piecesJointes(job.conv); } catch { return messages; }
+  const k = messages.map(m => m.role).lastIndexOf('user');
+  if (!liste.length || k < 0) return messages;
+  const noms = liste.map(f => f.name).slice(0, 20), dernier = String(messages[k].content || '');
+  let note = '';
+  if (avecOutils) note = `[MuxAI: files joined to this conversation: ${noms.join(', ')}. You can read them now with the read_file tool (name, and path for a file inside a .zip). If you said earlier that you could not read them, that was wrong: read them before answering about them, and never invent their content.]`;
+  else {
+    const absents = noms.filter(n => !dernier.includes(`[Attached file: ${n}`) && !messages.some(m => m.role === 'user' && String(m.content || '').includes(`[Attached file: ${n}`) && !/cut by MuxAI/.test(String(m.content))));
+    if (absents.length) note = `[MuxAI: ${absents.join(', ')} ${absents.length > 1 ? 'were' : 'was'} joined earlier in this conversation, but ${absents.length > 1 ? 'their' : 'its'} content no longer fits in what this model can read. Never describe or change ${absents.length > 1 ? 'them' : 'it'} from memory: ask the user to join ${absents.length > 1 ? 'them' : 'it'} again in their next message.]`;
+  }
+  if (!note) return messages;
+  const out = messages.slice();
+  out[k] = { ...out[k], content: dernier + '\n\n' + note };
+  return out;
+}
 const refuseOutils = t => /tool|function/i.test(t) && /support|not allowed|unsupported|unknown|invalid|unrecognized/i.test(t);
 const NOTE_SANS_OUTILS = '\n\n[MuxAI: this model cannot call tools. Ignore the tools listed above: you have no internet access, no shell and no tool calls. Files are still given as ```file: blocks.]';
 const drivers = {
   async ollama(job) {
     if (!job.model) throw new Error('Pick a model for this connector');
     let outils = outilsPour(job), messages = ajusterOllama(chatMessages(job)), ecrit = false, coupure = false;
+    const base = messages;
+    messages = rappelPieces(job, base, outils.length > 0);
     for (let tour = 0; ; tour++) {
       const avec = outils.length > 0 && tour < OUTILS_TOURS, ctx = contexteOllama(messages);
       const r = await fetch(baseUrl(job.provider) + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders(job.provider) }, body: JSON.stringify({ model: job.model, messages, stream: true, ...(avec ? { tools: outils.map(o => o.schema) } : {}), ...(ctx ? { options: { num_ctx: ctx } } : {}) }), signal: job.signal });
       if (!r.ok) {
         const e = await failText(r, 'Ollama');
         // A model without tool support: asked again without them, and remembered.
-        if (avec && r.status === 400 && refuseOutils(e.message)) { sansOutils.add(outilsCle(job)); outils = []; if (messages[0] && messages[0].role === 'system') messages[0] = { ...messages[0], content: messages[0].content + NOTE_SANS_OUTILS }; tour--; continue; }
+        if (avec && r.status === 400 && refuseOutils(e.message)) { sansOutils.add(outilsCle(job)); outils = []; messages = rappelPieces(job, base, false); if (messages[0] && messages[0].role === 'system') messages[0] = { ...messages[0], content: messages[0].content + NOTE_SANS_OUTILS }; tour--; continue; }
         throw e;
       }
       let texte = '';
@@ -898,12 +920,14 @@ const drivers = {
   async openai(job) {
     if (!job.model) throw new Error('Pick a model for this connector');
     let outils = outilsPour(job), messages = chatMessages(job), ecrit = false, coupure = false;
+    const base = messages;
+    messages = rappelPieces(job, base, outils.length > 0);
     for (let tour = 0; ; tour++) {
       const avec = outils.length > 0 && tour < OUTILS_TOURS;
       const r = await fetch(baseUrl(job.provider) + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders(job.provider) }, body: JSON.stringify({ model: job.model, messages, stream: true, ...(avec ? { tools: outils.map(o => o.schema) } : {}) }), signal: job.signal });
       if (!r.ok) {
         const e = await failText(r, job.provider.name);
-        if (avec && [400, 404, 422].includes(r.status) && refuseOutils(e.message)) { sansOutils.add(outilsCle(job)); outils = []; if (messages[0] && messages[0].role === 'system') messages[0] = { ...messages[0], content: messages[0].content + NOTE_SANS_OUTILS }; tour--; continue; }
+        if (avec && [400, 404, 422].includes(r.status) && refuseOutils(e.message)) { sansOutils.add(outilsCle(job)); outils = []; messages = rappelPieces(job, base, false); if (messages[0] && messages[0].role === 'system') messages[0] = { ...messages[0], content: messages[0].content + NOTE_SANS_OUTILS }; tour--; continue; }
         throw e;
       }
       let texte = '';

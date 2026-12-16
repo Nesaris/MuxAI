@@ -4,7 +4,8 @@
     "date": "2026-12-15",
     "points": [
       "While an answer is being written you can select its text, and the Copy button of a code block works: the answer is updated in place instead of being redrawn at every word.",
-      "Scrolling up during an answer stays where you put it: the chat no longer pulls you back to the bottom; scroll down to the end to follow the answer again."
+      "Scrolling up during an answer stays where you put it: the chat no longer pulls you back to the bottom; scroll down to the end to follow the answer again.",
+      "Ollama and API models are reminded, in every message, of the files joined earlier in the conversation and that they can read them: they no longer answer that they cannot see a zip you sent a while ago. Without tools, a file that no longer fits is named so the model asks for it again instead of inventing it."
     ]
   },
   {

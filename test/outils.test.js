@@ -130,6 +130,8 @@ test('read_file : un zip joint plus tôt se relit fichier par fichier, même hor
   requetes = []; script = [{ tools: [['read_file', {}], ['read_file', { name: 'Cineva.zip' }], ['read_file', { name: 'cineva.zip', path: 'cineva/server.py' }], ['read_file', { name: 'Cineva.zip', path: 'cineva/logo.png' }], ['read_file', { name: 'absent.txt' }]] }, { content: 'lu' }];
   await envoyer(conv, { content: 'relis server.py' });
   const r = resultats(requetes[1]);
+  // The last message reminds the model of the joined files and of read_file, even though it said it could not.
+  assert.match(requetes[0].messages.at(-1).content, /^relis server\.py\n\n\[MuxAI: files joined to this conversation: Cineva\.zip\. You can read them now with the read_file tool/);
   assert.match(r[0], /- Cineva\.zip \(\d+ bytes\)/);
   assert.match(r[1], /holds 3 files[\s\S]*cineva\/server\.py/);
   assert.match(r[2], /print\("serveur"\)/);

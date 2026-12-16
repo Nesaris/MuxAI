@@ -274,3 +274,4 @@ No control changes status. The gitleaks check of 0.24.0 stopped on `test/publica
 
 - The answer being written is patched node by node (text, attributes, children) from the same escaped Markdown rendering as before; no new HTML source, no `innerHTML` from the stream beyond what `md()` already produced.
 - The chat only listens to the reader's own scroll gestures (wheel, touch, keys, pointer) to stop following the answer; nothing else changed.
+- Ollama and API requests get a reminder appended to the last user message: the names of the files joined to the conversation (at most 20) and how to read them with `read_file`. Only names are added; file contents still come only from `read_file`, which reads the conversation's own stored files.
