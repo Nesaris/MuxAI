@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # MuxAI : Node seul, aucune dépendance npm. L'image de base est épinglée par
 # empreinte (index multi-architecture amd64 + arm64).
-ARG NODE_IMAGE=node:24.22.3-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54
+ARG NODE_IMAGE=node:24.24.0-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8
 # Étape 1 : npm installe les CLI pilotés par MuxAI. npm, et ce qu'il embarque,
 # restent dans cette étape : l'image finale n'en reçoit que les CLI.
 FROM ${NODE_IMAGE} AS cli

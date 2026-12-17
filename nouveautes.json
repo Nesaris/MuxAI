@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.33.2",
+    "date": "2026-12-17",
+    "points": [
+      "Security: the image now runs on Node.js 24.24.0, which fixes four high-severity flaws of Node.js 24.22.3. Nothing else changes; 0.33.1 brings the reply, attachment and design preview fixes."
+    ]
+  },
+  {
     "version": "0.33.1",
     "date": "2026-12-16",
     "points": [
