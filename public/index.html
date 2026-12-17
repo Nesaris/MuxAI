@@ -502,6 +502,136 @@ code.inl{font:13px var(--mono);background:#1a1a1a;border-radius:5px;padding:2px 
 /* Faible hauteur (téléphone en paysage) */
 @media (max-height:480px){.home{padding-bottom:12px;place-items:start center;padding-top:8px}.home h2{font-size:20px;margin-bottom:12px}.bar{height:44px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
+/* Visual blocks of the answers */
+.viz{margin:14px 0;border:1px solid var(--line);border-radius:14px;background:var(--side);padding:14px 16px;position:relative;font-size:14px}
+.viz.viz-cards{background:none;border:0;padding:0}
+.viz .vt{font-size:15px;font-weight:600;color:var(--text);margin:0 0 12px}
+.viz .vh{display:flex;align-items:center;gap:10px;margin:0 0 12px;flex-wrap:wrap}
+.viz .vhx{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1}
+.viz .vhx b{font-weight:600;font-size:14.5px}
+.viz small{color:var(--muted);font-size:12.5px}
+.viz p{margin:8px 0 0;line-height:1.5}
+.vi{flex:none;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;border:1.5px solid #4a4a4a;box-sizing:border-box}
+.vi svg{width:12px;height:12px;fill:none;stroke:#0b0b0b;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
+.vi.v-ok{background:var(--ok);border-color:var(--ok)}.vi.v-bad{background:var(--bad);border-color:var(--bad)}.vi.v-warn{background:var(--warn);border-color:var(--warn)}.vi.v-info{background:var(--blue);border-color:var(--blue)}
+.vi.v-skip{border-color:#3a3a3a;background:#262626}.vi.v-skip svg{stroke:var(--muted)}
+.vi.v-run{border-color:#2c3b4f}.vi.v-run svg{width:18px;height:18px;margin:-1.5px;stroke:var(--blue);stroke-width:3;stroke-dasharray:18 60;animation:vTourne .9s linear infinite}
+.vc-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.vc{border:1px solid var(--line);border-radius:12px;background:var(--side);padding:12px 14px;display:flex;flex-direction:column;gap:6px;min-width:0;transition:border-color .2s,transform .2s}
+.vc:hover{border-color:#3a3a3a;transform:translateY(-1px)}
+.vc.t-ok{--vt:var(--ok)}.vc.t-warn{--vt:var(--warn)}.vc.t-bad{--vt:var(--bad)}.vc.t-info,.vc.t-run{--vt:var(--blue)}.vc.t-todo,.vc.t-skip{--vt:#6b6b6b}
+.vc-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:12.5px;color:var(--muted)}
+.vc-h>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vc[class*=" t-"] .vc-h>span:first-child::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--vt);margin-right:7px;vertical-align:1px}
+.vc-tr{flex:none;font-variant-numeric:tabular-nums;color:var(--text)}
+.vc-v{font-size:24px;font-weight:600;letter-spacing:-.01em;font-variant-numeric:tabular-nums;line-height:1.15;overflow-wrap:anywhere}
+.vc-d{font-size:12.5px;color:var(--muted)}
+.vc-p{height:4px;border-radius:2px;background:#262626;overflow:hidden;margin-top:2px}
+.vc-p i{display:block;height:100%;width:var(--p);border-radius:2px;background:var(--vt,var(--blue))}
+.vring{width:38px;height:38px;flex:none;transform:rotate(-90deg)}
+.vring circle{fill:none;stroke:#262626;stroke-width:4}
+.vring .on{stroke:var(--ok);stroke-linecap:round;stroke-dasharray:var(--c);stroke-dashoffset:var(--o)}
+.vchip{font-size:12px;padding:2px 9px;border-radius:999px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.vchip.v-run{color:var(--blue)}.vchip.v-bad{color:var(--bad)}.vchip.v-warn{color:var(--warn)}
+.vtk{list-style:none;margin:0;padding:0}
+.vtk li{display:flex;align-items:flex-start;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
+.vtk li>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.vtk .vi{margin-top:1px}.vtk li.s-ok .vl,.vtk li.s-skip .vl{color:var(--muted)}.vtk li.s-run .vl{font-weight:600}.vtk li.s-bad .vl{color:var(--bad)}
+.vown{font-size:12px;color:var(--muted);white-space:nowrap}
+.vpl{display:flex;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}
+.vst{flex:1 0 150px;max-width:260px;min-width:0}
+.vst-h{display:flex;align-items:center;gap:8px;font-weight:600;font-size:13.5px}
+.vst-h span{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vst-h::after{content:"";flex:1;height:2px;min-width:14px;margin-right:8px;background:#2c2c2c;border-radius:1px}
+.vst:last-child .vst-h::after{display:none}
+.vst.s-ok .vst-h::after{background:#2b5b43}
+.vst.s-run .vst-h::after{background:repeating-linear-gradient(90deg,var(--blue) 0 6px,transparent 6px 12px);background-size:24px 2px;animation:vMarche .8s linear infinite}
+.vst>small{display:block;margin:2px 0 8px 26px}
+.vst.s-bad>small{color:var(--bad)}.vst.s-run>small{color:var(--blue)}
+@media(max-width:640px){.vpl{flex-direction:column;overflow:visible}.vst{flex:none;max-width:none;position:relative;padding-bottom:4px}.vst-h::after{display:none}.vst:not(:last-child)::before{content:"";position:absolute;left:8px;top:24px;bottom:2px;width:2px;border-radius:1px;background:#2c2c2c}.vst.s-ok:not(:last-child)::before{background:#2b5b43}.vst.s-run:not(:last-child)::before{background:var(--blue);opacity:.5}}
+.vjob{display:flex;align-items:center;gap:7px;margin:0 12px 6px 26px;font-size:12.5px;color:var(--muted);min-width:0}
+.vjob .vi{width:14px;height:14px}.vjob .vi svg{width:9px;height:9px}.vjob .vi.v-run svg{width:14px;height:14px}
+.vjob>span:not(.vi){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vlien{font-size:13px;color:var(--blue);text-decoration:none;border:1px solid var(--line);border-radius:8px;padding:4px 10px}.vlien:hover{background:var(--hover)}
+.vtl{list-style:none;margin:0;padding:0}
+.vtl li{display:grid;grid-template-columns:12px auto 1fr;gap:2px 12px;align-items:baseline;position:relative;padding:0 0 14px}
+.vtl li:last-child{padding:0}
+.vtl li>i{width:10px;height:10px;border-radius:50%;background:var(--vt,#6b6b6b);box-shadow:0 0 0 3px var(--side);position:relative;z-index:1;align-self:start;margin-top:5px}
+.vtl li:not(:last-child)::before{content:"";position:absolute;left:4px;top:15px;bottom:-1px;width:2px;background:#2a2a2a}
+.vtl li.s-ok{--vt:var(--ok)}.vtl li.s-bad{--vt:var(--bad)}.vtl li.s-warn{--vt:var(--warn)}.vtl li.s-info,.vtl li.s-run{--vt:var(--blue)}
+.vtl li.s-run>i{animation:vPouls 1.6s ease-out infinite}
+.vtl time{font:12px var(--mono);color:var(--muted);white-space:nowrap}.vtl time:empty{display:none}
+.vtl li:has(time:empty)>div{grid-column:2/4}
+.vtl li>div{display:flex;flex-direction:column;gap:2px;min-width:0}.vtl b{font-weight:600}
+.vzb{display:flex;gap:4px;margin-left:auto}
+.vzk{flex:none;width:30px;height:30px;border-radius:8px;border:1px solid var(--line);display:grid;place-items:center;color:var(--muted)}
+.vzk:hover{background:var(--hover);color:var(--text)}
+.vzk svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.vd-c{border-radius:10px;overflow:hidden;background:#070707;border:1px solid var(--line);display:flex;justify-content:center}
+.vd-s{display:block;width:100%;height:auto;max-height:560px;cursor:grab;user-select:none;-webkit-user-select:none}
+.vd-s.tire{cursor:grabbing}
+.ve path{fill:none;stroke:#4a4a4a;stroke-width:1.5;transition:stroke .2s}
+.ve.flow path,.ve.hl path{stroke-dasharray:5 5;animation:vFlux .9s linear infinite}
+.ve.hl path{stroke:#9bc4f5}
+.vel{font-size:10.5px;fill:var(--muted);text-anchor:middle;paint-order:stroke;stroke:#070707;stroke-width:4px;stroke-linejoin:round}
+.vn{cursor:pointer;outline:0}
+.vn,.ve{transition:opacity .2s}
+.vn rect{fill:#151515;stroke:#303030;stroke-width:1;transition:stroke .2s,fill .2s}
+.vn:hover rect,.vn:focus-visible rect,.vn.hl rect{stroke:var(--c)}
+.vn.sel rect{stroke:var(--c);stroke-width:2;fill:#1c1c1c}
+.vn text{font-size:12.5px;fill:var(--text)}
+.vn .vn-g{fill:var(--c)}
+.vn .vn-s{stroke:#151515;stroke-width:2}.vn .s-ok{fill:var(--ok)}.vn .s-bad{fill:var(--bad)}.vn .s-warn{fill:var(--warn)}.vn .s-run,.vn .s-info{fill:var(--blue)}.vn .s-todo,.vn .s-skip{fill:#6b6b6b}
+.vn .s-bad{animation:vClign 1.4s ease-in-out infinite}
+.foc .vn:not(.hl){opacity:.3}.foc .ve:not(.hl){opacity:.12}
+.vd-p{margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.vd-p .vh{margin:0}
+.vd-l{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.vd-l button{font-size:12.5px;border:1px solid var(--line);border-radius:999px;padding:4px 11px;color:var(--text)}.vd-l button:hover{background:var(--hover)}
+.vlg{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:10px;font-size:12.5px;color:var(--muted)}
+.vlg span{display:inline-flex;align-items:center;gap:6px}.vlg i{width:9px;height:9px;border-radius:50%;background:var(--c);flex:none}.vlg b{color:var(--text);font-weight:600}
+.viz.plein{position:fixed;inset:12px;z-index:95;margin:0;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.7)}
+.viz.plein .vd-c{flex:1;min-height:0}.viz.plein .vd-s{height:100%;max-height:none;max-width:none!important;touch-action:none}
+.viz.plein .vd-p{position:absolute;right:28px;bottom:28px;width:min(360px,calc(100% - 56px));background:var(--side);max-height:50%;overflow:auto}
+.vch{position:relative}
+.vch svg{display:block;width:100%;height:auto;overflow:visible}.vch svg [hidden]{display:none}
+.vd-s,.vch svg{stroke:none;stroke-width:1}
+.vch .ax{font-size:11px;fill:var(--muted)}.vch .dl{fill:var(--text)}
+.vch .tot{font-size:22px;font-weight:600;fill:var(--text)}
+.vch .gr{stroke:#242424;stroke-width:1}.vch .gr.zero{stroke:#3a3a3a}
+.vch .bh{fill:rgba(255,255,255,.05)}.vch .cx{stroke:#5a5a5a;stroke-dasharray:3 3}
+.vch .ln{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:0}
+.vch .aire{opacity:.1}
+.vch .hd circle{stroke:var(--side);stroke-width:2}
+.vch .seg{stroke:var(--side);stroke-width:2;transition:opacity .2s}.vch .seg.pale{opacity:.35}
+.vtip{position:absolute;pointer-events:none;background:#1a1a1a;border:1px solid #333;border-radius:8px;padding:6px 10px;font-size:12px;white-space:nowrap;z-index:2;box-shadow:0 6px 18px rgba(0,0,0,.5);display:flex;flex-direction:column;gap:2px}
+.vtip[hidden]{display:none}
+.vtip span{display:flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}.vtip i{width:8px;height:8px;border-radius:50%;background:var(--c)}
+.vtab{margin-top:8px}.vtab summary{cursor:pointer;color:var(--muted);font-size:12.5px;width:fit-content}.vtab .tbl{margin:8px 0 0}
+.viz-att{margin:14px 0;border:1px dashed var(--line);border-radius:14px;padding:14px 16px;color:var(--muted);font-size:13px;display:flex;align-items:center;gap:10px}
+.viz-att i{width:14px;height:14px;border-radius:50%;border:2px solid #2c3b4f;border-top-color:var(--blue);animation:vTourne .8s linear infinite}
+/* entrance, only the first time a block is seen */
+.viz:not(.vu) .vc,.viz:not(.vu) .vtk li,.viz:not(.vu) .vst,.viz:not(.vu) .vtl li{animation:vIn .45s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(var(--i,0)*60ms)}
+.viz:not(.vu) .vc-p i{animation:vBarre .9s .2s cubic-bezier(.2,.7,.2,1) both}
+.viz:not(.vu) .vring .on{animation:vRing 1s .1s cubic-bezier(.2,.7,.2,1) both}
+.viz:not(.vu) .vn{animation:vApp .4s both;animation-delay:calc(var(--i,0)*30ms)}
+.viz:not(.vu) .vch .bar{transform-box:fill-box;transform-origin:50% 100%;animation:vPousse .6s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(var(--i,0)*25ms)}
+.viz:not(.vu) .vch .bar.neg{transform-origin:50% 0}
+.viz:not(.vu) .vch .ln{animation:vTrace 1.1s ease-out both}
+.viz:not(.vu) .vch .seg,.viz:not(.vu) .vch .aire{animation:vApp .5s both;animation-delay:calc(var(--i,0)*60ms)}
+@keyframes vIn{from{opacity:0;transform:translateY(6px)}}
+@keyframes vApp{from{opacity:0}}
+@keyframes vBarre{from{width:0}}
+@keyframes vRing{from{stroke-dashoffset:var(--c)}}
+@keyframes vTourne{to{transform:rotate(360deg)}}
+@keyframes vFlux{to{stroke-dashoffset:-10}}
+@keyframes vMarche{to{background-position:24px 0}}
+@keyframes vPousse{from{transform:scaleY(0)}}
+@keyframes vTrace{from{stroke-dashoffset:1}}
+@keyframes vPouls{0%{box-shadow:0 0 0 3px var(--side),0 0 0 3px rgba(122,183,255,.5)}100%{box-shadow:0 0 0 3px var(--side),0 0 0 10px rgba(122,183,255,0)}}
+@keyframes vClign{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.viz *,.viz-att *{animation:none!important;transition:none!important}}
+@media (max-width:640px){.vc-g{grid-template-columns:repeat(2,minmax(0,1fr))}.vc-v{font-size:21px}.viz{padding:12px}}
 </style>
 </head>
 <body>
@@ -750,7 +880,10 @@ function blocs(L, depth) {
       const marge = m[1].length, fermeture = new RegExp('^\\s*' + (m[2][0] === '`' ? '`' : '~') + '{' + m[2].length + ',}\\s*$');
       const buf = []; i++;
       while (i < L.length && !fermeture.test(L[i])) buf.push(dedent(L[i++], marge));
+      const ferme = i < L.length;
       i++;
+      const vz = VIZ.has(m[3]) && vizBloc(m[3], buf.join('\n'), ferme);
+      if (vz) { out.push({ t: 'viz', h: vz }); continue; }
       out.push({ t: 'code', h: `<pre>${m[3] ? `<span class="lang">${esc(m[3])}</span>` : ''}<button class="copy" type="button">Copier</button><code>${esc(buf.join('\n'))}</code></pre>` });
       continue;
     }
@@ -831,6 +964,373 @@ function blocs(L, depth) {
 }
 const rendre = b => b.map(x => x.h).join('');
 function md(src, depth = 0) { return rendre(blocs(String(src).replace(/\r|\u0000/g, '').split('\n'), depth)); }
+
+/* ───────── Visual blocks: an AI answers with ```cards, ```diagram, ```tasks, ```pipeline, ```chart or ```timeline
+   (JSON); the chat draws them. Built as text here, made interactive once on screen (vizPret). ───────── */
+const VIZ = new Set(['cards', 'diagram', 'tasks', 'pipeline', 'chart', 'timeline']);
+// Categorical colours, fixed order (validated for colour-blind readers on a dark surface).
+const VIZ_C = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
+const vizCle = s => { let x = 5381; for (let i = 0; i < s.length; i++) x = Math.imul(x, 33) ^ s.charCodeAt(i); return (x >>> 0).toString(36); };
+const vtx = (x, n = 200) => esc(String(x == null ? '' : x).replace(/\s+/g, ' ').trim().slice(0, n));
+const vtab = (v, n = 40) => (Array.isArray(v) ? v : []).filter(x => x != null).slice(0, n);
+function vEtat(s) {
+  s = String(s || '').toLowerCase().replace(/[\s-]+/g, '_');
+  if (/^(done|success|succeeded|passed|ok|completed?|good|green|up|healthy|online|fait|termin|réussi|reussi)/.test(s)) return 'ok';
+  if (/^(running|in_progress|active|started|doing|building|deploying|en_cours)/.test(s)) return 'run';
+  if (/^(fail|error|bad|broken|red|critical|down|offline|échec|echec|ko)/.test(s)) return 'bad';
+  if (/^(warn|blocked|degraded|unstable|attention)/.test(s)) return 'warn';
+  if (/^(skip|cancel|ignored|neutral|disabled)/.test(s)) return 'skip';
+  if (/^info/.test(s)) return 'info';
+  return 'todo';
+}
+const V_LIB = { ok: 'Terminé', run: 'En cours', bad: 'Échec', warn: 'Attention', skip: 'Ignoré', todo: 'À faire', info: 'Info' };
+const V_PIPE = { ok: 'Réussi', run: 'En cours', bad: 'Échec', warn: 'Attention', skip: 'Ignoré', todo: 'En attente', info: 'Info' };
+const V_NOEUD = { ok: 'Opérationnel', run: 'Actif', bad: 'En panne', warn: 'Dégradé', skip: 'Inactif', todo: 'Inconnu', info: 'Info' };
+const V_IC = { ok: 'M5 12.5l4.2 4.2L19 7', bad: 'M7.5 7.5l9 9M16.5 7.5l-9 9', warn: 'M12 6.5v7M12 17v.5', skip: 'M7 12h10', info: 'M12 10.5v7M12 6.5v.5' };
+const vIcone = (e, lib = V_LIB) => `<span class="vi v-${e}" role="img" aria-label="${lib[e]}">${e === 'run' ? '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></svg>' : V_IC[e] ? `<svg viewBox="0 0 24 24"><path d="${V_IC[e]}"/></svg>` : ''}</span>`;
+const V_BTN = { in: 'M12 6v12M6 12h12', out: 'M6 12h12', reset: 'M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4', plein: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', x: 'M6 6l12 12M18 6L6 18' };
+const vBouton = (k, lib) => `<button type="button" class="vzk" data-z="${k}" aria-label="${lib}" title="${lib}"><svg viewBox="0 0 24 24"><path d="${V_BTN[k]}"/></svg></button>`;
+const vNombre = v => Number.isFinite(v) ? v.toLocaleString('fr-FR', { maximumFractionDigits: Math.abs(v) < 10 ? 2 : Math.abs(v) < 1000 ? 1 : 0 }) : '—';
+
+const VIZ_R = {
+  cards(j) {
+    const l = vtab(Array.isArray(j) ? j : j.cards || j.items, 8); if (!l.length) return null;
+    return (j.title ? `<div class="vt">${vtx(j.title, 100)}</div>` : '') + '<div class="vc-g">' + l.map((c, i) => {
+      const t = c.tone || c.status ? vEtat(c.tone || c.status) : '', p = Number(c.progress), tr = c.trend == null ? '' : String(c.trend).trim();
+      const fl = /^[-−↓]/.test(tr) ? '↓ ' : /^[+↑]/.test(tr) ? '↑ ' : '';
+      return `<div class="vc${t ? ' t-' + t : ''}" style="--i:${i}"><div class="vc-h"><span>${vtx(c.title || c.label, 60)}</span>${tr ? `<span class="vc-tr">${fl}${vtx(tr.replace(/^[-−+↑↓]\s*/, ''), 20)}</span>` : ''}</div>`
+        + `<div class="vc-v" data-v="${vtx(c.value, 40)}">${vtx(c.value, 40)}</div>`
+        + (c.progress != null && Number.isFinite(p) ? `<div class="vc-p"><i style="--p:${Math.max(0, Math.min(100, p))}%"></i></div>` : '')
+        + (c.detail ? `<div class="vc-d">${vtx(c.detail, 140)}</div>` : '') + '</div>';
+    }).join('') + '</div>';
+  },
+  tasks(j) {
+    const l = vtab(Array.isArray(j) ? j : j.tasks || j.items || j.steps, 30); if (!l.length) return null;
+    const e = l.map(t => vEtat(t.status)), n = e.filter(x => x === 'ok').length, tot = e.filter(x => x !== 'skip').length || 1, pc = Math.round(n / tot * 100), C = 2 * Math.PI * 15;
+    const compte = ['run', 'bad', 'warn'].filter(k => e.includes(k)).map(k => `<span class="vchip v-${k}">${e.filter(x => x === k).length} ${V_LIB[k].toLowerCase()}</span>`).join('');
+    return `<div class="vh"><svg class="vring" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="15"/><circle class="on" cx="18" cy="18" r="15" style="--c:${C.toFixed(1)};--o:${(C * (1 - pc / 100)).toFixed(1)}"/></svg>`
+      + `<div class="vhx"><b>${vtx(j.title || 'Tâches', 100)}</b><small>${n}/${tot} terminée${n > 1 ? 's' : ''} · ${pc} %</small></div>${compte}</div><ol class="vtk">`
+      + l.map((t, i) => { const p = Number(t.progress);
+        return `<li class="s-${e[i]}" style="--i:${i}">${vIcone(e[i])}<div><span class="vl">${vtx(t.label || t.title || t.name, 160)}</span>${t.detail ? `<small>${vtx(t.detail, 240)}</small>` : ''}`
+          + (e[i] === 'run' && t.progress != null && Number.isFinite(p) ? `<div class="vc-p"><i style="--p:${Math.max(0, Math.min(100, p))}%"></i></div>` : '') + `</div>${t.owner ? `<span class="vown">${vtx(t.owner, 30)}</span>` : ''}</li>`; }).join('') + '</ol>';
+  },
+  pipeline(j) {
+    const l = vtab(Array.isArray(j) ? j : j.stages || j.steps || j.jobs, 12); if (!l.length) return null;
+    const e = l.map(s => vEtat(s.status || s.conclusion));
+    const g = j.status ? vEtat(j.status) : e.includes('bad') ? 'bad' : e.includes('run') ? 'run' : e.includes('warn') ? 'warn' : e.every(x => x === 'ok' || x === 'skip') ? 'ok' : 'todo';
+    let url = ''; try { const u = new URL(String(j.url || '')); if (u.protocol === 'https:') url = u.href; } catch {}
+    return `<div class="vh">${vIcone(g, V_PIPE)}<div class="vhx"><b>${vtx(j.title || 'Pipeline', 100)}</b><small>${[V_PIPE[g], j.duration && vtx(j.duration, 20), j.ref && vtx(j.ref, 40)].filter(Boolean).join(' · ')}</small></div>`
+      + `${url ? `<a class="vlien" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Ouvrir</a>` : ''}</div><div class="vpl">`
+      + l.map((s, i) => `<div class="vst s-${e[i]}" style="--i:${i}"><div class="vst-h">${vIcone(e[i], V_PIPE)}<span>${vtx(s.name || s.label, 50)}</span></div><small>${s.duration ? vtx(s.duration, 20) : V_PIPE[e[i]]}</small>`
+        + vtab(s.jobs, 12).map(x => { const k = vEtat(x.status || x.conclusion); return `<div class="vjob s-${k}">${vIcone(k, V_PIPE)}<span>${vtx(x.name || x.label, 50)}</span>${x.duration ? `<small>${vtx(x.duration, 20)}</small>` : ''}</div>`; }).join('') + '</div>').join('') + '</div>';
+  },
+  timeline(j) {
+    const l = vtab(Array.isArray(j) ? j : j.events || j.items, 30); if (!l.length) return null;
+    return (j.title ? `<div class="vt">${vtx(j.title, 100)}</div>` : '') + '<ol class="vtl">' + l.map((x, i) => {
+      const k = x.status || x.tone ? vEtat(x.status || x.tone) : 'info';
+      return `<li class="s-${k}" style="--i:${i}"><i></i><time>${vtx(x.time || x.date, 30)}</time><div><b>${vtx(x.title || x.label, 160)}</b>${x.detail ? `<small>${vtx(x.detail, 300)}</small>` : ''}</div></li>`;
+    }).join('') + '</ol>';
+  },
+  diagram(j) {
+    const N = new Map();
+    const aj = (id, n = {}) => {
+      id = String(id).slice(0, 60);
+      if (!N.has(id)) { if (N.size >= 40) return null;
+        N.set(id, { i: N.size, id, label: String(n.label || n.name || id).replace(/\s+/g, ' ').trim().slice(0, 60), detail: String(n.detail || n.description || '').slice(0, 400), group: n.group != null ? String(n.group).slice(0, 30) : '', status: n.status ? vEtat(n.status) : '' }); }
+      return N.get(id);
+    };
+    for (const n of vtab(j.nodes, 60)) if (n && n.id != null) aj(n.id, n);
+    const E = [];
+    for (const e of vtab(j.edges || j.links, 120)) {
+      if (!e || e.from == null || e.to == null) continue;
+      const a = aj(e.from), b = aj(e.to); if (!a || !b || a === b) continue;
+      E.push({ a, b, label: e.label ? String(e.label).slice(0, 30) : '', flow: !!(e.flow || e.animated), dash: !!e.dashed });
+    }
+    if (!N.size) return null;
+    const noeuds = [...N.values()];
+    // Layers: longest path from the sources, the edges that close a cycle left out.
+    const vu = new Map(), retour = new Set();
+    const dfs = n => { vu.set(n, 1); for (const e of E) if (e.a === n) { const s = vu.get(e.b); if (s === 1) retour.add(e); else if (!s) dfs(e.b); } vu.set(n, 2); };
+    for (const n of noeuds) if (!vu.get(n)) dfs(n);
+    const av = E.filter(e => !retour.has(e)), L = new Map(noeuds.map(n => [n, 0]));
+    for (let k = 0; k < noeuds.length; k++) for (const e of av) if (L.get(e.b) < L.get(e.a) + 1) L.set(e.b, L.get(e.a) + 1);
+    const couches = []; for (const [n, k] of L) (couches[k] ||= []).push(n);
+    const pos = new Map(); couches.forEach(c => c.forEach((n, i) => pos.set(n, i)));
+    for (let p = 0; p < 6; p++) {
+      const desc = p % 2 === 0;
+      for (const c of desc ? couches.slice(1) : couches.slice(0, -1).reverse()) {
+        const bc = new Map(c.map(n => { const v = av.filter(e => (desc ? e.b : e.a) === n).map(e => pos.get(desc ? e.a : e.b)); return [n, v.length ? v.reduce((x, y) => x + y, 0) / v.length : pos.get(n)]; }));
+        c.sort((x, y) => bc.get(x) - bc.get(y)); c.forEach((n, i) => pos.set(n, i));
+      }
+    }
+    const lr = !/^(tb|td|bt|down|vertical|top)/i.test(String(j.direction || ''));
+    const groupes = [...new Set(noeuds.map(n => n.group).filter(Boolean))];
+    const coul = n => n.group && groupes.indexOf(n.group) < 8 ? VIZ_C[groupes.indexOf(n.group)] : '#8a8a8a';
+    for (const n of noeuds) {
+      const max = Math.floor((210 - (n.status ? 52 : 38)) / 7.2);
+      n.court = n.label.length > max ? n.label.slice(0, max - 1) + '…' : n.label;
+      n.w = Math.max(100, Math.min(210, n.court.length * 7.4 + (n.status ? 56 : 38))); n.h = 40;
+    }
+    const P = 18, GX = lr ? 70 : 20, GY = lr ? 16 : 60;
+    const taille = c => lr ? c.reduce((s, n) => s + n.h, 0) + GY * (c.length - 1) : c.reduce((s, n) => s + n.w, 0) + GX * (c.length - 1);
+    const ep = c => Math.max(...c.map(n => lr ? n.w : n.h)), maxT = Math.max(...couches.map(taille));
+    let off = P;
+    for (const c of couches) {
+      const e = ep(c); let p = P + (maxT - taille(c)) / 2;
+      for (const n of c) { if (lr) { n.x = off + (e - n.w) / 2; n.y = p; p += n.h + GY; } else { n.x = p; n.y = off; p += n.w + GX; } }
+      off += e + (lr ? GX : GY);
+    }
+    const bas = retour.size ? 34 : 0;
+    const VW = Math.round(lr ? off - GX + P : maxT + 2 * P + bas), VH = Math.round(lr ? maxT + 2 * P + bas : off - GY + P);
+    const f = x => +x.toFixed(1);
+    const chemin = ({ a, b }) => {
+      if (lr) {
+        const x1 = a.x + a.w, y1 = a.y + a.h / 2, x2 = b.x, y2 = b.y + b.h / 2;
+        if (x2 > x1) { const d = Math.max(24, (x2 - x1) / 2); return [`M${f(x1)} ${f(y1)}C${f(x1 + d)} ${f(y1)} ${f(x2 - d)} ${f(y2)} ${f(x2)} ${f(y2)}`, (x1 + x2) / 2, (y1 + y2) / 2]; }
+        const yb = Math.max(a.y + a.h, b.y + b.h) + 30, xa = a.x + a.w / 2, xb = b.x + b.w / 2;
+        return [`M${f(xa)} ${f(a.y + a.h)}C${f(xa)} ${f(yb)} ${f(xb)} ${f(yb)} ${f(xb)} ${f(b.y + b.h)}`, (xa + xb) / 2, yb - 8];
+      }
+      const x1 = a.x + a.w / 2, y1 = a.y + a.h, x2 = b.x + b.w / 2, y2 = b.y;
+      if (y2 > y1) { const d = Math.max(20, (y2 - y1) / 2); return [`M${f(x1)} ${f(y1)}C${f(x1)} ${f(y1 + d)} ${f(x2)} ${f(y2 - d)} ${f(x2)} ${f(y2)}`, (x1 + x2) / 2, (y1 + y2) / 2]; }
+      const xb = Math.max(a.x + a.w, b.x + b.w) + 30, ya = a.y + a.h / 2, yc = b.y + b.h / 2;
+      return [`M${f(a.x + a.w)} ${f(ya)}C${f(xb)} ${f(ya)} ${f(xb)} ${f(yc)} ${f(b.x + b.w)} ${f(yc)}`, xb - 8, (ya + yc) / 2];
+    };
+    const mk = 'vm' + vizCle(JSON.stringify(j)).slice(0, 7);
+    let s = `<svg class="vd-s" viewBox="0 0 ${VW} ${VH}" style="max-width:${Math.max(VW, 320)}px" role="img" aria-label="${vtx(j.title || 'Schéma', 100)}"><defs><marker id="${mk}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1.5L9 5L0 8.5z" fill="#6a6a6a"/></marker></defs>`;
+    s += E.map(e => { const [d, mx, my] = chemin(e);
+      return `<g class="ve${e.flow ? ' flow' : ''}" data-a="${e.a.i}" data-b="${e.b.i}" data-l="${esc(e.label)}"><path d="${d}" marker-end="url(#${mk})"${e.dash ? ' stroke-dasharray="5 5"' : ''}/>${e.label ? `<text class="vel" x="${f(mx)}" y="${f(my)}" dy="-.4em">${esc(e.label)}</text>` : ''}</g>`; }).join('');
+    s += noeuds.map((n, k) => `<g class="vn" tabindex="0" role="button" aria-label="${esc(n.label)}" data-i="${n.i}" data-l="${esc(n.label)}" data-d="${esc(n.detail)}" data-g="${esc(n.group)}" data-s="${n.status}" transform="translate(${f(n.x)} ${f(n.y)})" style="--c:${coul(n)};--i:${k}">`
+      + `<title>${esc(n.label)}</title><rect width="${f(n.w)}" height="${n.h}" rx="10"/><circle class="vn-g" cx="15" cy="${n.h / 2}" r="4"/><text x="27" y="${n.h / 2}" dy=".35em">${esc(n.court)}</text>`
+      + (n.status ? `<circle class="vn-s s-${n.status}" cx="${f(n.w - 15)}" cy="${n.h / 2}" r="4.5"/>` : '') + '</g>').join('');
+    s += '</svg>';
+    return `<div class="vh">${j.title ? `<div class="vhx"><b>${vtx(j.title, 100)}</b><small>${noeuds.length} éléments · clique un élément pour le détail</small></div>` : '<div class="vhx"><small>Clique un élément pour le détail</small></div>'}`
+      + `<div class="vzb">${vBouton('out', 'Dézoomer')}${vBouton('in', 'Zoomer')}${vBouton('reset', 'Recentrer')}${vBouton('plein', 'Plein écran')}</div></div>`
+      + `<div class="vd-c">${s}</div><div class="vd-p" hidden></div>`
+      + (groupes.length > 1 ? `<div class="vlg">${groupes.map(g => `<span style="--c:${coul({ group: g })}"><i></i>${esc(g)}</span>`).join('')}</div>` : '');
+  },
+  chart(j) {
+    let type = String(j.type || 'bar').toLowerCase();
+    type = { pie: 'donut', doughnut: 'donut', area: 'line', column: 'bar', columns: 'bar', bars: 'bar' }[type] || type;
+    if (!['bar', 'line', 'donut'].includes(type)) type = 'bar';
+    let labels = vtab(j.labels, 60).map(x => String(x).slice(0, 24));
+    let series = vtab(j.series, 6).map((s, i) => ({ name: String(s.name || `Série ${i + 1}`).slice(0, 30), values: vtab(s.values || s.data, 60).map(v => v == null || v === '' ? NaN : Number(v)) }));
+    if (!series.length && Array.isArray(j.data)) {
+      const d = vtab(j.data, 60); labels = d.map(x => String(x.label ?? x.name ?? '').slice(0, 24));
+      series = [{ name: String(j.name || j.title || 'Valeur').slice(0, 30), values: d.map(x => Number(x.value)) }];
+    }
+    series = series.filter(s => s.values.some(Number.isFinite)); if (!series.length) return null;
+    const n = Math.max(...series.map(s => s.values.length)); while (labels.length < n) labels.push(String(labels.length + 1)); labels = labels.slice(0, n);
+    if (type === 'donut') {
+      series = series.slice(0, 1);
+      if (labels.length > 8) { const v = series[0].values, o = labels.map((_, i) => i).sort((a, b) => (v[b] || 0) - (v[a] || 0)), garde = o.slice(0, 7).sort((a, b) => a - b);
+        const reste = o.slice(7).reduce((t, i) => t + (Number.isFinite(v[i]) ? v[i] : 0), 0);
+        labels = [...garde.map(i => labels[i]), 'Autres']; series[0].values = [...garde.map(i => v[i]), reste]; }
+    }
+    const c = { type, labels, series, unit: String(j.unit || '').slice(0, 12), title: String(j.title || '').slice(0, 100) };
+    const u = c.unit ? ' ' + esc(c.unit) : '';
+    let leg = '';
+    if (type === 'donut') { const v = series[0].values, tot = v.reduce((t, x) => t + (Number.isFinite(x) && x > 0 ? x : 0), 0) || 1;
+      leg = `<div class="vlg">${labels.map((l, i) => `<span style="--c:${i === 7 && l === 'Autres' ? '#6b6b6b' : VIZ_C[i]}"><i></i>${esc(l)} <b>${vNombre(v[i])}${u}</b> · ${Math.round((Number.isFinite(v[i]) ? v[i] : 0) / tot * 100)} %</span>`).join('')}</div>`; }
+    else if (series.length > 1) leg = `<div class="vlg">${series.map((s, i) => `<span style="--c:${VIZ_C[i]}"><i></i>${esc(s.name)}</span>`).join('')}</div>`;
+    const table = `<details class="vtab"><summary>Voir les données</summary><div class="tbl"><table><thead><tr><th></th>${series.map(s => `<th>${esc(s.name)}</th>`).join('')}</tr></thead><tbody>${labels.map((l, i) => `<tr><td>${esc(l)}</td>${series.map(s => `<td>${vNombre(s.values[i])}${u}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
+    return (c.title ? `<div class="vh"><div class="vhx"><b>${esc(c.title)}</b>${c.unit ? `<small>${esc(c.unit)}</small>` : ''}</div></div>` : '') + `<div class="vch" data-j="${esc(JSON.stringify(c))}"></div>${leg}${table}`;
+  },
+};
+/* A fenced block of one of these languages: the visual, a placeholder while it is being written, or null (shown as code). */
+function vizBloc(lang, src, ferme) {
+  if (!ferme) return `<div class="viz-att"><i></i>Préparation du visuel…</div>`;
+  let j; try { j = JSON.parse(src); } catch { return null; }
+  if (!j || typeof j !== 'object') return null;
+  let x = null; try { x = VIZ_R[lang](j); } catch { x = null; }
+  return x && `<div class="viz viz-${lang}" data-vk="${vizCle(lang + '\n' + src)}">${x}</div>`;
+}
+/* The same tracker written again during a reply (same type and title): only the latest one is shown. */
+function vizDerniers(t) {
+  const re = /```(cards|diagram|tasks|pipeline|chart|timeline)[^\n]*\n([\s\S]*?)\n```/g, titre = s => { try { const j = JSON.parse(s); return String(j.title || j.titre || ''); } catch { return ''; } };
+  const der = new Map(); for (const m of t.matchAll(re)) { const ti = titre(m[2]); if (ti) der.set(m[1] + '\n' + ti, m.index); }
+  if (!der.size) return t;
+  const garde = new Set(der.values());
+  return t.replace(re, (x, k, src, i) => { const ti = titre(src); return !ti || garde.has(i) ? x : ''; });
+}
+
+/* Once on screen: entrance only the first time a block is seen, numbers counting up, the chart drawn at its width,
+   the diagram zoomable and clickable. */
+const VIZ_VUS = new Set(), vizCalme = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: true };
+function vizPret(v) {
+  v.dataset.pret = '1';
+  const neuf = !VIZ_VUS.has(v.dataset.vk) && !vizCalme.matches; VIZ_VUS.add(v.dataset.vk);
+  if (!neuf) v.classList.add('vu');
+  if (neuf) for (const x of v.querySelectorAll('.vc-v')) {
+    const m = /^(\D*?)(-?\d+(?:[.,]\d+)?)(\D*)$/.exec(x.dataset.v || ''); if (!m) continue;
+    const dec = (m[2].split(/[.,]/)[1] || '').length, sep = m[2].includes(',') ? ',' : '.', cible = parseFloat(m[2].replace(',', '.')), t0 = performance.now() + 120;
+    const pas = t => { const k = Math.max(0, Math.min(1, (t - t0) / 900)), e = 1 - Math.pow(1 - k, 3); x.textContent = m[1] + (cible * e).toFixed(dec).replace('.', sep) + m[3]; if (k < 1) requestAnimationFrame(pas); };
+    requestAnimationFrame(pas);
+  }
+  for (const c of v.querySelectorAll('.vch')) { vizChart(c); new ResizeObserver(() => { if (c.clientWidth && Math.abs(c.clientWidth - (c._w || 0)) > 4) { v.classList.add('vu'); vizChart(c); } }).observe(c); }
+  if (v.classList.contains('viz-diagram')) vizSchema(v);
+}
+if (typeof document !== 'undefined') {
+  new MutationObserver(() => { for (const v of document.querySelectorAll('.viz:not([data-pret])')) vizPret(v); }).observe(document.body, { childList: true, subtree: true });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') for (const v of document.querySelectorAll('.viz.plein')) v.classList.remove('plein'); });
+}
+
+function vPas(x) { const e = Math.pow(10, Math.floor(Math.log10(x || 1))), r = x / e; return (r <= 1 ? 1 : r <= 2 ? 2 : r <= 5 ? 5 : 10) * e; }
+function vizChart(el) {
+  let c; try { c = JSON.parse(el.dataset.j); } catch { return; }
+  const W = Math.max(260, Math.round(el.clientWidth || 600)), u = c.unit ? ' ' + c.unit : '', f = x => +x.toFixed(1);
+  el._w = el.clientWidth;
+  const coulD = i => i === 7 && c.labels[i] === 'Autres' ? '#6b6b6b' : VIZ_C[i];
+  let s, survol;
+  if (c.type === 'donut') {
+    const H = 210, R = 88, r0 = 62, cx = W / 2, cy = H / 2, v = c.series[0].values.map(x => Number.isFinite(x) && x > 0 ? x : 0), tot = v.reduce((a, b) => a + b, 0) || 1;
+    const p = (r, a) => `${f(cx + r * Math.sin(a))} ${f(cy - r * Math.cos(a))}`;
+    let a = 0;
+    const seg = v.map((x, i) => { const a0 = a, a1 = Math.min(a0 + x / tot * 2 * Math.PI, a0 + 2 * Math.PI - 1e-4); a += x / tot * 2 * Math.PI; if (!x) return '';
+      const g = a1 - a0 > Math.PI ? 1 : 0;
+      return `<path class="seg" data-i="${i}" style="--i:${i}" fill="${coulD(i)}" d="M${p(R, a0)}A${R} ${R} 0 ${g} 1 ${p(R, a1)}L${p(r0, a1)}A${r0} ${r0} 0 ${g} 0 ${p(r0, a0)}Z"/>`; }).join('');
+    s = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="${esc(c.title || 'Graphique')}">${seg}<text class="tot" x="${cx}" y="${cy}" dy=".1em" text-anchor="middle">${esc(vNombre(tot))}</text><text class="ax" x="${cx}" y="${cy + 18}" text-anchor="middle">${esc(c.unit || 'Total')}</text></svg>`;
+    survol = e => { const t = e.target.closest && e.target.closest('.seg'); if (!t) return null; const i = +t.dataset.i;
+      el.querySelectorAll('.seg').forEach(x => x.classList.toggle('pale', x !== t));
+      return `<b>${esc(c.labels[i])}</b><span><i style="--c:${coulD(i)}"></i>${esc(vNombre(v[i]) + u)} · ${Math.round(v[i] / tot * 100)} %</span>`; };
+  } else {
+    const H = 240, vals = c.series.flatMap(x => x.values.filter(Number.isFinite));
+    let lo = Math.min(0, ...vals), hi = Math.max(0, ...vals); if (hi === lo) hi = lo + 1;
+    const pas = vPas((hi - lo) / 4); hi = Math.ceil(hi / pas - 1e-9) * pas; lo = Math.floor(lo / pas + 1e-9) * pas;
+    const ticks = []; for (let t = lo; t <= hi + pas / 2; t += pas) ticks.push(+t.toPrecision(12));
+    const direct = c.type === 'line' && c.series.length > 1 && c.series.length <= 4;
+    const ml = Math.max(...ticks.map(t => vNombre(t).length)) * 6.6 + 12, mr = direct ? Math.min(120, Math.max(...c.series.map(x => x.name.length)) * 6.6 + 18) : 10, mt = 10, mb = 28;
+    const pw = W - ml - mr, ph = H - mt - mb, n = c.labels.length, band = pw / n;
+    const y = t => mt + ph - (t - lo) / (hi - lo) * ph;
+    const x = c.type === 'bar' ? i => ml + band * i + band / 2 : i => ml + (n > 1 ? pw * i / (n - 1) : pw / 2);
+    const saut = Math.max(1, Math.ceil((Math.max(...c.labels.map(l => l.length)) * 6.4 + 12) / (pw / Math.max(1, n - (c.type === 'bar' ? 0 : 1)))));
+    s = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="${esc(c.title || 'Graphique')}">`;
+    s += ticks.map(t => `<line class="gr${t === 0 ? ' zero' : ''}" x1="${f(ml)}" x2="${f(W - mr)}" y1="${f(y(t))}" y2="${f(y(t))}"/><text class="ax" x="${f(ml - 8)}" y="${f(y(t))}" dy=".32em" text-anchor="end">${esc(vNombre(t))}</text>`).join('');
+    s += c.labels.map((l, i) => i % saut ? '' : `<text class="ax" x="${f(x(i))}" y="${H - 9}" text-anchor="middle">${esc(l)}</text>`).join('');
+    s += `<rect class="bh" y="${mt}" height="${ph}" width="${f(band)}" hidden/><line class="cx" y1="${mt}" y2="${mt + ph}" hidden/>`;
+    if (c.type === 'bar') {
+      const k = c.series.length, g = Math.min(band * 0.72, k * 44), bw = Math.max(2, (g - 2 * (k - 1)) / k);
+      c.series.forEach((se, jj) => se.values.forEach((v, i) => {
+        if (!Number.isFinite(v)) return;
+        const x0 = x(i) - g / 2 + jj * (bw + 2), y0 = y(Math.max(v, 0)), y1 = y(Math.min(v, 0)), h = Math.max(1, y1 - y0), r = Math.min(4, bw / 2, h);
+        s += v >= 0 ? `<path class="bar" style="--i:${i}" fill="${VIZ_C[jj]}" d="M${f(x0)} ${f(y0 + h)}V${f(y0 + r)}Q${f(x0)} ${f(y0)} ${f(x0 + r)} ${f(y0)}H${f(x0 + bw - r)}Q${f(x0 + bw)} ${f(y0)} ${f(x0 + bw)} ${f(y0 + r)}V${f(y0 + h)}Z"/>`
+          : `<path class="bar neg" style="--i:${i}" fill="${VIZ_C[jj]}" d="M${f(x0)} ${f(y0)}V${f(y1 - r)}Q${f(x0)} ${f(y1)} ${f(x0 + r)} ${f(y1)}H${f(x0 + bw - r)}Q${f(x0 + bw)} ${f(y1)} ${f(x0 + bw)} ${f(y1 - r)}V${f(y0)}Z"/>`;
+      }));
+    } else {
+      const fins = [];
+      c.series.forEach((se, jj) => {
+        const pts = se.values.map((v, i) => Number.isFinite(v) ? [x(i), y(v)] : null); let d = '', lev = true;
+        pts.forEach(q => { if (!q) { lev = true; return; } d += (lev ? 'M' : 'L') + f(q[0]) + ' ' + f(q[1]); lev = false; });
+        const pleins = pts.filter(Boolean);
+        if (c.series.length === 1 && pleins.length === pts.length && pts.length > 1) s += `<path class="aire" fill="${VIZ_C[0]}" d="${d}L${f(pts.at(-1)[0])} ${f(y(Math.max(lo, 0)))}L${f(pts[0][0])} ${f(y(Math.max(lo, 0)))}Z"/>`;
+        s += `<path class="ln" pathLength="1" stroke="${VIZ_C[jj]}" d="${d}"/>`;
+        if (pleins.length === 1) s += `<circle cx="${f(pleins[0][0])}" cy="${f(pleins[0][1])}" r="4" fill="${VIZ_C[jj]}"/>`;
+        if (direct && pleins.length) fins.push({ jj, x: pleins.at(-1)[0], y: pleins.at(-1)[1], nom: se.name });
+      });
+      fins.sort((a, b) => a.y - b.y); for (let i = 1; i < fins.length; i++) fins[i].y = Math.max(fins[i].y, fins[i - 1].y + 14);
+      s += fins.map(q => `<text class="ax dl" x="${f(q.x + 9)}" y="${f(q.y)}" dy=".32em">${esc(q.nom)}</text>`).join('');
+    }
+    s += '<g class="hd"></g></svg>';
+    survol = e => {
+      const r = el.querySelector('svg').getBoundingClientRect(), px = (e.clientX - r.left) * (W / r.width), py = (e.clientY - r.top) * (H / r.height);
+      if (px < ml - 4 || px > W - mr + 4 || py < mt - 4 || py > mt + ph + 20) return null;
+      const i = Math.max(0, Math.min(n - 1, c.type === 'bar' ? Math.floor((px - ml) / band) : Math.round((px - ml) / (pw / Math.max(1, n - 1)))));
+      const bh = el.querySelector('.bh'), cx = el.querySelector('.cx'), hd = el.querySelector('.hd');
+      if (c.type === 'bar') { bh.setAttribute('x', f(ml + band * i)); bh.hidden = false; }
+      else { cx.setAttribute('x1', f(x(i))); cx.setAttribute('x2', f(x(i))); cx.hidden = false;
+        hd.innerHTML = c.series.map((se, jj) => Number.isFinite(se.values[i]) ? `<circle cx="${f(x(i))}" cy="${f(y(se.values[i]))}" r="4.5" fill="${VIZ_C[jj]}"/>` : '').join(''); }
+      return `<b>${esc(c.labels[i])}</b>` + c.series.map((se, jj) => `<span><i style="--c:${VIZ_C[jj]}"></i>${c.series.length > 1 ? esc(se.name) + ' : ' : ''}${esc(vNombre(se.values[i]) + u)}</span>`).join('');
+    };
+  }
+  el.innerHTML = s + '<div class="vtip" hidden></div>';
+  const tip = el.querySelector('.vtip');
+  const cache = () => { tip.hidden = true; el.querySelectorAll('.bh,.cx').forEach(x => { x.hidden = true; }); const hd = el.querySelector('.hd'); if (hd) hd.innerHTML = ''; el.querySelectorAll('.seg').forEach(x => x.classList.remove('pale')); };
+  el.onpointermove = e => {
+    const html = survol(e); if (!html) return cache();
+    tip.innerHTML = html; tip.hidden = false;
+    const r = el.getBoundingClientRect(), lx = e.clientX - r.left, ly = e.clientY - r.top, tw = tip.offsetWidth;
+    tip.style.left = Math.max(0, Math.min(r.width - tw, lx + (lx + 14 + tw > r.width ? -tw - 14 : 14))) + 'px'; tip.style.top = Math.max(0, ly - tip.offsetHeight - 10) + 'px';
+  };
+  el.onpointerleave = cache;
+}
+
+function vizSchema(v) {
+  const svg = v.querySelector('.vd-s'), pan = v.querySelector('.vd-p'); if (!svg) return;
+  const base = svg.getAttribute('viewBox').split(' ').map(Number); let vb = base.slice();
+  const pose = () => svg.setAttribute('viewBox', vb.map(x => +x.toFixed(2)).join(' '));
+  const zoom = (k, cx = vb[0] + vb[2] / 2, cy = vb[1] + vb[3] / 2) => {
+    const w = Math.min(base[2] * 1.6, Math.max(base[2] / 6, vb[2] / k)), q = w / vb[2];
+    vb = [cx - (cx - vb[0]) * q, cy - (cy - vb[1]) * q, vb[2] * q, vb[3] * q]; pose();
+  };
+  const nodes = [...svg.querySelectorAll('.vn')], edges = [...svg.querySelectorAll('.ve')], vois = nodes.map(() => new Set());
+  edges.forEach(e => { vois[+e.dataset.a].add(+e.dataset.b); vois[+e.dataset.b].add(+e.dataset.a); });
+  let sel = -1;
+  const focus = i => {
+    svg.classList.toggle('foc', i >= 0);
+    nodes.forEach((n, k) => n.classList.toggle('hl', i >= 0 && (k === i || vois[i].has(k))));
+    edges.forEach(e => e.classList.toggle('hl', i >= 0 && (+e.dataset.a === i || +e.dataset.b === i)));
+  };
+  const choisir = i => {
+    sel = i; nodes.forEach((n, k) => n.classList.toggle('sel', k === i)); focus(i);
+    if (i < 0) { pan.hidden = true; pan.innerHTML = ''; return; }
+    const d = nodes[i].dataset;
+    const liens = edges.filter(e => +e.dataset.a === i || +e.dataset.b === i).map(e => { const sort = +e.dataset.a === i, o = sort ? +e.dataset.b : +e.dataset.a;
+      return `<button type="button" data-n="${o}">${sort ? '→' : '←'} ${esc(nodes[o].dataset.l)}${e.dataset.l ? ` <small>${esc(e.dataset.l)}</small>` : ''}</button>`; }).join('');
+    pan.innerHTML = `<div class="vh">${d.s ? vIcone(d.s, V_NOEUD) : `<span class="vi" style="border-color:${nodes[i].style.getPropertyValue('--c')}"></span>`}<div class="vhx"><b>${esc(d.l)}</b>${d.g || d.s ? `<small>${[d.g, d.s && V_NOEUD[d.s]].filter(Boolean).map(esc).join(' · ')}</small>` : ''}</div>${vBouton('x', 'Fermer')}</div>`
+      + (d.d ? `<p>${esc(d.d)}</p>` : '') + (liens ? `<div class="vd-l">${liens}</div>` : '');
+    pan.hidden = false;
+  };
+  nodes.forEach((n, i) => {
+    n.addEventListener('pointerenter', () => { if (sel < 0) focus(i); });
+    n.addEventListener('pointerleave', () => { if (sel < 0) focus(-1); });
+    n.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choisir(sel === i ? -1 : i); } });
+  });
+  const pts = new Map(); let tir = null;
+  const ecart = () => { const [a, b] = [...pts.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+  const echelle = () => { const r = svg.getBoundingClientRect(); return Math.max(vb[2] / r.width, vb[3] / r.height); };
+  svg.addEventListener('pointerdown', e => {
+    if (e.button > 0) return;
+    const n = e.target.closest('.vn'), libre = e.pointerType !== 'touch' || v.classList.contains('plein');
+    if (!libre) { tir = { n, x: e.clientX, y: e.clientY, tactile: true, bouge: false }; return; }
+    pts.set(e.pointerId, [e.clientX, e.clientY]);
+    try { svg.setPointerCapture(e.pointerId); } catch {}
+    tir = { n: pts.size === 1 ? n : null, x: e.clientX, y: e.clientY, vb: vb.slice(), k: echelle(), d: pts.size === 2 ? ecart() : 0, bouge: pts.size > 1 };
+  });
+  svg.addEventListener('pointermove', e => {
+    if (!tir) return;
+    if (tir.tactile) { if (Math.hypot(e.clientX - tir.x, e.clientY - tir.y) > 8) tir.bouge = true; return; }
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pts.size >= 2) { const d = ecart(); if (tir.d) zoom(d / tir.d); tir.d = d; tir.bouge = true; return; }
+    const dx = e.clientX - tir.x, dy = e.clientY - tir.y;
+    if (!tir.bouge && Math.hypot(dx, dy) < 5) return;
+    tir.bouge = true; svg.classList.add('tire');
+    vb = [tir.vb[0] - dx * tir.k, tir.vb[1] - dy * tir.k, vb[2], vb[3]]; pose();
+  });
+  const fin = e => {
+    if (!tir) return;
+    if (tir.tactile) { if (!tir.bouge && e.type === 'pointerup') choisir(tir.n ? (+tir.n.dataset.i === sel ? -1 : +tir.n.dataset.i) : -1); tir = null; return; }
+    if (!pts.has(e.pointerId)) return;
+    pts.delete(e.pointerId); svg.classList.remove('tire');
+    if (!pts.size) { if (!tir.bouge && e.type === 'pointerup') choisir(tir.n ? (+tir.n.dataset.i === sel ? -1 : +tir.n.dataset.i) : -1); tir = null; }
+    else { const [p] = pts.values(); tir = { x: p[0], y: p[1], vb: vb.slice(), k: echelle(), d: 0, bouge: true }; }
+  };
+  svg.addEventListener('pointerup', fin); svg.addEventListener('pointercancel', fin);
+  svg.addEventListener('wheel', e => {
+    if (!(e.ctrlKey || e.metaKey) && !v.classList.contains('plein')) return;
+    e.preventDefault();
+    const m = svg.getScreenCTM(); if (!m) return;
+    const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+    zoom(Math.exp(-e.deltaY * 0.0025), p.x, p.y);
+  }, { passive: false });
+  v.querySelector('.vzb').addEventListener('click', e => {
+    const b = e.target.closest('[data-z]'); if (!b) return;
+    const z = b.dataset.z;
+    if (z === 'in') zoom(1.3); else if (z === 'out') zoom(1 / 1.3);
+    else if (z === 'reset') { vb = base.slice(); pose(); }
+    else if (z === 'plein') { v.classList.toggle('plein'); vb = base.slice(); pose(); }
+  });
+  pan.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.z === 'x') choisir(-1); else if (b.dataset.n) choisir(+b.dataset.n); });
+}
 
 /* ───────── État ───────── */
 const S = { sorties: store.get('muxai.sorties') === true && !matchMedia('(max-width:820px)').matches, imagers: [], vlist: [], me: null, setup: false, openSignup: false, providers: [], agents: [], projects: [], convs: [], devices: [], mcps: [], skills: [], draftSkills: [], pj: [], draftMcps: null,
@@ -1648,7 +2148,7 @@ function mdSources(t) {
   return md(s.corps) + `<details class="src" data-cle="${esc(cle)}"${SRC_OUVERTES.has(cle) ? ' open' : ''}><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${P.globe}"/></svg>Sources <b>${s.liens.length}</b></summary><ol>${li}</ol></details>`;
 }
 function lisible(t, design, enCours) {
-  t = blocsReponse(String(t || '')).replace(/```image[^\n]*\n([\s\S]*?)(?:```|$)/g, (_, j) => { let q = ''; try { q = JSON.parse(j).prompt || ''; } catch { q = enCours ? '' : j.trim(); } return `\n\n*Image demandée${q ? ' : ' + q.replace(/[*_`]/g, '') : '…'}*\n\n`; });
+  t = vizDerniers(blocsReponse(String(t || ''))).replace(/```image[^\n]*\n([\s\S]*?)(?:```|$)/g, (_, j) => { let q = ''; try { q = JSON.parse(j).prompt || ''; } catch { q = enCours ? '' : j.trim(); } return `\n\n*Image demandée${q ? ' : ' + q.replace(/[*_`]/g, '') : '…'}*\n\n`; });
   t = t.replace(/```questions[^\n]*\n[\s\S]*?(```|$)/g, (_, fin) => (fin ? '' : '\n\n*Préparation des questions…*\n\n'));
   t = t.replace(/```schedule[^\n]*\n([\s\S]*?)(```|$)/g, (_, j, fin) => { if (!fin) return '\n\n*Préparation d’une tâche planifiée…*\n\n'; let b; try { b = JSON.parse(j); } catch { return ''; }
     const q = { every: ({ daily: 'day', weekly: 'week', hourly: 'hours' })[b.every] || b.every, at: b.at, date: b.date, days: b.days, n: Number(b.n) || (b.every === 'minutes' ? 60 : 1) };
@@ -2062,6 +2562,7 @@ function liveNode() {
 /* The answer being written is patched in place, not rebuilt: what did not change stays the same node, so a selection,
    a click on Copy or an open block survive the next words. A different element (or class) is replaced whole. */
 function morph(a, b) {
+  if (a.nodeType === 1 && b.nodeType === 1 && a.dataset.vk && a.dataset.vk === b.dataset.vk) return; // a visual already drawn (zoom, selection kept)
   if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName || (a.nodeType === 1 && a.getAttribute('class') !== b.getAttribute('class'))) return a.replaceWith(b);
   if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
   if (a.dataset.fixe) return; // « Copié » shown for a moment

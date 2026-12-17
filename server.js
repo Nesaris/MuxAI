@@ -1282,9 +1282,29 @@ function noteTache(conv) {
   const jour = JOURS[new Date(Date.UTC(p.y, p.m - 1, p.d)).getUTCDay()];
   return `# Scheduled tasks\nMuxAI can send a prompt for the user later or on a schedule (a reminder, a daily check, a weekly report…). When the user asks for it, or agrees to your offer, write ONE fenced code block whose language is \`schedule\`, holding JSON. MuxAI asks the user to approve it (one tap, in the conversation or on Telegram), then sends the prompt at those times as a new message, and you answer it then. Format:\n\`\`\`schedule\n{"title": "Daily CI check", "prompt": "Check the CI of my repositories and tell me what failed.", "every": "day", "at": "08:00"}\n\`\`\`\n\`every\`: "once" (with "date": "YYYY-MM-DD"), "day", "week" (with "days": ["mon", "fri"]), "hours" or "minutes" (with "n": how many; ${TACHE_MIN_MINUTES} minutes at least). \`at\`: the user's local time, HH:MM. Optional \`where\`: "here" (default, this conversation) or "new" (its own conversation). The prompt must stand on its own: say exactly what to do and what to report. Up to 3 blocks in a reply. Do not wait for the approval, and never say the task exists before the user approves it. The user's time zone: ${tz}; now there: ${jour} ${p.y}-${z(p.m)}-${z(p.d)} ${z(p.h)}:${z(p.mi)}.`;
 }
+/* Visual blocks the chat draws (cards, diagram, tasks, CI pipeline, chart, timeline): fenced JSON blocks any AI can write. */
+const VISUELS_NOTE = '# Visual answers\nMuxAI draws these fenced JSON blocks as visuals in the chat (animated cards, an interactive diagram, trackers, charts). Use one when it shows the answer better than prose or a table: figures to compare, a system or a flow to explain, the state of tasks or of a CI run, values over time, a sequence of events. One or two per answer at most, each with a short sentence around it; never for a simple answer. Valid JSON only, in the user\'s language.\n- ```cards: key figures. {"cards": [{"title": "CPU", "value": "42%", "detail": "8 cores", "trend": "+3%", "tone": "ok", "progress": 42}]} (tone: ok, warn, bad or info; progress 0-100; at most 8 cards)\n- ```diagram: an architecture, a network, a flow or dependencies; drawn as a graph the user can zoom, pan and click. {"direction": "LR", "nodes": [{"id": "fw", "label": "Firewall", "detail": "What it does", "group": "Edge", "status": "ok"}], "edges": [{"from": "fw", "to": "lan", "label": "10 Gb/s"}]} (direction LR or TB; at most 40 nodes; status ok, warn or bad, optional)\n- ```tasks: a checklist with its progress. {"title": "Migration", "tasks": [{"label": "Back up the database", "status": "done", "detail": "12 GB"}, {"label": "Switch DNS", "status": "running", "progress": 60}]} (status: done, running, todo, failed, skipped)\n- ```pipeline: a CI/CD run or any staged process. {"title": "CI MuxAI v1.2.0", "url": "https://…", "stages": [{"name": "Tests", "status": "success", "duration": "1m12s", "jobs": [{"name": "unit", "status": "success"}]}, {"name": "Image", "status": "running"}]} (status: success, running, failed, queued, skipped)\n- ```chart: numbers to compare or follow over time. {"type": "line", "title": "Requests per day", "unit": "req", "labels": ["Mon", "Tue"], "series": [{"name": "API", "values": [120, 180]}]} (type: bar, line or donut; at most 6 series, one unit; donut: one series)\n- ```timeline: events in order (an incident, a history). {"events": [{"time": "14:02", "title": "Alert raised", "detail": "Disk 95%", "status": "bad"}]}\nWhen you follow something that changes during your reply (a CI run, tasks), write the same block again with the same title each time it changes: MuxAI shows only the latest one.';
+/** Telegram has no visuals: the visual blocks become a few lines of text. */
+function visuelsEnTexte(t) {
+  const ic = s => ({ done: '✅', success: '✅', ok: '✅', passed: '✅', completed: '✅', running: '⏳', in_progress: '⏳', failed: '❌', failure: '❌', bad: '❌', error: '❌', skipped: '⏭', cancelled: '⏭', warn: '⚠️', warning: '⚠️' })[String(s || '').toLowerCase()] || '▫️';
+  const str = (x, n = 120) => String(x == null ? '' : x).replace(/\s+/g, ' ').trim().slice(0, n);
+  return String(t || '').replace(/```(cards|diagram|tasks|pipeline|chart|timeline)[^\n]*\n([\s\S]*?)\n```/g, (x, k, src) => {
+    let j; try { j = JSON.parse(src); } catch { return x; }
+    if (!j || typeof j !== 'object') return x;
+    const L = [], titre = str(j.title || j.titre); if (titre) L.push(titre);
+    const tab = (v, ...c) => (Array.isArray(v) ? v : c.map(n => v && v[n]).find(Array.isArray) || []).slice(0, 40);
+    if (k === 'cards') for (const c of tab(j.cards || j, 'items')) L.push(`• ${str(c.title || c.label)} : ${str(c.value)}${c.detail ? ' (' + str(c.detail) + ')' : ''}`);
+    if (k === 'tasks') for (const c of tab(j.tasks || j, 'items')) L.push(`${ic(c.status)} ${str(c.label || c.title)}`);
+    if (k === 'pipeline') for (const c of tab(j.stages || j, 'steps')) L.push(`${ic(c.status)} ${str(c.name || c.label)}${c.duration ? ' · ' + str(c.duration, 20) : ''}`);
+    if (k === 'timeline') for (const c of tab(j.events || j, 'items')) L.push(`${c.time ? str(c.time, 30) + ' — ' : ''}${str(c.title || c.label)}`);
+    if (k === 'diagram') { const nom = new Map(tab(j.nodes).map(n => [String(n.id), str(n.label || n.id, 40)])); for (const e of tab(j.edges)) L.push(`${nom.get(String(e.from)) || str(e.from, 40)} → ${nom.get(String(e.to)) || str(e.to, 40)}${e.label ? ' (' + str(e.label, 40) + ')' : ''}`); }
+    if (k === 'chart') { const lab = tab(j.labels); for (const s of tab(j.series).slice(0, 6)) L.push(`• ${str(s.name, 40)} : ${tab(s.values).map((v, i) => (lab[i] != null ? str(lab[i], 20) + ' ' : '') + v).join(', ')}`); for (const d of tab(j.data)) L.push(`• ${str(d.label, 40)} : ${d.value}`); }
+    return L.join('\n');
+  });
+}
 /** Telegram has no form: the questions are shown as a numbered list with their suggested answers, answered in text. */
 function questionsEnTexte(t) {
-  return String(t || '').replace(/(```|~~~~)reponse\n([\s\S]*?)\n\1/g, (_, f, r) => '↳ ' + r).replace(/```(memory|plan)[^\n]*\n[\s\S]*?\n```/g, '').replace(/```schedule[^\n]*\n([\s\S]*?)\n```/g, (x, j) => { try { const b = JSON.parse(j); return '⏰ ' + String(b.title || b.titre || '').slice(0, 120); } catch { return ''; } }).replace(/```questions[^\n]*\n([\s\S]*?)\n```/g, (x, j) => {
+  return visuelsEnTexte(t).replace(/(```|~~~~)reponse\n([\s\S]*?)\n\1/g, (_, f, r) => '↳ ' + r).replace(/```(memory|plan)[^\n]*\n[\s\S]*?\n```/g, '').replace(/```schedule[^\n]*\n([\s\S]*?)\n```/g, (x, j) => { try { const b = JSON.parse(j); return '⏰ ' + String(b.title || b.titre || '').slice(0, 120); } catch { return ''; } }).replace(/```questions[^\n]*\n([\s\S]*?)\n```/g, (x, j) => {
     let l; try { l = JSON.parse(j); l = Array.isArray(l) ? l : l.questions; } catch { return x; }
     if (!Array.isArray(l)) return x;
     return l.filter(q => q && typeof q.question === 'string').slice(0, 8).map((q, i) => {
@@ -1998,6 +2018,7 @@ function noteOutils(conv, provider, { vocal = false } = {}) {
   }
   if (IMAGES && db.imagers.length) l.push('- Creating images: an ```image block (see « Images »).');
   if (!vocal) l.push('- Asking the user to choose or fill in details: a ```questions block (a form). Showing progress on a long task: a ```plan block.');
+  if (!vocal) l.push('- Visual answers: ```cards, ```diagram, ```tasks, ```pipeline, ```chart and ```timeline blocks, drawn in the chat (see « Visual answers »).');
   if (!vocal && !conv.incognito) l.push('- Running something later or on a schedule: a ```schedule block (see « Scheduled tasks »); the user approves it with one tap.');
   const user = db.users.find(u => u.id === conv.userId);
   if (user && !conv.incognito && memoireDe(user).on) l.push('- Remembering a lasting fact about the user: a ```memory block.');
@@ -2034,6 +2055,7 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
     !CLI.has(provider.type) && FICHIER_NOTE,
     msgs.at(-1)?.role === 'user' && msgs.at(-1).vocal ? VOCAL_NOTE : CLI.has(provider.type) && provider.deviceId ? QUESTIONS_ATTENTE + '\n' + ATTENTE_NOTE : QUESTIONS_NOTE,
     !(msgs.at(-1)?.role === 'user' && msgs.at(-1).vocal) && PLAN_NOTE,
+    !(msgs.at(-1)?.role === 'user' && msgs.at(-1).vocal) && VISUELS_NOTE,
     !(msgs.at(-1)?.role === 'user' && msgs.at(-1).vocal) && !conv.incognito && noteTache(conv),
   ].filter(Boolean).join('\n\n');
   const avecSkills = [system, texteSkills(conv)].filter(Boolean).join('\n\n');

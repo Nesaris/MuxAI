@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.34.0",
+    "date": "2026-12-17",
+    "points": [
+      "Visual answers: the AI can now answer with animated cards (figures, gauges, trends), interactive diagrams (hover to light up the links, click an element for its detail, zoom, pan, full screen), task checklists with a progress ring, CI and pipeline trackers, charts (bars, lines, donut, with tooltips and the data table) and timelines.",
+      "A tracker the AI updates during a reply (same title) is shown once, at its latest state. On Telegram these blocks arrive as plain text with status icons."
+    ]
+  },
+  {
     "version": "0.33.2",
     "date": "2026-12-17",
     "points": [

@@ -334,3 +334,8 @@ No control changes status. The gitleaks check of 0.24.0 stopped on `test/publica
 ## Follow-up 2026-12-17 (0.33.2): Node.js base image updated
 
 - The image vulnerability scan of the 0.33.1 release failed on four high-severity Node.js flaws fixed in 24.24.0 (CVE-2026-143941, CVE-2026-143942, CVE-2026-143943, CVE-2026-143948). The base image moves from node:24.22.3-bookworm-slim to node:24.24.0-bookworm-slim, still pinned by digest. No code change; the 0.33.1 image was not published.
+
+## Follow-up 2026-12-17 (0.34.0): visual answers
+
+- Interface only, plus one system prompt note. The ```cards, ```diagram, ```tasks, ```pipeline, ```chart and ```timeline blocks of an answer are parsed as JSON in the browser; invalid JSON stays shown as code. Every text taken from them is escaped and truncated, lists are capped (8 cards, 30 tasks or events, 12 pipeline stages, 60 diagram nodes and 120 links, 6 chart series of 60 points), colours come from a fixed palette and statuses from a fixed list, so the AI cannot inject markup, styles or scripts.
+- The only link, the « Open » button of a pipeline, is kept only when it is an `https:` URL, and opens with `rel="noopener noreferrer"`. Nothing is fetched: no new route, no external script, font or image, no inline event handler (the CSP is unchanged). On Telegram the same blocks are turned into plain text on the server.
