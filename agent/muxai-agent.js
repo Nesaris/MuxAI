@@ -50,7 +50,7 @@ function version(cmd) {
 // A shell given with --allow (bash, sh, zsh, pwsh, powershell or cmd) is offered to Ollama and API connectors as a
 // terminal: MuxAI asks the owner before each command it sends.
 const SHELL = ['bash', 'zsh', 'sh', 'pwsh', 'powershell', 'cmd'].find(x => ALLOW.has(x)) || '';
-const info = { hostname: os.hostname(), platform: `${os.platform()} ${os.arch()}`, version: '10', clis: [], navigateur: '', shell: SHELL };
+const info = { hostname: os.hostname(), platform: `${os.platform()} ${os.arch()}`, version: '11', clis: [], navigateur: '', shell: SHELL };
 
 /* muxai-push: fetched from the server and put first in the CLIs' PATH. With it an AI can only ASK to publish (with a
    ticket that lives as long as its run); the owner approves in MuxAI and the server pushes. No GitHub token here. */
@@ -71,10 +71,13 @@ const installerPush = () => Promise.all([installerOutil('muxai-push'), installer
 async function detect() { const found = []; for (const c of ALLOW) { if (c === SHELL || ['bash', 'zsh', 'sh', 'pwsh', 'powershell', 'cmd'].includes(c)) continue; const v = await version(c); if (v) found.push(`${c} ${v}`); } info.clis = found; info.navigateur = path.basename(trouverNavigateur()).slice(0, 60); }
 
 /* A file the CLI just wrote, sent back to MuxAI. Only inside the home or working folder, never a hidden folder
-   (.ssh, .claude, .muxai, .git…), a key or an env file, at most 2.5 MB. */
-const OCTETS = 2.5 * 1024 * 1024;
+   (.ssh, .claude, .muxai, .git…), a key or an env file, at most 2.5 MB (50 MB for video, sound and 3D). */
+const OCTETS = 2.5 * 1024 * 1024, MEDIA = 50 * 1024 * 1024;
+// Video, sound and 3D files (a cut, a render, a mix, a model): 50 MB, both ways (MuxAI 0.36.0, agent 11).
+const estMedia = n => /\.(mp4|m4v|webm|mov|mp3|m4a|wav|ogg|opus|flac|blend|glb|stl)$/i.test(String(n || ''));
 async function lire(job) {
-  const fin = body => post('/api/device/done', { id: job.id, ...body }, 60000).catch(() => sleep(3000).then(() => post('/api/device/done', { id: job.id, ...body }, 60000))).catch(e => log('envoi impossible :', e.message));
+  const delai = estMedia(job.lire) ? 600000 : 60000;
+  const fin = body => post('/api/device/done', { id: job.id, ...body }, delai).catch(() => sleep(3000).then(() => post('/api/device/done', { id: job.id, ...body }, delai))).catch(e => log('envoi impossible :', e.message));
   try {
     const p = String(job.lire || '');
     const base = job.cwd && fs.existsSync(job.cwd) ? job.cwd : DIR;
@@ -85,7 +88,7 @@ async function lire(job) {
     const cache = parts.some(x => x.startsWith('.')) || /\.(key|pem|p12|pfx|env|kdbx)$/i.test(reel) || /^(id_[a-z0-9]+|credentials|secrets?)(\.|$)/i.test(parts.at(-1) || '');
     if (!dedans || cache) return fin({ error: 'Fichier non transmis : hors du dossier de travail ou protégé' });
     const st = fs.statSync(reel);
-    if (!st.isFile() || st.size > OCTETS) return fin({ error: 'Fichier non transmis : trop gros ou pas un fichier' });
+    if (!st.isFile() || st.size > (estMedia(reel) ? MEDIA : OCTETS)) return fin({ error: 'Fichier non transmis : trop gros ou pas un fichier' });
     log('📎', path.basename(reel), st.size, 'octets');
     return fin({ fichier: { name: path.basename(reel), data: fs.readFileSync(reel).toString('base64') } });
   } catch (e) { return fin({ error: 'Fichier introuvable' }); }
@@ -100,7 +103,7 @@ async function ecrire(job) {
     const nom = String(job.ecrire || '');
     if (!nom || nom !== path.basename(nom) || /[\\/\0]/.test(nom) || nom.startsWith('.') || nom.length > 120 || /\.(key|pem|p12|pfx|env|kdbx)$/i.test(nom)) return fin({ error: 'Nom de fichier refusé' });
     const data = Buffer.from(String(job.data || ''), 'base64');
-    if (!data.length || data.length > RECU) return fin({ error: 'Fichier vide ou trop gros' });
+    if (!data.length || data.length > (estMedia(nom) ? MEDIA : RECU)) return fin({ error: 'Fichier vide ou trop gros' });
     const base = job.cwd && fs.existsSync(job.cwd) ? job.cwd : DIR;
     const dedans = p => [os.homedir(), DIR].some(d => p === d || p.startsWith(d + path.sep));
     const dossier = path.join(fs.realpathSync(base), 'recus');
@@ -412,7 +415,7 @@ function run(job) {
   let wait = 1000, up = false;
   for (;;) {
     try {
-      const r = await post('/api/device/poll', { info });
+      const r = await post('/api/device/poll', { info }, 180000);   // a reply may carry a 50 MB file
       if (!up) { up = true; log('Connecté au serveur.'); }
       wait = 1000;
       for (const id of r.cancel || []) { const c = running.get(id); if (c) c.kill(); }

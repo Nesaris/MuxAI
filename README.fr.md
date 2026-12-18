@@ -8,6 +8,7 @@ Le serveur tourne en continu chez toi ou sur un VPS. Une réponse lancée contin
 - **Choix du modèle en cascade** : connecteur → famille (Fable, Opus, Sonnet, Haiku…) → version. Seuls les connecteurs configurés apparaissent.
 - **Appareils** : un petit agent à lancer sur un autre poste (macOS, Linux, Windows) pour que MuxAI y pilote Claude Code ou Codex, avec ses fichiers et ses outils.
 - **Outils MCP** : définis une fois (Blender, fichiers…), activés par connecteur.
+- **Atelier média** : un skill intégré (à cocher dans le menu des skills d'une conversation) pour le montage vidéo, la 3D et les images, entièrement en ligne de commande, sans jamais regarder l'écran : ffmpeg pour couper, assembler, sous-titrer et mettre de la musique, Blender en arrière-plan piloté en Python, ImageMagick et Inkscape pour les images. L'IA vérifie ce qui est installé et demande avant d'installer quoi que ce soit, contrôle son travail (mesures, planches d'images, petits rendus) et renvoie le résultat. Vidéos, sons et fichiers 3D jusqu'à 50 Mo dans les deux sens, lus directement dans la conversation.
 - **Agents** : des profils avec leurs consignes, et éventuellement un modèle attitré.
 - **Projets** : instructions, contexte et dossier de travail communs à un groupe de conversations.
 - **Multi-comptes** : le premier compte créé est administrateur.

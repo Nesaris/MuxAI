@@ -79,12 +79,14 @@ before(async () => {
 });
 after(() => { proc?.kill('SIGKILL'); faux.close(); fauxVox.close(); });
 
-test('the microphone is allowed for MuxAI itself only; the CSP does not change', async () => {
+test('the microphone is allowed for MuxAI itself only; media from MuxAI only', async () => {
   const r = await fetch(base + '/');
   assert.match(r.headers.get('permissions-policy'), /microphone=\(self\)/);
   assert.match(r.headers.get('permissions-policy'), /camera=\(\)/);
   assert.match(r.headers.get('content-security-policy'), /default-src 'none'.*connect-src 'self'/);
-  assert.doesNotMatch(r.headers.get('content-security-policy'), /media-src|blob:/);
+  // 0.36.0: MuxAI's own player reads the conversation's videos and sounds, from MuxAI only; never blob: or another origin.
+  assert.match(r.headers.get('content-security-policy'), /media-src 'self';/);
+  assert.doesNotMatch(r.headers.get('content-security-policy'), /blob:|media-src 'self' /);
 });
 
 test('voice routes: signed-in accounts only, VOX gets the Hub-derived token, the browser never sees it', async () => {

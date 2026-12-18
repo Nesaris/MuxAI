@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.36.0",
+    "date": "2026-12-18",
+    "points": [
+      "Media workshop: a built-in skill, ticked in a conversation’s skills menu, for video editing, 3D and images done entirely from the command line, without the AI ever looking at the screen: ffmpeg (cut, assemble, subtitles, music), Blender driven by Python in the background, ImageMagick and Inkscape.",
+      "The AI checks what is installed and asks you before installing anything; it checks its own work with measurements, contact sheets and small test renders.",
+      "Video, sound and 3D files go up to 50 MB both ways (sent by you, or made by the AI) and videos and sounds play right in the conversation. Linked machines need agent 11 for the larger files."
+    ]
+  },
+  {
     "version": "0.35.2",
     "date": "2026-12-18",
     "points": [

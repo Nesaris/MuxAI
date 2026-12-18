@@ -227,6 +227,10 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 .mi{position:relative}
 .fly{display:none;position:absolute;left:calc(100% - 2px);top:-7px;width:230px;z-index:6}
 .fly .item{height:38px}
+.lecteurs{display:flex;flex-direction:column;gap:8px;margin:8px 0}
+.lect{display:block;width:100%;max-width:560px;max-height:360px;border-radius:12px;background:#000}
+.lect.son{background:none;height:40px}
+.apercu .lect{max-width:min(960px,92vw);max-height:80vh}
 .fly.leaf{max-height:60vh;overflow:auto}
 .mi:hover>.fly,.mi.open>.fly{display:block}
 .menu.left .fly{left:auto;right:calc(100% - 2px)}
@@ -2092,13 +2096,18 @@ function filesNode(m) {
   const url = (f, voir) => `/api/conversations/${encodeURIComponent(S.cur.conv.id)}/fichiers/${encodeURIComponent(f.id)}${voir ? '?voir=1' : ''}`;
   const taille = n => n < 1024 ? n + ' o' : n < 1048576 ? Math.round(n / 1024) + ' Ko' : (n / 1048576).toFixed(1) + ' Mo';
   // The images the AI looked at (its screenshots), shown large as in Claude; a tap opens them full size.
-  const caps = m.files.filter(f => f.capture), autres = m.files.filter(f => !f.capture);
+  const caps = m.files.filter(f => f.capture), lus = m.files.filter(f => !f.capture && f.id !== 'local' && LECTURE.test(f.type || '')), autres = m.files.filter(f => !f.capture);
+  // A video or a sound the AI made plays right in the conversation; its file card stays below for the download.
+  const lecteurs = lus.length ? h('div', { class: 'lecteurs' }, lus.slice(0, 4).map(f => lecteur(f, url(f, true)))) : null;
   const capsNode = caps.length ? h('div', { class: 'captures' }, caps.map(f => h('a', { class: 'cap', href: url(f), title: f.name, onclick: e => { e.preventDefault(); apercu(f, url); } }, h('img', { src: url(f, true), alt: f.name, loading: 'lazy' })))) : null;
-  if (!autres.length) return capsNode;
-  return [capsNode, h('div', { class: 'files' }, autres.map(f => h('a', { class: 'file', href: f.id === 'local' ? '#' : url(f), download: f.name, onclick: e => { e.preventDefault(); if (f.id !== 'local') apercu(f, url); } },
+  if (!autres.length) return [capsNode, lecteurs];
+  return [capsNode, lecteurs, h('div', { class: 'files' }, autres.map(f => h('a', { class: 'file', href: f.id === 'local' ? '#' : url(f), download: f.name, onclick: e => { e.preventDefault(); if (f.id !== 'local') apercu(f, url); } },
     /^image\/(png|jpeg|gif|webp)$/.test(f.type) ? h('img', { src: f.vue || url(f, true), alt: '' }) : h('span', { class: 'ftile' }, icon('doc')),
     h('span', { class: 'cn' }, h('span', { class: 'fname' }, f.name), h('span', { class: 'fsize' }, genreFichier(f) + (f.size ? ' · ' + taille(f.size) : ''))))))];
 }
+const LECTURE = /^(video\/(mp4|webm|quicktime)|audio\/(mpeg|mp4|wav|ogg|flac))$/;
+const lecteur = (f, src) => /^video\//.test(f.type) ? h('video', { class: 'lect', src, controls: true, preload: 'metadata', playsinline: true, title: f.name })
+  : h('audio', { class: 'lect son', src, controls: true, preload: 'metadata', title: f.name });
 /* Preview of a conversation file (like Claude): images shown, HTML pages run in a sandboxed frame, text and code
    displayed; download from the preview. */
 async function apercu(f, url) {
@@ -2112,6 +2121,7 @@ async function apercu(f, url) {
   const type = f.type || '', ext = (f.name.split('.').pop() || '').toLowerCase();
   try {
     if (/^image\/(png|jpeg|gif|webp|svg\+xml)$/.test(type)) put(corps, h('img', { src: url(f, true), alt: f.name }));
+    else if (LECTURE.test(type)) put(corps, lecteur(f, url(f, true)));
     else if (type === 'text/html') put(corps, h('iframe', { src: url(f, true), sandbox: 'allow-scripts allow-forms allow-popups allow-modals', title: f.name }));
     else if (/^text\/|^application\/json$/.test(type) || /^(txt|md|json|csv|js|mjs|ts|css|py|sh|yml|yaml|xml|log|sql|go|rs|java|c|h|cpp)$/.test(ext)) {
       if (f.size > 2 * 1024 * 1024) throw new Error('Trop gros pour l’aperçu : télécharge-le');
@@ -3263,10 +3273,13 @@ function choisirFichiers() {
 const enBase64 = f => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).replace(/^data:[^,]*,/, '')); r.onerror = () => ko(new Error('Lecture du fichier impossible')); r.readAsDataURL(f); });
 /* Files chosen or pasted wait in the composer (chips, like Claude) and leave with the next message, also while a reply runs. */
 const SANS_TEXTE = '(see the attached files)';
+// Video, sound and 3D files: 50 MB each (10 MB for the others), as the server allows.
+const MEDIA_RE = /\.(mp4|m4v|webm|mov|mp3|m4a|wav|ogg|opus|flac|blend|glb|stl)$/i;
 function joindre(fichiers) {
   for (const f of fichiers) {
     if (S.pj.length >= 10) { toast('10 fichiers au plus par message'); break; }
-    if (f.size > 10 * 1024 * 1024) { toast(`${f.name} : 10 Mo au plus`); continue; }
+    const media = MEDIA_RE.test(f.name), max = (media ? 50 : 10) * 1024 * 1024;
+    if (f.size > max) { toast(`${f.name} : ${media ? 50 : 10} Mo au plus`); continue; }
     if (!f.size) { toast(`${f.name} est vide`); continue; }
     S.pj.push(f);
   }
@@ -3278,7 +3291,7 @@ function joindre(fichiers) {
   const fichiers = e => !!e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
   const cible = () => !!$('#input') && !$('.modal, dialog[open]');
   const montrer = on => {
-    if (on && !voile) { voile = h('div', { class: 'depot', 'aria-hidden': 'true' }, h('div', {}, icon('clip'), 'Dépose tes fichiers ici', h('small', {}, '10 fichiers, 10 Mo chacun au plus'))); document.body.append(voile); requestAnimationFrame(() => voile && voile.classList.add('on')); }
+    if (on && !voile) { voile = h('div', { class: 'depot', 'aria-hidden': 'true' }, h('div', {}, icon('clip'), 'Dépose tes fichiers ici', h('small', {}, '10 fichiers, 10 Mo chacun (50 Mo pour une vidéo ou un son)'))); document.body.append(voile); requestAnimationFrame(() => voile && voile.classList.add('on')); }
     if (!on && voile) { voile.remove(); voile = null; n = 0; }
   };
   document.addEventListener('dragenter', e => { if (!fichiers(e)) return; e.preventDefault(); n++; if (cible()) montrer(true); });

@@ -268,7 +268,14 @@ function runRemote(device, spec, signal, onChunk) {
 /* ───────────── Files written by an agent ───────────── */
 const CAPTURES_MAX = 20, FICHIERS_MAX = 10, FICHIER_OCTETS = 2.5 * 1024 * 1024;
 const FILE_DIR = path.join(DATA, 'files');
-const TYPES_FICHIER = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.html': 'text/html', '.htm': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.md': 'text/markdown', '.txt': 'text/plain', '.pdf': 'application/pdf', '.zip': 'application/zip', '.csv': 'text/csv' };
+const TYPES_FICHIER = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.html': 'text/html', '.htm': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.md': 'text/markdown', '.txt': 'text/plain', '.pdf': 'application/pdf', '.zip': 'application/zip', '.csv': 'text/csv',
+  '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.flac': 'audio/flac',
+  '.srt': 'text/plain', '.vtt': 'text/vtt', '.blend': 'application/octet-stream', '.glb': 'model/gltf-binary', '.stl': 'model/stl', '.obj': 'text/plain' };
+/* Video and sound (a cut, a render, a mix) are bigger than the other files: 50 MB each, both ways. */
+const MEDIA_OCTETS = 50 * 1024 * 1024;
+const estMedia = nom => /\.(mp4|m4v|webm|mov|mp3|m4a|wav|ogg|opus|flac|blend|glb|stl)$/i.test(String(nom || ''));
+const limiteFichier = nom => estMedia(nom) ? MEDIA_OCTETS : FICHIER_OCTETS;
+const LECTURE_SURE = new Set(['video/mp4', 'video/webm', 'video/quicktime', 'audio/mpeg', 'audio/mp4', 'audio/wav', 'audio/ogg', 'audio/flac']);
 const IMAGE_SURE = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
 /** A file the agent wrote, if it may be returned: no hidden folder (.ssh, .claude, .muxai, .git…), no key or env file, not MuxAI's own data. */
 function cheminRendable(p) {
@@ -333,14 +340,14 @@ async function deposerSurAppareil(provider, nom, data, cwd) {
   const device = db.devices.find(d => d.id === provider.deviceId);
   if (!device) throw new HttpError(409, 'Device not found');
   if (Number((device.info || {}).version) < 4) throw new HttpError(409, 'Update the MuxAI agent on "{name}" so it can receive files', { name: device.name });
-  const r = await runRemote(device, { ecrire: nom, data: data.toString('base64'), cwd }, AbortSignal.timeout(120000), () => {});
+  const r = await runRemote(device, { ecrire: nom, data: data.toString('base64'), cwd }, AbortSignal.timeout(estMedia(nom) ? 600000 : 120000), () => {});
   if (!r || !r.chemin) throw new HttpError(502, 'The device did not save the file');
   return { chemin: r.chemin, appareil: device.name };
 }
 /** A file the owner joins to a conversation (Telegram or the web): stored with it, written on the connector's device
     (recus/) when there is one, and placed in the conversation as a message waiting for the text that says what to do. */
 async function preparerFichier(conv, provider, nomBrut, data) {
-  if (!data.length || data.length > RECU_OCTETS) bad('File too large (10 MB at most).', 413);
+  if (!data.length || data.length > (estMedia(nomBrut) ? MEDIA_OCTETS : RECU_OCTETS)) bad(estMedia(nomBrut) ? 'File too large (50 MB at most for video and sound).' : 'File too large (10 MB at most).', 413);
   const nom = nomRecu(nomBrut), fichier = stockerFichier(conv.id, nom, data);
   let note, ou = null;
   if (provider && provider.deviceId) {
@@ -428,7 +435,7 @@ async function recupererFichiers(provider, conv, chemins, cwd) {
       if (provider.deviceId) {
         const device = db.devices.find(d => d.id === provider.deviceId);
         if (!device || Number((device.info || {}).version) < 3) break;   // older agents cannot send files
-        const r = await runRemote(device, maison && Number(device.info.version) < 10 ? { lire: reste, cwd: null } : { lire: p, cwd }, AbortSignal.timeout(60000), () => {});
+        const r = await runRemote(device, maison && Number(device.info.version) < 10 ? { lire: reste, cwd: null } : { lire: p, cwd }, AbortSignal.timeout(estMedia(p) ? 600000 : 60000), () => {});
         if (!r || !r.fichier) continue;
         nom = path.basename(str(r.fichier.name, 200)); data = Buffer.from(String(r.fichier.data || ''), 'base64');
       } else {
@@ -436,10 +443,10 @@ async function recupererFichiers(provider, conv, chemins, cwd) {
         const ouvert = [WORKDIR, REPOS].some(d => reel.startsWith(d + path.sep));
         if ((reel.startsWith(DATA + path.sep) && !ouvert) || !cheminRendable(reel)) continue;
         const st = fs.statSync(reel);
-        if (!st.isFile() || st.size > FICHIER_OCTETS) continue;
+        if (!st.isFile() || st.size > limiteFichier(reel)) continue;
         nom = path.basename(reel); data = fs.readFileSync(reel);
       }
-      if (!nom || !data.length || data.length > FICHIER_OCTETS) continue;
+      if (!nom || !data.length || data.length > limiteFichier(nom)) continue;
       out.push(stockerFichier(conv.id, nom, data));
     } catch (e) { console.log('[fichiers]', path.basename(p), e.message.slice(0, 120)); }
   }
@@ -1656,6 +1663,29 @@ for (const k of db.skills) {
   if (!/^[>|][-+]?\d?$/.test(k.description || '')) continue;
   const e = entete((k.files.find(f => /^SKILL\.md$/i.test(f.path)) || {}).contenu || '');
   k.description = str(e.description || '', 600);
+}
+/* Skills shipped with MuxAI (skills/<name>/, e.g. media-workshop): installed once, kept up to date while they are
+   still the built-in version, and never put back once an administrator removed them. */
+const SKILLS_INTEGRES = path.join(__dirname, 'skills'), SOURCE_INTEGREE = 'MuxAI (built in)';
+function installerSkillsIntegres() {
+  let dossiers = []; try { dossiers = fs.readdirSync(SKILLS_INTEGRES, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name); } catch { return; }
+  const vus = db.settings.skillsIntegres = Array.isArray(db.settings.skillsIntegres) ? db.settings.skillsIntegres : [];
+  let change = false;
+  for (const d of dossiers) {
+    let liste;
+    try {
+      const fichiers = fs.readdirSync(path.join(SKILLS_INTEGRES, d)).filter(n => !n.startsWith('.')).map(n => ({ path: `${d}/${n}`, data: fs.readFileSync(path.join(SKILLS_INTEGRES, d, n)) }));
+      liste = skillsDepuis(fichiers, SOURCE_INTEGREE);
+    } catch (e) { console.log('[skills intégrés]', d, e.message); continue; }
+    for (const k of liste) {
+      const deja = db.skills.find(x => x.nom === k.nom);
+      if (deja) {
+        if (deja.source === SOURCE_INTEGREE && JSON.stringify(deja.files) !== JSON.stringify(k.files)) { Object.assign(deja, k, { updatedAt: Date.now() }); change = true; }
+      } else if (!vus.includes(k.nom) && db.skills.length < SKILLS_MAX) { db.skills.push({ id: newId(), createdAt: Date.now(), updatedAt: Date.now(), ...k }); change = true; }
+      if (!vus.includes(k.nom)) { vus.push(k.nom); change = true; }
+    }
+  }
+  if (change) save();
 }
 const skillView = k => ({ id: k.id, nom: k.nom, titre: k.titre, description: k.description, source: k.source, fichiers: k.files.map(f => f.path), taille: k.files.reduce((n, f) => n + f.contenu.length, 0), updatedAt: k.updatedAt });
 /** A GitHub repository (or a folder of it): its archive in one download from codeload.github.com (no API call, so
@@ -3111,10 +3141,10 @@ R('POST', '/api/device/done', c => {
   if (c.body.error) j.fail(str(c.body.error, 500));
   else if (typeof c.body.chemin === 'string' && c.body.chemin) j.done({ chemin: str(c.body.chemin, 500) });
   else if (c.body.nav && typeof c.body.nav === 'object') j.done({ nav: navPropre(c.body.nav) });
-  else if (c.body.fichier && typeof c.body.fichier === 'object') j.done({ fichier: { name: str(c.body.fichier.name, 200), data: String(c.body.fichier.data || '').slice(0, Math.ceil(FICHIER_OCTETS * 4 / 3) + 8) } });
+  else if (c.body.fichier && typeof c.body.fichier === 'object') j.done({ fichier: { name: str(c.body.fichier.name, 200), data: String(c.body.fichier.data || '').slice(0, Math.ceil(limiteFichier(c.body.fichier.name) * 4 / 3) + 8) } });
   else j.done({ code: Number(c.body.code) || 0, err: str(c.body.err, 2000) });
   return { ok: true };
-}, { device: true, max: 16 * 1024 * 1024 });
+}, { device: true, max: Math.ceil(MEDIA_OCTETS * 4 / 3) + 1024 * 1024 });
 
 /* ───────────── Built-in browser ─────────────
    The browser runs on the linked device (the agent drives a headless Chrome); the AI uses it with muxai-nav (its run
@@ -3982,6 +4012,20 @@ R('GET', '/api/conversations/:id/fichiers/:fid', c => {
   // An HTML page is previewed like an artifact: in a frame of MuxAI, but sandboxed without same-origin, so its scripts
   // run in an opaque origin that cannot read MuxAI's cookies, storage or API.
   const page = voir && f.type === 'text/html';
+  // Video and sound play in MuxAI's own player: served as they are, in byte ranges (Safari asks for them).
+  if (voir && LECTURE_SURE.has(f.type)) {
+    const total = data.length, m = /^bytes=(\d*)-(\d*)$/.exec(c.req.headers.range || '');
+    let debut = 0, fin = total - 1;
+    if (m && (m[1] || m[2])) {
+      if (m[1]) { debut = Number(m[1]); if (m[2]) fin = Math.min(Number(m[2]), total - 1); } else debut = Math.max(0, total - Number(m[2]));
+      if (debut > fin || debut >= total) { c.res.writeHead(416, { 'Content-Range': `bytes */${total}` }); c.res.end(); return RAW; }
+    }
+    const partiel = !!(m && (m[1] || m[2]));
+    c.res.writeHead(partiel ? 206 : 200, { 'Content-Type': f.type, 'Content-Length': fin - debut + 1, 'Accept-Ranges': 'bytes', ...(partiel ? { 'Content-Range': `bytes ${debut}-${fin}/${total}` } : {}),
+      'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox", 'Cache-Control': 'private, no-store', 'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(f.name)}` });
+    c.res.end(data.subarray(debut, fin + 1));
+    return RAW;
+  }
   if (page && ['pick', 'present', 'print'].some(k => c.query.get(k) === '1')) data = Buffer.concat([data, Buffer.from(DESIGN_JS)]);
   c.res.writeHead(200, {
     'Content-Type': page ? 'text/html; charset=utf-8' : image ? f.type : 'application/octet-stream', 'Content-Length': data.length, 'X-Content-Type-Options': 'nosniff',
@@ -4211,7 +4255,7 @@ R('POST', '/api/conversations/:id/messages', async c => {
   saveMsgs(conv.id, msgs); save();
   attach(startRun(conv, msgs, agent, provider, model, regenerate), c.res);
   return RAW;
-}, { max: 80 * 1024 * 1024 });
+}, { max: 160 * 1024 * 1024 });
 /* Memory (Settings → Memory): what the AI keeps about the person across conversations. */
 const memoireVue = user => { const m = memoireDe(user); return { on: m.on, items: [...m.items].reverse().map(x => ({ id: x.id, texte: x.texte, ts: x.ts })) }; };
 R('GET', '/api/memoire', c => memoireVue(c.user));
@@ -4258,7 +4302,7 @@ R('POST', '/api/conversations/:id/fichiers', async c => {
   const data = typeof b.data === 'string' && /^[A-Za-z0-9+/]*={0,2}$/.test(b.data) ? Buffer.from(b.data, 'base64') : bad('Invalid file');
   const r = await joindreFichier(conv, provider, str(b.name, 200), data);
   return { message: r.msg, fichier: r.fichier, chemin: r.ou ? r.ou.chemin : null, appareil: r.ou ? r.ou.appareil : null };
-}, { max: 15 * 1024 * 1024 });
+}, { max: Math.ceil(MEDIA_OCTETS * 4 / 3) + 1024 * 1024 });
 async function skillsSurAppareil(provider, conv) {
   const device = db.devices.find(d => d.id === provider.deviceId);
   if (!device || Number((device.info || {}).version) < 6) return null;   // older agents: the skills go in the prompt
@@ -4785,7 +4829,7 @@ function page(fichier = INDEX) {
   // The translations go into the page itself: still one script per hash, nothing loaded from elsewhere.
   const html = fs.readFileSync(fichier, 'utf8').replace('/*I18N*/null', () => JSON.stringify({ langs: I18N.LANGS, names: I18N.NAMES, t: I18N.T }));
   const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => `'sha256-${crypto.createHash('sha256').update(m[1]).digest('base64')}'`);
-  const csp = `default-src 'none'; script-src ${hashes.join(' ')}; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-src 'self'; frame-ancestors 'none'`;
+  const csp = `default-src 'none'; script-src ${hashes.join(' ')}; style-src 'unsafe-inline'; img-src 'self' data:; media-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-src 'self'; frame-ancestors 'none'`;
   const p = { mtime, html, csp }; pageCaches.set(fichier, p); return p;
 }
 /* Hôte demandé : forme stricte, et sur la machine elle-même seuls ses propres noms (pare le rebinding DNS). */
@@ -4903,6 +4947,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 server.requestTimeout = 0; // les flux de réponse peuvent durer longtemps
+installerSkillsIntegres();
 server.listen(PORT, HOST, () => {
   console.log(`MuxAI écoute sur http://${HOST}:${PORT} — données : ${DATA}`);
   if (!db.users.length && SETUP_TOKEN && !process.env.MUXAI_SETUP_TOKEN) console.log(`Jeton d’installation, demandé pour créer le premier compte : ${SETUP_TOKEN}`);

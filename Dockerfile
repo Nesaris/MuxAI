@@ -32,6 +32,7 @@ WORKDIR /app
 COPY server.js i18n.js package.json ./
 COPY public ./public
 COPY agent ./agent
+COPY skills ./skills
 RUN mkdir -p /data && chown -R node:node /data /app
 # Non-root : Claude Code refuse le mode « tout autoriser » en root.
 USER node
