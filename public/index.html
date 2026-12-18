@@ -1708,6 +1708,16 @@ function placeMenu(anchor, above, span) {
   if (above) { m.style.top = 'auto'; m.style.bottom = (mr.bottom - r.top + 8) + 'px'; }
   else { m.style.bottom = 'auto'; m.style.top = (r.bottom - mr.top + 6) + 'px'; }
 }
+/* A submenu stays inside the window: a long list opened upwards (menu above the input) would leave the screen. */
+function fitFly(mi) {
+  const f = mi.querySelector(':scope>.fly'); if (!f) return;
+  f.style.transform = ''; f.style.maxHeight = '';
+  if (getComputedStyle(f).position !== 'absolute' || getComputedStyle(f).display === 'none') return;
+  f.style.maxHeight = Math.min(innerHeight * .6, innerHeight - 16) + 'px'; f.style.overflowY = 'auto';
+  const r = f.getBoundingClientRect();
+  const dy = r.top < 8 ? 8 - r.top : r.bottom > innerHeight - 8 ? innerHeight - 8 - r.bottom : 0;
+  if (dy) f.style.transform = `translateY(${Math.round(dy)}px)`;
+}
 const closeMenu = () => { const m = $('#menu'); if (m) m.classList.remove('show'); };
 const openKeys = new Set();
 function sub(lead, label, fly, on, key) {
@@ -1715,6 +1725,7 @@ function sub(lead, label, fly, on, key) {
   mi.append(h('button', { class: 'item', type: 'button', onclick: e => { e.stopPropagation(); const was = mi.classList.contains('open'); [...mi.parentNode.children].forEach(x => { x.classList.remove('open'); openKeys.delete(x.dataset.key); }); mi.classList.toggle('open', !was); if (!was) openKeys.add(key); } },
     lead, label, on ? h('span', { class: 'ondot' }) : null, icon('right', on ? '' : 'chev')), fly);
   if (on) { const s = mi.querySelector('.item svg:last-of-type'); s.setAttribute('class', 'chev'); s.style.marginLeft = '8px'; }
+  mi.addEventListener('mouseenter', () => fitFly(mi)); mi.firstChild.addEventListener('click', () => fitFly(mi));
   return mi;
 }
 /* The AI (connector: Ollama, Claude Code, Codex…) is chosen at the top of the conversation; the model, next to the text

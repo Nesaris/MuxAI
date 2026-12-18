@@ -349,3 +349,7 @@ No control changes status. The gitleaks check of 0.24.0 stopped on `test/publica
 ## Follow-up 2026-12-18 (0.35.1): secret scan
 
 - The history scan (gitleaks) flagged the fake master key of the CI follow-up test server (`test/ci-suivi.test.js`), a test value that never protected real data. It is listed in `.gitleaksignore` by its exact fingerprint (commit, file, rule, line), like the other test keys, so any new finding still fails the check. No code change.
+
+## Follow-up 2026-12-18 (0.35.2): model submenu kept on screen
+
+- Interface-only change: a submenu of the model menu is moved and capped (scrollable) so it stays inside the window. It only sets a height and a translation on existing elements; no new input, route or data. No security impact.

@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.35.2",
+    "date": "2026-12-18",
+    "points": [
+      "The model menu stays on screen: a long list of models (Opus, Sonnet…) opened above the message field no longer runs off the top of the window, so the newest models can be picked again."
+    ]
+  },
+  {
     "version": "0.35.1",
     "date": "2026-12-18",
     "points": [
