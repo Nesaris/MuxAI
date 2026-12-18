@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.35.0",
+    "date": "2026-12-18",
+    "points": [
+      "A release you approve is now followed by MuxAI itself: its GitHub Actions run appears in the conversation as a live pipeline (stages, jobs, durations, link to GitHub), updated every few seconds, without using the AI.",
+      "CI green: MuxAI says the release is published (and tells you on Telegram), and nothing else runs. CI red, or no run at all: the AI of the conversation is woken with the failed job and step, and looks into it."
+    ]
+  },
+  {
     "version": "0.34.0",
     "date": "2026-12-17",
     "points": [

@@ -218,7 +218,7 @@ function machineAttendue(c) {
   const p = db.providers.find(x => x.id === (f.providerId || c.providerId)), d = p && p.deviceId && db.devices.find(x => x.id === p.deviceId);
   return d && !online(d) ? d.name : '';
 }
-const convView = c => ({ horsLigne: machineAttendue(c), id: c.id, title: c.title, projectId: c.projectId, agentId: c.agentId || null, providerId: c.providerId || null, model: c.model || '', modelLabel: c.modelLabel || '', effort: c.effort || '', style: c.style || '', recherche: !!c.recherche, incognito: !!c.incognito, agentsOk: !!c.agentsOk, archived: !!c.archived, design: !!c.design, studio: !!c.studio, updatedAt: c.updatedAt, running: runs.has(c.id), titrage: !!c.titrage, skillIds: c.skillIds || [], mcpIds: Array.isArray(c.mcpIds) ? c.mcpIds : null, attente: (c.file || []).map(f => ({ id: f.id, texte: f.texte, ts: f.ts, fichiers: (f.pieces || []).map(p => ({ id: p.fichier.id, name: p.fichier.name, type: p.fichier.type })) })) });
+const convView = c => ({ horsLigne: machineAttendue(c), id: c.id, title: c.title, projectId: c.projectId, agentId: c.agentId || null, providerId: c.providerId || null, model: c.model || '', modelLabel: c.modelLabel || '', effort: c.effort || '', style: c.style || '', recherche: !!c.recherche, incognito: !!c.incognito, agentsOk: !!c.agentsOk, archived: !!c.archived, design: !!c.design, studio: !!c.studio, updatedAt: c.updatedAt, running: runs.has(c.id), ci: !!c.ci, titrage: !!c.titrage, skillIds: c.skillIds || [], mcpIds: Array.isArray(c.mcpIds) ? c.mcpIds : null, attente: (c.file || []).map(f => ({ id: f.id, texte: f.texte, ts: f.ts, fichiers: (f.pieces || []).map(p => ({ id: p.fichier.id, name: p.fichier.name, type: p.fichier.type })) })) });
 const visibleAgents = user => db.agents.filter(a => a.userId === user.id || a.shared).map(a => ({ ...a, mine: a.userId === user.id }));
 const deviceView = d => ({ id: d.id, name: d.name, info: d.info || {}, online: online(d), createdAt: d.createdAt });
 const mcpView = m => ({ ...m, env: envText(m.env), headers: headersText(m.headers) });
@@ -1275,7 +1275,7 @@ const VOCAL_NOTE = '# Voice\nThe user is talking to you out loud (MuxAI voice mo
 const QUESTIONS_NOTE = '# Asking questions\nWhen you need answers from the user before going on (a choice between options, missing details), do not list the questions in prose: write ONE fenced code block whose language is `questions`, holding JSON, then end your turn. MuxAI shows it as a step-by-step form, one question at a time, with your suggested answers and a free field; the answers come back as the next message. Format:\n```questions\n{"questions": [{"question": "Which layout?", "options": ["Sidebar", "Top bar"], "multiple": false}, {"question": "Anything else to know?"}]}\n```\nAt most 8 questions, at most 6 short options each (omit options for an open question; "multiple": true when several can be chosen). Ask only what you truly need. Do not use the AskUserQuestion tool: it cannot be shown here.';
 // A CLI on a linked machine (it has a run ticket) waits for the user inside its reply instead of ending it.
 const QUESTIONS_ATTENTE = QUESTIONS_NOTE.replace('then end your turn', 'then wait for the answers in this same reply (see « Waiting for the user »)').replace('the answers come back as the next message', 'the answers come back from the wait command');
-const ATTENTE_NOTE = '# Waiting for the user\nWhen you need the user before going on (answers to your questions, a choice, a validation or the decision on a request you sent, such as a publication), do not end your reply: run `curl -sS -X POST "${MUXAI_PUSH_URL:-$MUXAI_SERVER}/api/run/wait" -H "Authorization: Bearer $MUXAI_PUSH_TICKET"`. MuxAI shows your reply as waiting for an answer; the command blocks up to a minute and prints JSON. `answer`: the user\'s next message (or the owner\'s decision): go on with your task in this same reply. `waiting`: no answer yet, run the same command again. `stopped`: end your reply. A plan started in a reply is finished in that reply.';
+const ATTENTE_NOTE = '# Waiting for the user\nWhen you need the user before going on (answers to your questions, a choice, a validation or the decision on a request you sent), do not end your reply: run `curl -sS -X POST "${MUXAI_PUSH_URL:-$MUXAI_SERVER}/api/run/wait" -H "Authorization: Bearer $MUXAI_PUSH_TICKET"`. MuxAI shows your reply as waiting for an answer; the command blocks up to a minute and prints JSON. `answer`: the user\'s next message (or the owner\'s decision): go on with your task in this same reply. `waiting`: no answer yet, run the same command again. `stopped`: end your reply. A plan started in a reply is finished in that reply. A publication (a release sent for approval) is the exception: end your reply once it is sent; when the owner approves, MuxAI follows the CI in the conversation by itself and wakes you only if it fails.';
 /* Scheduled tasks: any AI may ask to run a prompt later or on a schedule; the person approves it with one tap. */
 function noteTache(conv) {
   const tz = fuseauDe(db.users.find(u => u.id === conv.userId)), p = partiesTz(Date.now(), tz), z = n => String(n).padStart(2, '0');
@@ -2387,7 +2387,8 @@ function decider(v, user, decision, code, canal) {
   finirMessages(v); save();
   audit('validation.' + v.statut, { titre: v.titre.slice(0, 80), par: user.name, canal });
   if (v.action) setImmediate(async () => { if (v.statut === 'validee') await executerPush(v); else finPush(v); relancer(v); });
-  else if (v.convId) v.relanceA = Date.now() + RELANCE_HUB;   // the publishing machine still has to see the answer and push
+  // A release approved: MuxAI follows its CI itself (no AI); anything else resumes once the publishing machine has pushed.
+  else if (v.convId && !(v.statut === 'validee' && suivreCi(v))) v.relanceA = Date.now() + RELANCE_HUB;
   return vView(v);
 }
 /* Once the owner has decided, the conversation that asked goes on by itself, as « Continue » would: a message is
@@ -2406,6 +2407,128 @@ function relancer(v) {
   try { mettreEnFile(conv, { source: 'web', texte, relance: true }); suivant(conv); } catch (e) { console.log('[relance]', e.message); }
 }
 setInterval(() => { for (const v of db.validations) if (v.relanceA && Date.now() >= v.relanceA) relancer(v); }, 5000).unref();
+
+/* ───────────── CI of an approved release ─────────────
+   « Publish <Name> vX.Y.Z to github.com/<owner>/<repo> » approved: MuxAI reads the GitHub Actions runs of that tag's
+   commit and draws them as a live pipeline in the conversation, without any AI. Green: the owner is told (and on
+   Telegram), nothing else runs. Red, or no run at all: the AI of the conversation is woken with the failed job and step.
+   The GitHub token connected to MuxAI is used for its own organisations (10 s between reads), else none (30 s, under
+   GitHub's 60 anonymous reads an hour). Followed one hour at most; kept across a restart. */
+const CI_PAS = Number(process.env.MUXAI_CI_PAS_MS) || 0, CI_SANS_RUN = Number(process.env.MUXAI_CI_SANS_RUN_MS) || 10 * 60000, CI_MAX = 60 * 60000, CI_CALME = Number(process.env.MUXAI_CI_CALME_MS) || 20000;
+const ciEtags = new Map();
+function ciCible(v) {
+  const tx = `${v.titre}\n${v.details || ''}`;
+  const depot = (/github\.com\/([\w.-]{1,100}\/[\w.-]{1,100})/i.exec(tx) || /^Repository:\s*([\w.-]{1,100}\/[\w.-]{1,100})\s*$/im.exec(tx) || [])[1];
+  const ref = (/^(?:Publish|Push)\s+\S+\s+(v\d+\.\d+\.\d+[\w.+-]{0,40})\b/i.exec(v.titre) || /^Version:\s*(v\d+\.\d+\.\d+[\w.+-]{0,40})\s*$/im.exec(tx) || [])[1];
+  if (depot && depot.split('/').some(x => /^\.+$/.test(x))) return null;
+  return depot && ref ? { depot: depot.replace(/\.git$/i, ''), ref, nom: (/^(?:Publish|Push)\s+(\S+)/i.exec(v.titre) || [])[1] || depot.split('/')[1] } : null;
+}
+function suivreCi(v) {
+  const cible = ciCible(v), conv = cible && db.convs.find(c => c.id === v.convId && c.userId === v.userId);
+  if (!conv) return false;
+  const lien = Object.values(db.telegram.liens).find(l => l.userId === v.userId);
+  const s = conv.ci = { ...cible, id: newId(), userId: v.userId, titre: v.titre, depuis: v.decide || Date.now(), prochain: 0, etat: 'attente', runs: [], lang: v.lang || I18N.pick(lien && lien.langue) };
+  const msgs = loadMsgs(conv.id);
+  msgs.push({ id: s.id, role: 'assistant', ci: true, providerName: 'MuxAI', content: ciTexte(s), ts: Date.now() });
+  saveMsgs(conv.id, msgs); conv.updatedAt = Date.now(); save();
+  // An AI still waiting in its reply for this decision: told that the rest needs nothing from it.
+  const run = runs.get(conv.id);
+  if (run && run.attend) finAttente(run, I18N.t(s.lang, 'Approved: {title}. MuxAI follows the CI in this conversation and wakes you only if it fails: end your reply now.', { title: v.titre }));
+  return true;
+}
+const ciStatut = r => r.status !== 'completed' ? (r.status === 'in_progress' ? 'running' : 'queued')
+  : r.conclusion === 'success' ? 'success' : ['cancelled', 'skipped', 'neutral'].includes(r.conclusion) ? 'skipped' : 'failed';
+function ciDuree(a, b) {
+  const s = Math.max(0, Math.round((Date.parse(b) - Date.parse(a)) / 1000));
+  return Number.isFinite(s) && a ? (s >= 60 ? `${Math.floor(s / 60)}m${String(s % 60).padStart(2, '0')}s` : `${s}s`) : '';
+}
+function ciTexte(s) {
+  const t = (k, o) => I18N.t(s.lang, k, { name: s.nom, ref: s.ref, ...o });
+  const stages = s.runs.length ? s.runs.map(r => ({ name: `${r.nom} · ${r.branche}`, status: r.statut, ...(r.duree ? { duration: r.duree } : {}), ...(r.jobs && r.jobs.length ? { jobs: r.jobs.slice(0, 8).map(j => ({ name: j.nom, status: j.statut })) } : {}) }))
+    : [{ name: t('Waiting for the push'), status: s.etat === 'attente' ? 'queued' : 'skipped' }];
+  const bloc = { title: `CI ${s.nom} ${s.ref}`, url: s.url || `https://github.com/${s.depot}/actions`, stages };
+  const tete = s.etat === 'succes' ? '✅ ' + t('{name} {ref} is published: the CI passed.')
+    : s.etat === 'echec' ? '❌ ' + t('{name} {ref}: the CI failed ({step}). The AI is looking into it.', { step: s.echec || '?' })
+    : s.etat === 'sans' ? '⚠️ ' + t('No CI run seen for {name} {ref}. The AI is looking into it.')
+    : s.etat === 'delai' ? '⌛ ' + t('{name} {ref}: the CI still runs after an hour, no longer followed here.')
+    : '⏳ ' + t('Following the CI of {name} {ref}…');
+  return `${tete}\n\n\`\`\`pipeline\n${JSON.stringify(bloc)}\n\`\`\``;
+}
+async function ciLire(chemin, token) {
+  const h = { Accept: 'application/vnd.github+json', 'User-Agent': 'MuxAI', 'X-GitHub-Api-Version': '2022-11-28' };
+  if (token) h.Authorization = 'Bearer ' + token;
+  const etag = ciEtags.get(chemin); if (etag) h['If-None-Match'] = etag.etag;
+  const r = await fetch(GH_API + chemin, { headers: h, signal: AbortSignal.timeout(15000) });
+  if (r.status === 304 && etag) return etag.json;
+  if (!r.ok) throw new Error('GitHub ' + r.status);
+  const json = await r.json();
+  if (r.headers.get('etag')) { ciEtags.set(chemin, { etag: r.headers.get('etag'), json }); if (ciEtags.size > 200) ciEtags.delete(ciEtags.keys().next().value); }
+  return json;
+}
+async function ciTour(conv) {
+  const s = conv.ci, token = db.github.token && ghAllowed(s.depot) ? db.github.token : '';
+  s.prochain = Date.now() + (CI_PAS || (token ? 10000 : 30000));
+  const liste = ((await ciLire(`/repos/${s.depot}/actions/runs?per_page=30`, token)).workflow_runs || [])
+    .filter(r => Date.parse(r.created_at) >= s.depuis - 120000);
+  const tag = liste.find(r => r.head_branch === s.ref);
+  if (tag) s.sha = tag.head_sha;
+  const vus = s.sha ? liste.filter(r => r.head_sha === s.sha).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.id - b.id) : [];
+  const avant = new Map(s.runs.map(r => [r.id, r]));
+  s.runs = [];
+  for (const r of vus.slice(0, 8)) {
+    const x = { id: r.id, nom: str(r.name || 'CI', 60), branche: str(r.head_branch || '', 60), statut: ciStatut(r), url: /^https:\/\/github\.com\//.test(r.html_url || '') ? r.html_url : '', duree: ciDuree(r.run_started_at, r.status === 'completed' ? r.updated_at : new Date().toISOString()), jobs: (avant.get(r.id) || {}).jobs || [] };
+    // Jobs: each read while it runs with a token, once at the end without one.
+    const fait = avant.get(r.id) && avant.get(r.id).statut === x.statut && ['success', 'failed', 'skipped'].includes(x.statut) && x.jobs.length;
+    if (!fait && (token || r.status === 'completed')) {
+      try {
+        const jobs = (await ciLire(`/repos/${s.depot}/actions/runs/${r.id}/jobs?per_page=30`, token)).jobs || [];
+        x.jobs = jobs.map(j => ({ nom: str(j.name || '', 60), statut: ciStatut(j), etape: str(((j.steps || []).find(e => e.conclusion === 'failure') || {}).name || '', 80) }));
+      } catch {}
+    }
+    s.runs.push(x);
+  }
+  if (tag && tag.html_url && /^https:\/\/github\.com\//.test(tag.html_url)) s.url = tag.html_url;
+  if (tag && !s.nouveau) s.nouveau = Date.now();
+  if (s.runs.length && s.runs.length !== avant.size) s.nouveau = Date.now();
+  const rate = s.runs.find(r => r.statut === 'failed');
+  if (rate) { const j = rate.jobs.find(x => x.statut === 'failed'); s.etat = 'echec'; s.echec = [rate.nom, j && j.nom, j && j.etape].filter(Boolean).join(' → '); s.echecUrl = rate.url; }
+  // All done, and no new run for 20 s (the branch and the tag start theirs a moment apart).
+  else if (tag && s.runs.every(r => ['success', 'skipped'].includes(r.statut)) && Date.now() - s.nouveau > CI_CALME) s.etat = 'succes';
+  else if (!tag && Date.now() - s.depuis > CI_SANS_RUN) s.etat = 'sans';
+  else if (Date.now() - s.depuis > CI_MAX) s.etat = 'delai';
+  else s.etat = tag ? 'cours' : 'attente';
+}
+function ciEcrire(conv) {
+  const s = conv.ci, msgs = loadMsgs(conv.id), m = msgs.find(x => x.id === s.id);
+  const texte = ciTexte(s);
+  if (m && m.content !== texte) { m.content = texte; saveMsgs(conv.id, msgs); }
+}
+async function ciFin(conv) {
+  const s = conv.ci, t = (k, o) => I18N.t(s.lang, k, { name: s.nom, ref: s.ref, ...o });
+  conv.ci = null; conv.updatedAt = Date.now(); save();
+  audit('ci.' + s.etat, { depot: s.depot, ref: s.ref });
+  const tg = s.etat === 'succes' ? '✅ ' + t('{name} {ref} is published: the CI passed.')
+    : s.etat === 'echec' ? '❌ ' + t('{name} {ref}: the CI failed ({step}). The AI is looking into it.', { step: s.echec })
+    : s.etat === 'sans' ? '⚠️ ' + t('No CI run seen for {name} {ref}. The AI is looking into it.') : '';
+  if (tg && TG_TOKEN) for (const [chat, l] of Object.entries(db.telegram.liens)) if (l.userId === s.userId) tgDire(chat, tg).catch?.(() => {});
+  if (s.etat !== 'echec' && s.etat !== 'sans') return;
+  const texte = s.etat === 'echec'
+    ? t('The CI of {name} {ref} failed: {step}{url}. Find the cause, fix it and propose a new patch version.', { step: s.echec, url: s.echecUrl ? ` (${s.echecUrl})` : '' })
+    : t('No CI run appeared on GitHub for {name} {ref} after the approval: check that the publication went through and that the CI started.');
+  try { mettreEnFile(conv, { source: 'web', texte, relance: true }); suivant(conv); } catch (e) { console.log('[ci]', e.message); }
+}
+let ciOccupe = false;
+setInterval(async () => {
+  if (ciOccupe) return; ciOccupe = true;
+  try {
+    for (const conv of db.convs.filter(c => c.ci && Date.now() >= (c.ci.prochain || 0))) {
+      try { await ciTour(conv); } catch (e) { console.log('[ci]', conv.ci && conv.ci.depot, e.message); if (Date.now() - conv.ci.depuis > CI_MAX) conv.ci.etat = 'delai'; }
+      if (!conv.ci || !db.convs.includes(conv)) continue;
+      ciEcrire(conv);
+      if (!['attente', 'cours'].includes(conv.ci.etat)) await ciFin(conv); else save();
+    }
+  } finally { ciOccupe = false; }
+}, 2000).unref();
 // Opens a request for the owner: Approve/Refuse, or the code sent on Telegram when it is sensitive.
 async function creerValidation(user, b, action) {
   const titre = str(b.titre, 200) || bad('Name required');
@@ -3779,6 +3902,8 @@ R('POST', '/api/conversations', c => {
   db.convs.push(conv); saveMsgs(conv.id, []); save(); return convView(conv);
 });
 R('POST', '/api/conversations/:id/titre', async c => { const conv = own(db.convs, c); if (runs.has(conv.id)) bad('Wait for the answer to finish'); await renommer(conv, c.user); return convView(conv); });
+// The CI followed in this conversation (its message, redrawn while the page is open).
+R('GET', '/api/conversations/:id/ci', c => { const conv = own(db.convs, c), s = conv.ci; if (!s) return { suivi: false }; const m = loadMsgs(conv.id).find(x => x.id === s.id); return { suivi: true, message: m || null }; });
 R('GET', '/api/conversations/:id', c => { const conv = own(db.convs, c); return { conv: convView(conv), messages: loadMsgs(conv.id), partages: partagesDe(conv), publications: publicationsDe(conv), apercu: apercuHote() }; });
 R('PATCH', '/api/conversations/:id', c => {
   const conv = own(db.convs, c);

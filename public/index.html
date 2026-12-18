@@ -2215,7 +2215,7 @@ function messageNode(m, last) {
         ib('copy', 'Copier le message', () => { copyText(texte); toast('Message copié'); }, 'sm'),
         ib('pen', 'Modifier le message', () => { S.editMsg = m.id; renderMain(); const t = $('.uedit textarea'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } }, 'sm')));
   }
-  return h('div', { class: 'a' }, who(m), planNode(m.plan, { duree: m.duree }), toolsNode(m.tools),
+  return h('div', { class: 'a', 'data-mid': m.id || null }, who(m), planNode(m.plan, { duree: m.duree }), toolsNode(m.tools),
     m.content && h('div', { class: 'md', html: mdSources(lisible(m.content, S.cur && S.cur.conv.design)) }),
     filesNode(m),
     (() => { const qs = m.content && questionsDe(m.content); if (!qs) return null; const cle = S.cur.conv.id + ':' + (m.id || m.ts);
@@ -2225,7 +2225,7 @@ function messageNode(m, last) {
     m.stopped && h('div', { class: 'status' }, 'Réponse arrêtée.'),
     m.error && h('div', { class: 'err' }, m.error),
     m.error && /claude update/.test(m.error) && isAdmin() && h('div', { class: 'acts', style: 'margin:8px 0 0' }, h('button', { class: 'btn', type: 'button', onclick: () => go('connectors') }, 'Mettre à jour Claude Code dans Connecteurs')),
-    h('div', { class: 'acts' }, m.content && ib('copy', 'Copier la réponse', () => { copyText(m.content); toast('Réponse copiée'); }, 'sm'), last && m.providerType !== 'image' && ib('redo', 'Régénérer la réponse', () => send(null, true), 'sm')));
+    h('div', { class: 'acts' }, m.content && ib('copy', 'Copier la réponse', () => { copyText(m.content); toast('Réponse copiée'); }, 'sm'), last && !m.ci && m.providerType !== 'image' && ib('redo', 'Régénérer la réponse', () => send(null, true), 'sm')));
 }
 /* Editing a sent message: the new text starts another branch from there; the old one stays (‹ 1/2 ›). */
 function editionNode(m, texte) {
@@ -3105,6 +3105,30 @@ setInterval(async () => {
   const id = S.cur.conv.id;
   try { const c = (await api('GET', '/api/conversations')).find(x => x.id === id); if (c && c.running && S.cur && S.cur.conv.id === id && !S.live && !S.ouverture) openConv(id); } catch {}
 }, 10000);
+/* A release's CI, followed by the server without any AI: its message is redrawn while it runs (every 4 s, page visible).
+   Also watched for 10 minutes after a request of this conversation was on screen (approved on Telegram meanwhile). */
+const ciVeille = new Map();
+setInterval(async () => {
+  if (!S.me || document.hidden || S.view !== 'chat' || !S.cur) return;
+  const id = S.cur.conv.id;
+  if (attendAction(id)) ciVeille.set(id, Date.now() + 10 * 60000);
+  if (!S.cur.conv.ci && !S.cur.ciVu && !(ciVeille.get(id) > Date.now())) return;
+  try {
+    const r = await api('GET', `/api/conversations/${id}/ci`);
+    if (!S.cur || S.cur.conv.id !== id) return;
+    S.cur.conv.ci = r.suivi;
+    // Finished: the conversation is read again (last state, and the AI's reply if a failure woke it).
+    if (!r.suivi) { if (S.cur.ciVu) { S.cur.ciVu = false; ciVeille.delete(id); if (!S.live && !S.ouverture) openConv(id); } return; }
+    S.cur.ciVu = true;
+    const m = r.message; if (!m) return;
+    const i = S.cur.messages.findIndex(x => x.id === m.id);
+    if (i < 0) { if (!S.live) { S.cur.messages.push(m); renderMain(); } return; }
+    if (S.cur.messages[i].content === m.content) return;
+    S.cur.messages[i] = m;
+    const n = document.querySelector(`#chat [data-mid="${m.id}"]`);
+    if (n) n.replaceWith(messageNode(m, !S.live && i === S.cur.messages.length - 1)); else renderMain();
+  } catch {}
+}, 4000);
 async function delConv(id) {
   try {
     await api('DELETE', '/api/conversations/' + id);
