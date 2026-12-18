@@ -345,3 +345,7 @@ No control changes status. The gitleaks check of 0.24.0 stopped on `test/publica
 - When the owner approves a release from the publishing machine (« Publish Name vX.Y.Z to github.com/owner/repo »), the server reads the GitHub Actions runs of that repository (`/repos/{owner}/{repo}/actions/runs` and the jobs of the matching runs), only through `MUXAI_GITHUB_API`. The repository and the tag come from the approved request; names are limited to `[\w.-]` and the version to `vX.Y.Z…`, so nothing else can be built into the URL.
 - The GitHub token connected to MuxAI is sent only when the repository belongs to one of its allowed organisations or repositories; otherwise the reads are anonymous. Reads are spaced (10 s with the token, 30 s without), use ETags, and stop after one hour.
 - What GitHub returns is reduced to names (truncated), statuses from a fixed list and durations, and written as a ```pipeline block: the 0.34.0 rendering rules apply (escaped text, `https://github.com/` links only). No AI runs while it is followed; a failure queues one message in the conversation, as « Continue » would. New route `GET /api/conversations/:id/ci`: the owner of the conversation only.
+
+## Follow-up 2026-12-18 (0.35.1): secret scan
+
+- The history scan (gitleaks) flagged the fake master key of the CI follow-up test server (`test/ci-suivi.test.js`), a test value that never protected real data. It is listed in `.gitleaksignore` by its exact fingerprint (commit, file, rule, line), like the other test keys, so any new finding still fails the check. No code change.

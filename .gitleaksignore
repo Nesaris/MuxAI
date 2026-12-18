@@ -3,3 +3,5 @@
 61dc8ba498bf5bb4e8e801c85aebb519a0623c2b:test/publication.test.js:generic-api-key:67
 # test/navigateur.test.js: the fake master key of the browser test server.
 5aaae7157d1d2d9dacb3650996469491c66bd0dc:test/navigateur.test.js:generic-api-key:59
+# test/ci-suivi.test.js: the fake master key of the CI follow-up test server.
+499877bc2ea4545f2e93ec3a777c205dde561d86:test/ci-suivi.test.js:generic-api-key:64

@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.35.1",
+    "date": "2026-12-18",
+    "points": [
+      "Maintenance release: the 0.35.0 features (an approved release followed live by MuxAI, without the AI) with the release checks passing."
+    ]
+  },
+  {
     "version": "0.35.0",
     "date": "2026-12-18",
     "points": [
