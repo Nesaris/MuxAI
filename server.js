@@ -1282,7 +1282,7 @@ const VOCAL_NOTE = '# Voice\nThe user is talking to you out loud (MuxAI voice mo
 const QUESTIONS_NOTE = '# Asking questions\nWhen you need answers from the user before going on (a choice between options, missing details), do not list the questions in prose: write ONE fenced code block whose language is `questions`, holding JSON, then end your turn. MuxAI shows it as a step-by-step form, one question at a time, with your suggested answers and a free field; the answers come back as the next message. Format:\n```questions\n{"questions": [{"question": "Which layout?", "options": ["Sidebar", "Top bar"], "multiple": false}, {"question": "Anything else to know?"}]}\n```\nAt most 8 questions, at most 6 short options each (omit options for an open question; "multiple": true when several can be chosen). Ask only what you truly need. Do not use the AskUserQuestion tool: it cannot be shown here.';
 // A CLI on a linked machine (it has a run ticket) waits for the user inside its reply instead of ending it.
 const QUESTIONS_ATTENTE = QUESTIONS_NOTE.replace('then end your turn', 'then wait for the answers in this same reply (see « Waiting for the user »)').replace('the answers come back as the next message', 'the answers come back from the wait command');
-const ATTENTE_NOTE = '# Waiting for the user\nWhen you need the user before going on (answers to your questions, a choice, a validation or the decision on a request you sent), do not end your reply: run `curl -sS -X POST "${MUXAI_PUSH_URL:-$MUXAI_SERVER}/api/run/wait" -H "Authorization: Bearer $MUXAI_PUSH_TICKET"`. MuxAI shows your reply as waiting for an answer; the command blocks up to a minute and prints JSON. `answer`: the user\'s next message (or the owner\'s decision): go on with your task in this same reply. `waiting`: no answer yet, run the same command again. `stopped`: end your reply. A plan started in a reply is finished in that reply. A publication (a release sent for approval) is the exception: end your reply once it is sent; when the owner approves, MuxAI follows the CI in the conversation by itself and wakes you only if it fails.';
+const ATTENTE_NOTE = '# Waiting for the user\nWhen you need the user before going on (answers to your questions, a choice, a validation or the decision on a request you sent), do not end your reply: run `curl -sS -X POST "${MUXAI_PUSH_URL:-$MUXAI_SERVER}/api/run/wait" -H "Authorization: Bearer $MUXAI_PUSH_TICKET"`. MuxAI shows your reply as waiting for an answer; the command blocks up to a minute and prints JSON. `answer`: the user\'s next message (or the owner\'s decision): go on with your task in this same reply. `waiting`: no answer yet, run the same command again. `stopped`: end your reply. Wait only after asking something the user can answer (a question, the questions form, a validation you requested): a reply that asks nothing is never left waiting. A plan started in a reply is finished in that reply. A publication (a release sent for approval) is the exception: end your reply once it is sent; when the owner approves, MuxAI follows the CI in the conversation by itself and wakes you only if it fails.';
 /* Scheduled tasks: any AI may ask to run a prompt later or on a schedule; the person approves it with one tap. */
 function noteTache(conv) {
   const tz = fuseauDe(db.users.find(u => u.id === conv.userId)), p = partiesTz(Date.now(), tz), z = n => String(n).padStart(2, '0');
@@ -1808,11 +1808,24 @@ function livrerAttente(conv, item) {
   finAttente(run, str(item.texte, 400000));
   return true;
 }
+/* Something in the reply the user can answer: a questions form, a question or a request to reply in its last lines
+   (« Dis « deploy » pour publier »), or a decision pending in this conversation (a publication, agents). Without one,
+   the AI would wait on a reply that asks nothing, and the user would see « waiting » with nothing to answer. */
+const DEMANDE_RE = /\?|[¿？]|\b(dis|dites|réponds|répondez|confirme|confirmez|valide|validez|choisis|choisissez|tell me|let me know|reply|confirm|choose|say|dime|sag|diz|dimmi)\b/i;
+function aQuelqueChoseADemander(conv, run) {
+  const t = String(run.text || ''), i = Math.max(t.lastIndexOf('```reponse\n'), t.lastIndexOf('~~~~reponse\n'));
+  const depuis = i >= 0 ? t.slice(i).replace(/^(```|~~~~)reponse\n[\s\S]*?\n\1\n/, '') : t;
+  if (/```questions\s*\n/.test(depuis)) return true;
+  const prose = depuis.replace(/```[\s\S]*?(```|$)/g, ' ').replace(/~~~~[\s\S]*?(~~~~|$)/g, ' ').trim();
+  if (DEMANDE_RE.test(prose.slice(-500))) return true;
+  return db.validations.some(v => v.action && v.action.convId === conv.id && statutDe(v) === 'attente');
+}
 function attendreReponse(conv, run) {
   if (run.attend) finAttente(run, null);
   // Something typed while the AI was still writing its question: it is the answer.
   const i = (conv.file || []).findIndex(f => !(f.pieces || []).length && f.source !== 'telegram');
   if (i >= 0) { const [f] = conv.file.splice(i, 1); save(); const bloc = blocReponse(f.texte); run.text += bloc; envoiRun(run, { t: 'delta', text: bloc }); return Promise.resolve({ answer: f.texte, note: 'This is the user\'s answer. Go on with your task in this same reply.' }); }
+  if (!aQuelqueChoseADemander(conv, run)) return Promise.resolve({ stopped: true, note: 'Your reply asks the user nothing (no questions form, no question, no pending request), so there is nothing to wait for: end your reply now, saying plainly what is done and what is left. If you do need an answer, write the question (or the questions form) first, then run the wait command again.' });
   return new Promise(ok => {
     run.attend = { ok, t: setTimeout(() => { if (run.attend && run.attend.ok === ok) { run.attend = null; delete run.head.attente; envoiRun(run, { t: 'head', head: run.head }); ok({ waiting: true, note: 'No answer yet. Run the same command again to keep waiting (do not end your reply).' }); } }, ATTENTE_MS) };
     run.head.attente = true; envoiRun(run, { t: 'head', head: run.head });

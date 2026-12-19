@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.36.1",
+    "date": "2026-12-19",
+    "points": [
+      "An AI no longer shows « waiting for your answer » when its reply asks nothing: MuxAI only lets it wait after a question, a questions form or a request you have to approve, and otherwise tells it to finish its reply."
+    ]
+  },
+  {
     "version": "0.36.0",
     "date": "2026-12-18",
     "points": [

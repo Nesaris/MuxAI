@@ -160,7 +160,12 @@ test('l’IA attend la réponse dans son message : le formulaire ou un message t
   assert.equal(r.code, 200); assert.deepEqual(r.corps.attente, [], 'pas mis en file : donné à l’IA');
   assert.deepEqual(await w, { answer: 'Mes réponses : A', note: 'This is the user\'s answer (or the owner\'s decision). Go on with your task in this same reply.' });
   const e = await etat(conv); assert.ok(!e.head.attente); assert.match(e.text, /```reponse\nMes réponses : A\n```/);
-  // No answer in time: the AI is told to wait again.
+  // Waiting again without asking anything new: refused, the AI is told to end its reply.
+  const rien = await attendreUser(job);
+  assert.equal(rien.stopped, true); assert.match(rien.note, /asks the user nothing/);
+  assert.ok(!(await etat(conv)).head.attente, 'rien n’est affiché « en attente »');
+  // A new question: no answer in time, the AI is told to wait again.
+  await ecrit(job, 'Je garde le thème sombre ?');
   assert.equal((await attendreUser(job)).waiting, true);
   // The reply ends while it waits: the wait is released.
   const w2 = attendreUser(job);
