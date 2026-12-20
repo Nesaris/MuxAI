@@ -146,7 +146,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 .apercu .ab pre,.apercu .ab .md{width:100%;height:100%;overflow:auto;margin:0;background:var(--bg,#111);color:var(--ink,#eee);border-radius:10px;padding:16px;font:13px/1.5 var(--mono);white-space:pre-wrap}
 .apercu .ab .md{font:15px/1.6 inherit;white-space:normal}
 .apercu .ab p{color:#fff}
-.files{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}.file{display:flex;align-items:center;gap:8px;max-width:100%;border:1px solid var(--line);border-radius:10px;padding:6px 10px;color:inherit;text-decoration:none;font-size:13px}.file:hover{background:var(--hover,rgba(127,127,127,.08))}.file img{width:44px;height:44px;object-fit:cover;border-radius:6px}.captures{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}.captures .cap{display:block;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--side);line-height:0}.captures img{display:block;height:160px;width:auto;max-width:min(100%,320px);object-fit:cover}.captures .cap:hover{border-color:var(--muted)}@media (max-width:640px){.captures img{height:120px;max-width:100%}}.row.pack{cursor:pointer}.row.pack>svg{width:16px;height:16px;color:var(--muted);flex:none}.ficon.pk{display:grid;place-items:center;width:44px;padding:5px 0}.ficon.pk svg{width:18px;height:18px}.packin{padding-left:28px;border-left:1px solid var(--line);margin-left:22px}.ficon{font:600 10px var(--mono);border:1px solid var(--line);border-radius:6px;padding:8px 6px;color:var(--muted)}.fname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px}.fsize{color:var(--muted);font-size:11.5px}.ftile{flex:none;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;color:#6aa3f5;background:rgba(106,163,245,.14)}.ftile svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.file{gap:12px;padding:10px 14px;border-radius:14px}.file .fname{font-weight:600;font-size:14px}
+.files{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}.file{display:flex;align-items:center;gap:8px;max-width:100%;border:1px solid var(--line);border-radius:10px;padding:6px 10px;color:inherit;text-decoration:none;font-size:13px}.file:hover{background:var(--hover,rgba(127,127,127,.08))}.file img{width:44px;height:44px;object-fit:cover;border-radius:6px}.captures{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0;max-height:240px;overflow:auto}.captures .cap,.selimg .cap{display:block;flex:none;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--side);line-height:0}.captures img{display:block;height:64px;width:auto;max-width:120px;object-fit:cover}.captures .cap:hover,.selimg .cap:hover{border-color:var(--muted)}.selimg{display:flex;flex-wrap:nowrap;gap:8px;margin:10px 0 0;overflow-x:auto;scrollbar-width:thin;padding-bottom:2px}.selimg img{display:block;height:110px;width:auto;max-width:180px;object-fit:cover}@media (max-width:640px){.selimg img{height:84px;max-width:140px}}.row.pack{cursor:pointer}.row.pack>svg{width:16px;height:16px;color:var(--muted);flex:none}.ficon.pk{display:grid;place-items:center;width:44px;padding:5px 0}.ficon.pk svg{width:18px;height:18px}.packin{padding-left:28px;border-left:1px solid var(--line);margin-left:22px}.ficon{font:600 10px var(--mono);border:1px solid var(--line);border-radius:6px;padding:8px 6px;color:var(--muted)}.fname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px}.fsize{color:var(--muted);font-size:11.5px}.ftile{flex:none;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;color:#6aa3f5;background:rgba(106,163,245,.14)}.ftile svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.file{gap:12px;padding:10px 14px;border-radius:14px}.file .fname{font-weight:600;font-size:14px}
 .tools summary{cursor:pointer;width:fit-content;max-width:100%;border:1px solid var(--line);border-radius:10px;padding:5px 10px;list-style:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tools summary::-webkit-details-marker{display:none}
 .tools ol{margin:6px 0 0;padding:8px 10px 8px 30px;border:1px solid var(--line);border-radius:10px;max-height:220px;overflow:auto;font:12px/1.5 var(--mono)}
@@ -2051,12 +2051,18 @@ function who(m) {
   const model = m.modelLabel && !/^Modèle par défaut$/.test(m.modelLabel) ? m.modelLabel.replace(/ — dernière version$/, '') : m.providerName || m.model;
   return h('div', { class: 'who' }, dot(TYPEC[m.providerType]), [m.agentName, model].filter(Boolean).join(' · ') || 'Assistant');
 }
-function toolsNode(tools) {
-  if (!tools || !tools.length) return null;
-  const last = tools.at(-1);
-  return h('details', { class: 'tools' }, h('summary', {}, tools.length > 1 ? `${tools.length} actions — ${last.name}` : `${last.name}${last.detail ? ' · ' + last.detail.slice(0, 60) : ''}`),
-    h('ol', {}, tools.map(t => h('li', {}, h('b', {}, t.name), t.detail ? ' ' + t.detail : ''))));
+function toolsNode(tools, caps) {
+  caps = (caps || []).filter(f => f.id !== 'local');
+  if ((!tools || !tools.length) && !caps.length) return null;
+  tools = tools || [];
+  const last = tools.at(-1), n = caps.length, img = n ? ` · ${n} image${n > 1 ? 's' : ''}` : '';
+  // The images the AI looked at while working (its screenshots) stay folded in with its actions, as in Claude:
+  // small thumbnails, a tap opens one full size. What it wants to show, it attaches to its answer.
+  return h('details', { class: 'tools' }, h('summary', {}, (!tools.length ? `${n} image${n > 1 ? 's' : ''} regardée${n > 1 ? 's' : ''}` : tools.length > 1 ? `${tools.length} actions — ${last.name}` : `${last.name}${last.detail ? ' · ' + last.detail.slice(0, 60) : ''}`) + (tools.length ? img : '')),
+    tools.length ? h('ol', {}, tools.map(t => h('li', {}, h('b', {}, t.name), t.detail ? ' ' + t.detail : ''))) : null,
+    n ? h('div', { class: 'captures' }, caps.map(f => h('a', { class: 'cap', href: urlCapture(f), title: f.name, onclick: e => { e.preventDefault(); apercu(f, urlCapture); } }, h('img', { src: urlCapture(f, true), alt: f.name, loading: 'lazy' })))) : null);
 }
+const urlCapture = (f, voir) => `/api/conversations/${encodeURIComponent(S.cur.conv.id)}/fichiers/${encodeURIComponent(f.id)}${voir ? '?voir=1' : ''}`;
 /* The kind of a file, in words (like Claude): « PDF », « Tableur · XLSX », « Code · Python »… */
 const GENRES = { pdf: 'PDF', doc: 'Document Word', docx: 'Document Word', odt: 'Document', rtf: 'Document', txt: 'Texte', md: 'Markdown', xls: 'Tableur', xlsx: 'Tableur', ods: 'Tableur', csv: 'Tableur CSV', ppt: 'Présentation', pptx: 'Présentation', odp: 'Présentation',
   png: 'Image', jpg: 'Image', jpeg: 'Image', gif: 'Image', webp: 'Image', svg: 'Image vectorielle', bmp: 'Image', heic: 'Image', ico: 'Icône', mp3: 'Audio', wav: 'Audio', m4a: 'Audio', ogg: 'Audio', flac: 'Audio', mp4: 'Vidéo', mov: 'Vidéo', mkv: 'Vidéo', webm: 'Vidéo', avi: 'Vidéo',
@@ -2095,13 +2101,16 @@ function filesNode(m) {
   }
   const url = (f, voir) => `/api/conversations/${encodeURIComponent(S.cur.conv.id)}/fichiers/${encodeURIComponent(f.id)}${voir ? '?voir=1' : ''}`;
   const taille = n => n < 1024 ? n + ' o' : n < 1048576 ? Math.round(n / 1024) + ' Ko' : (n / 1048576).toFixed(1) + ' Mo';
-  // The images the AI looked at (its screenshots), shown large as in Claude; a tap opens them full size.
-  const caps = m.files.filter(f => f.capture), lus = m.files.filter(f => !f.capture && f.id !== 'local' && LECTURE.test(f.type || '')), autres = m.files.filter(f => !f.capture);
+  // The screenshots the AI looked at are folded in with its actions (toolsNode), not shown here.
+  const lus = m.files.filter(f => !f.capture && f.id !== 'local' && LECTURE.test(f.type || ''));
+  // The images it attached: a small selection on one line (scrolls sideways when there are more); a tap opens one.
+  const imgs = m.role !== 'user' ? m.files.filter(f => !f.capture && f.id !== 'local' && /^image\/(png|jpeg|gif|webp)$/.test(f.type || '')) : [];
+  const autres = m.files.filter(f => !f.capture && !imgs.includes(f));
   // A video or a sound the AI made plays right in the conversation; its file card stays below for the download.
   const lecteurs = lus.length ? h('div', { class: 'lecteurs' }, lus.slice(0, 4).map(f => lecteur(f, url(f, true)))) : null;
-  const capsNode = caps.length ? h('div', { class: 'captures' }, caps.map(f => h('a', { class: 'cap', href: url(f), title: f.name, onclick: e => { e.preventDefault(); apercu(f, url); } }, h('img', { src: url(f, true), alt: f.name, loading: 'lazy' })))) : null;
-  if (!autres.length) return [capsNode, lecteurs];
-  return [capsNode, lecteurs, h('div', { class: 'files' }, autres.map(f => h('a', { class: 'file', href: f.id === 'local' ? '#' : url(f), download: f.name, onclick: e => { e.preventDefault(); if (f.id !== 'local') apercu(f, url); } },
+  const imgsNode = imgs.length ? h('div', { class: 'selimg', role: 'list' }, imgs.map(f => h('a', { class: 'cap', role: 'listitem', href: url(f), title: f.name, onclick: e => { e.preventDefault(); apercu(f, url); } }, h('img', { src: url(f, true), alt: f.name, loading: 'lazy' })))) : null;
+  if (!autres.length) return [imgsNode, lecteurs];
+  return [imgsNode, lecteurs, h('div', { class: 'files' }, autres.map(f => h('a', { class: 'file', href: f.id === 'local' ? '#' : url(f), download: f.name, onclick: e => { e.preventDefault(); if (f.id !== 'local') apercu(f, url); } },
     /^image\/(png|jpeg|gif|webp)$/.test(f.type) ? h('img', { src: f.vue || url(f, true), alt: '' }) : h('span', { class: 'ftile' }, icon('doc')),
     h('span', { class: 'cn' }, h('span', { class: 'fname' }, f.name), h('span', { class: 'fsize' }, genreFichier(f) + (f.size ? ' · ' + taille(f.size) : ''))))))];
 }
@@ -2236,7 +2245,7 @@ function messageNode(m, last) {
         ib('copy', 'Copier le message', () => { copyText(texte); toast('Message copié'); }, 'sm'),
         ib('pen', 'Modifier le message', () => { S.editMsg = m.id; renderMain(); const t = $('.uedit textarea'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } }, 'sm')));
   }
-  return h('div', { class: 'a', 'data-mid': m.id || null }, who(m), planNode(m.plan, { duree: m.duree }), toolsNode(m.tools),
+  return h('div', { class: 'a', 'data-mid': m.id || null }, who(m), planNode(m.plan, { duree: m.duree }), toolsNode(m.tools, (m.files || []).filter(f => f.capture)),
     m.content && h('div', { class: 'md', html: mdSources(lisible(m.content, S.cur && S.cur.conv.design)) }),
     filesNode(m),
     (() => { const qs = m.content && questionsDe(m.content); if (!qs) return null; const cle = S.cur.conv.id + ':' + (m.id || m.ts);
@@ -2576,8 +2585,7 @@ function questionsLive() {
 }
 function liveNode() {
   const l = S.live, last = l.tools.at(-1);
-  return h('div', { class: 'a', id: 'live' }, who(l.head), planNode(l.plan, { debut: l.debut || Date.now(), outil: last }), toolsNode(l.tools), h('div', { class: 'md', html: mdSources(lisible(l.text, S.cur && S.cur.conv.design, true)) }),
-    (l.captures || []).length ? filesNode({ files: l.captures }) : null,
+  return h('div', { class: 'a', id: 'live' }, who(l.head), planNode(l.plan, { debut: l.debut || Date.now(), outil: last }), toolsNode(l.tools, l.captures), h('div', { class: 'md', html: mdSources(lisible(l.text, S.cur && S.cur.conv.design, true)) }),
     h('div', { class: 'status' + (l.head && l.head.attente ? ' attend' : '') }, h('i'), l.head && l.head.attente ? 'En attente de ta réponse' : last ? `${last.name} ${last.detail}`.slice(0, 90) : l.text ? 'Écriture…' : l.head && l.head.providerType === 'image' ? 'Génération de l’image…' : 'En attente de la réponse…'));
 }
 /* The answer being written is patched in place, not rebuilt: what did not change stays the same node, so a selection,

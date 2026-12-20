@@ -13,10 +13,10 @@ ffmpeg -i in.mp4 -af silencedetect=noise=-35dB:d=0.6 -f null - 2>&1 | grep silen
 
 ## Cut and assemble
 
-- Exact cut (re-encodes): `ffmpeg -y -ss 00:00:12.5 -to 00:00:41 -i in.mp4 <final options> work/part1.mp4`
-- Fast cut without re-encoding (cuts on keyframes only): `ffmpeg -y -ss 12.5 -to 41 -i in.mp4 -c copy work/part1.mp4`
-- Join parts with the same format: write `work/list.txt` with `file 'part1.mp4'` lines, then
-  `ffmpeg -y -f concat -safe 0 -i work/list.txt -c copy work/joined.mp4`
+- Exact cut (re-encodes): `ffmpeg -y -ss 00:00:12.5 -to 00:00:41 -i in.mp4 <final options> .work/part1.mp4`
+- Fast cut without re-encoding (cuts on keyframes only): `ffmpeg -y -ss 12.5 -to 41 -i in.mp4 -c copy .work/part1.mp4`
+- Join parts with the same format: write `.work/list.txt` with `file 'part1.mp4'` lines, then
+  `ffmpeg -y -f concat -safe 0 -i .work/list.txt -c copy .work/joined.mp4`
 - Join clips of different sizes: scale and pad each to the target first
   (`-vf "scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30"`), then concat.
 - Cross-fade two clips: `-filter_complex "[0:v][1:v]xfade=transition=fade:duration=0.5:offset=<len0-0.5>[v];[0:a][1:a]acrossfade=d=0.5[a]" -map "[v]" -map "[a]"`

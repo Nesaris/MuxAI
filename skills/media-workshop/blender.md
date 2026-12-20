@@ -4,8 +4,8 @@ Blender runs fully in the background and is driven by Python (`bpy`). Never star
 
 ```sh
 blender --version
-blender -b -P work/scene.py -- --out "$PWD/render.png"        # build and render from a script
-blender -b file.blend -P work/edit.py                           # open a .blend, change it, save it
+blender -b -P .work/scene.py -- --out "$PWD/render.png"        # build and render from a script
+blender -b file.blend -P .work/edit.py                           # open a .blend, change it, save it
 blender -b file.blend -o "$PWD/frames/####" -F PNG -f 1         # render one frame of an existing file
 blender -b file.blend -o "$PWD/anim_" -F FFMPEG -a              # render the animation
 ```

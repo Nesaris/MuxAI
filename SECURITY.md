@@ -363,3 +363,7 @@ No control changes status. The gitleaks check of 0.24.0 stopped on `test/publica
 ## Follow-up 2026-12-19 (0.36.1): no wait without a question
 
 - `POST /api/run/wait` (run ticket) now answers `stopped` at once when the reply since the last answer holds no questions form, no question or request in its last lines, and no decision pending in that conversation. It only reads the run's own text and the conversation's validations; nothing new is stored or exposed. A message the user already typed is still delivered first.
+
+## Follow-up 2026-12-20 (0.36.2): screenshots folded in with the actions
+
+- Interface only: the images an AI looked at are drawn inside its folded list of actions, and attached images as one row of thumbnails. They are served by the same route, with the same session check and headers as before; nothing new is stored or exposed. The instructions now ask the AI to keep check images in a hidden folder, which MuxAI already never attaches.

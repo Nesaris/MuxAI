@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.36.2",
+    "date": "2026-12-20",
+    "points": [
+      "The screenshots an AI looks at while it works are folded in with its actions, as small thumbnails you open with a tap, instead of filling the conversation.",
+      "The images an AI attaches to its answer show as a small selection on one line; it is told to attach only the few worth seeing, or none."
+    ]
+  },
+  {
     "version": "0.36.1",
     "date": "2026-12-19",
     "points": [

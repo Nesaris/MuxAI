@@ -12,7 +12,7 @@ magick in.jpg -gravity south -pointsize 48 -fill white -stroke black -strokewidt
 magick logo.png -resize 20% in.jpg +swap -gravity southeast -geometry +30+30 -composite out.jpg   # watermark
 magick montage *.jpg -tile 4x -geometry 400x400+8+8 sheet.jpg                  # contact sheet
 magick in.png -define icon:auto-resize=256,128,64,48,32,16 favicon.ico
-for f in recus/*.HEIC; do magick "$f" "work/$(basename "${f%.*}").jpg"; done   # batch
+for f in recus/*.HEIC; do magick "$f" ".work/$(basename "${f%.*}").jpg"; done   # batch
 ```
 
 - SVG to PNG or PDF: `inkscape in.svg --export-type=png --export-width=2000` (or `--export-type=pdf`).

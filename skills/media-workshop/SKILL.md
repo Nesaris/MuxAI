@@ -31,7 +31,7 @@ Never install a model, a GPU driver or a system service without the user saying 
 ## 2. Work safely with the user's files
 
 - Files the user sends arrive in the `recus/` folder of the working folder. Never modify them: work on copies.
-- Put intermediate files in a `work/` folder, and the result in the working folder with a clear name
+- Put intermediate files (and the images you only look at to check) in a hidden `.work/` folder, and the result in the working folder with a clear name
   (`final-1080p.mp4`, `scene-render.png`). MuxAI sends the files you write back to the user: video, sound and 3D files
   up to 50 MB, other files up to 2.5 MB. If a result is bigger, make a lighter version (lower bitrate or resolution)
   and say where the full one is.
@@ -42,7 +42,7 @@ Never install a model, a GPU driver or a system service without the user saying 
 
 - Video: `ffprobe -v error -show_entries format=duration:stream=codec_name,width,height,r_frame_rate -of compact file.mp4`,
   then a contact sheet you look at as an image:
-  `ffmpeg -y -i file.mp4 -vf "fps=1/5,scale=320:-1,tile=4x3" -frames:v 1 work/sheet.jpg`.
+  `ffmpeg -y -i file.mp4 -vf "fps=1/5,scale=320:-1,tile=4x3" -frames:v 1 .work/sheet.jpg`.
 - Sound: `ffmpeg -i file.mp4 -af ebur128 -f null - 2>&1 | tail -12` (loudness), `volumedetect` for peaks.
 - 3D: print the scene's objects and bounds from the script, then render one small still (see blender.md).
 - Images: `magick identify file.png`, and look at a reduced copy.

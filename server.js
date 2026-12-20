@@ -2038,6 +2038,7 @@ function noteOutils(conv, provider, { vocal = false } = {}) {
     l.push(`- Where you run: ${provider.type === 'codex' ? 'Codex' : 'Claude Code'} on the user's linked machine « ${d.name} »${i.platform ? ` (${i.platform})` : ''}, through MuxAI. Your own CLI tools work there as usual: shell, reading and writing files, and web search or fetch if your CLI has them.`);
     l.push('- Files the user attaches are saved on that machine; the message gives their path ([Attached file: name, saved on this machine at path]). Open them with your file tools.');
     l.push('- Files you create: write them with your file-writing tool (not a shell command) in your working folder: MuxAI attaches every file you write to your answer, so the user can open and download it. Never answer with a path on this machine alone: the user cannot open it.');
+    l.push('- Images you look at while working (screenshots, renders you check) stay folded in your steps, not in your answer. To show the user images, write only the few worth seeing (4 or 5 at most, or none) as files in your working folder; keep the images you make only to check your work in a hidden folder (such as .work/).');
     const mc = mcpsActifs(provider, conv);
     if (mc.length) l.push(`- Connectors (MCP tools) enabled in this conversation: ${mc.map(m => m.name).join(', ')}. Call them as tools.`);
     if (navSurAppareil(provider)) l.push('- A real web browser the user watches live: the `muxai-nav` command (see « Built-in browser »).');
