@@ -21,7 +21,7 @@ function zipEssai(entrees) {
 let systeme = '', reponse = '';
 const ollama = http.createServer((rq, rs) => {
   let b = ''; rq.on('data', d => { b += d; }); rq.on('end', () => {
-    if (rq.url === '/o/r/zip/HEAD') { rs.writeHead(200, { 'Content-Type': 'application/zip' }); return rs.end(zipEssai({ 'r-HEAD/README.md': '# r', 'r-HEAD/skills/alpha/SKILL.md': '---\nname: alpha\ndescription: A\n---\nAlpha.', 'r-HEAD/skills/beta/SKILL.md': '---\nname: beta\ndescription: B\n---\nBeta.' })); }
+    if (/^\/o\/r\/zip\/(HEAD|main)$/.test(rq.url)) { rs.writeHead(200, { 'Content-Type': 'application/zip' }); return rs.end(zipEssai({ 'r-HEAD/README.md': '# r', 'r-HEAD/skills/alpha/SKILL.md': '---\nname: alpha\ndescription: A\n---\nAlpha.', 'r-HEAD/skills/beta/SKILL.md': '---\nname: beta\ndescription: B\n---\nBeta.' })); }
     if (rq.url.startsWith('/o/')) { rs.writeHead(404); return rs.end(); }
     if (rq.url === '/api/tags') { rs.writeHead(200, { 'Content-Type': 'application/json' }); return rs.end(JSON.stringify({ models: [{ name: 'essai' }] })); }
     { const sys = ((JSON.parse(b || '{}').messages || []).find(m => m.role === 'system') || {}).content || ''; if (sys.includes('# Replies')) systeme = sys; }   // title requests aside
@@ -129,4 +129,38 @@ test('une description de skill sur plusieurs lignes (« >- » ou « | ») est lu
   assert.equal(k.description, 'Première ligne et la suite.');
   const md2 = '---\nname: "barre"\ndescription: |\n  a\n  b\n---\nx';
   assert.equal((await req('POST', '/api/skills', { name: 'SKILL.md', data: Buffer.from(md2).toString('base64') })).corps.skills[0].description, 'a\nb');
+});
+
+test('skills rangés dans des dossiers : à la main, ou par l’IA avec un bloc ```skills', async () => {
+  const a = await skill('dossier-un'), b = await skill('dossier-deux');
+  let r = await req('PATCH', '/api/skills/' + a.id, { dossier: '  Design/UI\n' });
+  assert.equal(r.corps.dossier, 'Design UI', 'nom de dossier nettoyé');
+  r = await req('POST', '/api/skills/dossiers', { dossiers: { [b.id]: 'Réseau', inconnu: 'X' } });
+  assert.deepEqual(r.corps.ok, ['dossier-deux']);
+  // The AI sees the list and the format only when the message is about skills.
+  const conv = (await req('POST', '/api/conversations', {})).corps;
+  const envoyer = content => fetch(base + `/api/conversations/${conv.id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json', cookie }, body: JSON.stringify({ content, providerId: prov.id, model: 'essai' }) }).then(x => x.text());
+  reponse = 'Bonjour.';
+  await envoyer('bonjour');
+  assert.doesNotMatch(systeme, /# Skills\n/);
+  reponse = 'Je les range.\n```skills\n{"folders": {"dossier-un": "Rédaction", "dossier-deux": ""}, "install": ["https://github.com/o/r/blob/main/skills/beta/SKILL.md"]}\n```';
+  const t = await envoyer('range mes skills par thème');
+  assert.match(systeme, /# Skills\n[\s\S]*```skills[\s\S]*- dossier-un · Design UI · test skill dossier-un/);
+  assert.match(t, /Installed: beta/, 'un lien vers un SKILL.md GitHub installe son dossier');
+  assert.match(t, /Sorted into folders: 2 skills/);
+  assert.match(t, /"skillsFait":true/);
+  const l = (await req('GET', '/api/skills')).corps;
+  assert.equal(l.find(k => k.nom === 'dossier-un').dossier, 'Rédaction');
+  assert.equal(l.find(k => k.nom === 'dossier-deux').dossier, '', '"" sort du dossier');
+  reponse = '';
+});
+
+test('installer un skill depuis un lien : page web publique seulement, pas d’adresse privée', async () => {
+  for (const url of ['http://127.0.0.1/skill', 'http://192.168.1.10/SKILL.md', 'https://intranet.local/x']) {
+    const r = await req('POST', '/api/skills', { url });
+    assert.ok(r.code >= 400, url);
+    assert.match(r.corps.error, /private network|not reachable|Unknown site/i, url);
+  }
+  const r = await req('POST', '/api/skills', { url: 'https://github.com/o/r/tree/HEAD/skills/alpha' });
+  assert.deepEqual(r.corps.skills.map(k => k.nom), ['alpha']);
 });

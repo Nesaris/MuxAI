@@ -367,7 +367,7 @@ test('skills : installés depuis un fichier (SKILL.md ou .zip), choisis par conv
   const r = await req('POST', '/api/skills', { name: 'SKILL.md', data: Buffer.from(md).toString('base64') });
   assert.equal(r.code, 200, JSON.stringify(r.corps));
   assert.equal(r.corps.skills[0].titre, 'audit-essai');
-  assert.equal((await req('POST', '/api/skills', { url: 'https://exemple.org/pas-github' })).code, 400);
+  assert.ok((await req('POST', '/api/skills', { url: 'https://exemple.invalid/pas-de-skill' })).code >= 400, 'une page sans skill n’installe rien');
   // Un .zip à la main (méthode « stockée ») : un dossier avec SKILL.md, une référence, et un chemin piégé ignoré.
   const zip = (() => {
     const entrees = [['outil/SKILL.md', '---\nname: outil-essai\n---\nUtilise reference.md'], ['outil/reference.md', 'Détail utile'], ['outil/.cache/x.md', 'caché'], ['../evasion.md', 'non']];

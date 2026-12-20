@@ -749,7 +749,7 @@ function charger(adresse, signal, sauts = 0) {
         } catch { return reject(new Error('Unreadable page (compression)')); }
         const type = String(res.headers['content-type'] || '').toLowerCase(), cs = (/charset=([\w-]+)/.exec(type) || [])[1] || 'utf-8';
         let texte; try { texte = new TextDecoder(cs).decode(corps); } catch { texte = corps.toString('utf8'); }
-        resolve({ url: u.href, statut: res.statusCode, type: type.split(';')[0], texte, binaire: !/^(text\/|application\/(json|xml|xhtml\+xml|javascript|rss\+xml|atom\+xml))|^$/.test(type) });
+        resolve({ url: u.href, statut: res.statusCode, octets: corps, type: type.split(';')[0], texte, binaire: !/^(text\/|application\/(json|xml|xhtml\+xml|javascript|rss\+xml|atom\+xml))|^$/.test(type) });
       });
       res.on('error', reject);
     });
@@ -1311,7 +1311,7 @@ function visuelsEnTexte(t) {
 }
 /** Telegram has no form: the questions are shown as a numbered list with their suggested answers, answered in text. */
 function questionsEnTexte(t) {
-  return visuelsEnTexte(t).replace(/(```|~~~~)reponse\n([\s\S]*?)\n\1/g, (_, f, r) => '↳ ' + r).replace(/```(memory|plan)[^\n]*\n[\s\S]*?\n```/g, '').replace(/```schedule[^\n]*\n([\s\S]*?)\n```/g, (x, j) => { try { const b = JSON.parse(j); return '⏰ ' + String(b.title || b.titre || '').slice(0, 120); } catch { return ''; } }).replace(/```questions[^\n]*\n([\s\S]*?)\n```/g, (x, j) => {
+  return visuelsEnTexte(t).replace(/(```|~~~~)reponse\n([\s\S]*?)\n\1/g, (_, f, r) => '↳ ' + r).replace(/```(memory|plan|skills)[^\n]*\n[\s\S]*?\n```/g, '').replace(/```schedule[^\n]*\n([\s\S]*?)\n```/g, (x, j) => { try { const b = JSON.parse(j); return '⏰ ' + String(b.title || b.titre || '').slice(0, 120); } catch { return ''; } }).replace(/```questions[^\n]*\n([\s\S]*?)\n```/g, (x, j) => {
     let l; try { l = JSON.parse(j); l = Array.isArray(l) ? l : l.questions; } catch { return x; }
     if (!Array.isArray(l)) return x;
     return l.filter(q => q && typeof q.question === 'string').slice(0, 8).map((q, i) => {
@@ -1687,7 +1687,7 @@ function installerSkillsIntegres() {
   }
   if (change) save();
 }
-const skillView = k => ({ id: k.id, nom: k.nom, titre: k.titre, description: k.description, source: k.source, fichiers: k.files.map(f => f.path), taille: k.files.reduce((n, f) => n + f.contenu.length, 0), updatedAt: k.updatedAt });
+const skillView = k => ({ id: k.id, nom: k.nom, titre: k.titre, description: k.description, source: k.source, dossier: k.dossier || '', fichiers: k.files.map(f => f.path), taille: k.files.reduce((n, f) => n + f.contenu.length, 0), updatedAt: k.updatedAt });
 /** A GitHub repository (or a folder of it): its archive in one download from codeload.github.com (no API call, so
    no 60-requests-an-hour limit), 30 MB at most, then the folders holding a SKILL.md, as for a .zip file. */
 const CODELOAD = process.env.MUXAI_CODELOAD || 'https://codeload.github.com', ARCHIVE_SKILLS = 30 * 1024 * 1024;
@@ -1745,6 +1745,101 @@ async function installerCommande(conv, texte) {
     const msg = I18N.t('en', e.message, e.vars);
     return { erreur: msg, note: `# Skills install failed\nThe user's message holds a skills install command (${cmd.commande}). MuxAI tried to install the skills in MuxAI itself and it failed: ${msg}. Do not run that command on the machine. Tell the user in one or two short sentences.` };
   }
+}
+/* A link to any page that shows a skill: a skills.sh page, a site or a post with « npx skills add … », a GitHub
+   repository, folder or SKILL.md, a raw SKILL.md, a .zip / .skill file. MuxAI finds the skill there and installs it.
+   Public addresses only (charger: every address checked, redirects too). */
+const GH_PAS_DEPOT = /^(features|about|login|logout|join|signup|sponsors|orgs|topics|settings|marketplace|apps|site|enterprise|pricing|security|collections|trending|explore|notifications|search|customer-stories|readme|team|contact|resources|solutions)$/i;
+// A GitHub link (page, file, raw file) → the repository or the folder that holds it, as « npx skills add » takes it.
+function sourceGithub(lien) {
+  let m = /^https:\/\/raw\.githubusercontent\.com\/([\w.-]+)\/([\w.-]+)\/([^/]+)\/(.+)$/i.exec(lien);
+  if (m) { const dos = m[4].replace(/(^|\/)[^/]*$/, ''); return `https://github.com/${m[1]}/${m[2]}${dos ? `/tree/${m[3]}/${dos}` : ''}`; }
+  m = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\/(tree|blob)\/([^/?#]+)(?:\/([^?#]*))?)?\/?(?:[?#].*)?$/i.exec(lien);
+  if (!m || GH_PAS_DEPOT.test(m[1]) || /^\.+$/.test(m[2])) return null;
+  let sous = (m[5] || '').replace(/\/$/, '');
+  if (m[3] === 'blob') sous = sous.replace(/(^|\/)[^/]*$/, '');
+  return `https://github.com/${m[1]}/${m[2]}${m[4] && sous ? `/tree/${m[4]}/${sous}` : m[4] ? `/tree/${m[4]}` : ''}`;
+}
+async function skillsDeLaPage(adresse, profondeur = 0) {
+  const u = new URL(adresse);
+  const gh = /^(github\.com|raw\.githubusercontent\.com)$/i.test(u.hostname) && sourceGithub(u.href);
+  if (gh) return skillsGithub(gh);
+  // skills.sh/owner/repo/skill: that skill of that repository.
+  const ss = /^(www\.)?skills\.sh$/i.test(u.hostname) && /^\/([\w.-]+)\/([\w.-]+)(?:\/([\w.-]+))?\/?$/.exec(u.pathname);
+  if (ss) { const liste = await skillsGithub(`https://github.com/${ss[1]}/${ss[2]}`); const un = ss[3] && liste.filter(k => k.nom === slug(ss[3])); return un && un.length ? un : liste; }
+  const r = await charger(u.href, AbortSignal.timeout(30000)).catch(e => bad(String(e.message || e).slice(0, 200), 502));
+  if (r.statut >= 400) bad('The page answered {code}', 502, { code: r.statut });
+  if (r.octets.length > 4 && r.octets.readUInt32LE(0) === 0x04034b50) return skillsDepuis(lireZip(r.octets, { total: 16 * 1024 * 1024, max: 200 * 1024 }), r.url);
+  if (/^\s*---\s*\r?\n[\s\S]*?\bname\s*:/.test(r.texte) && !/^\s*</.test(r.texte)) {
+    const dossier = slug(decodeURIComponent(new URL(r.url).pathname).split('/').filter(x => x && !/^SKILL\.md$/i.test(x)).pop() || 'skill') || 'skill';
+    return skillsDepuis([{ path: `${dossier}/SKILL.md`, data: Buffer.from(r.texte) }], r.url);
+  }
+  if (r.binaire || profondeur > 0) bad('No skill found on this page');
+  // A page: the skill it points to (a file, a skills command, a GitHub repository), the most precise first.
+  const html = r.texte.slice(0, 2 * 1024 * 1024), liens = [];
+  for (const m of html.matchAll(/href\s*=\s*["']([^"'#][^"']*)["']/gi)) { try { const l = new URL(decoderEntites(m[1]), r.url).href; if (/^https:/.test(l) && !liens.includes(l)) liens.push(l); } catch {} }
+  const brut = decoderEntites(html.replace(/<[^>]*>/g, ' ')), ou = brut.search(/\bskills(?:@[\w.-]+)?\s+(?:add|install|i)\s/i);
+  const cmd = ou >= 0 ? commandeSkills(brut.slice(Math.max(0, ou - 60), ou + 400)) : null;
+  const fichiers = liens.filter(l => /\.(zip|skill)(\?|$)|\/SKILL\.md(\?|$)/i.test(l));
+  const depots = [...new Set(liens.map(l => /^https:\/\/github\.com\//i.test(l) && sourceGithub(l)).filter(Boolean))].filter(l => l.split('/').length > 4);
+  depots.sort((a, b) => /skill/i.test(b) - /skill/i.test(a));
+  const essais = [...fichiers.slice(0, 2).map(l => () => skillsDeLaPage(l, 1)), ...(cmd && cmd.url ? [() => skillsGithub(cmd.url).then(l => (cmd.noms.length ? l.filter(k => cmd.noms.includes(k.nom)) : l))] : []), ...depots.slice(0, 3).map(l => () => skillsGithub(l))];
+  for (const essai of essais.slice(0, 4)) {
+    try {
+      const liste = await essai();
+      if (!liste.length) continue;
+      // A page about one skill of a repository that holds many: only that one.
+      const nom = slug(decodeURIComponent(u.pathname).split('/').filter(Boolean).pop() || ''), un = nom && liste.filter(k => k.nom === nom || slug(k.titre) === nom);
+      return un && un.length ? un : liste;
+    } catch {}
+  }
+  bad('No skill found on this page');
+}
+async function installerUrl(adresse, user) {
+  const u = str(adresse, 600).trim();
+  if (!/^https?:\/\//i.test(u)) return installerSource(commandeSkills(/^(npx|bunx|pnpx|pnpm|yarn)\s/i.test(u) ? u : 'npx skills add ' + u) || bad('Expected a link to a skill: a web page, a GitHub repository, a SKILL.md or a .zip'), user);
+  let lien; try { lien = new URL(u); } catch { bad('Invalid URL'); }
+  return enregistrerSkills(await skillsDeLaPage(lien.href), user);
+}
+/* Folders: a skill may be put in a folder of its own choosing (by hand, or by an AI asked to sort them); without one, skills
+   installed together stay together. */
+const DOSSIER_SKILL = 40;
+function rangerSkills(dossiers) {
+  const faits = [];
+  for (const [cle, v] of Object.entries(dossiers && typeof dossiers === 'object' ? dossiers : {}).slice(0, SKILLS_MAX * 2)) {
+    const k = db.skills.find(x => x.id === cle || x.nom === cle || x.nom === slug(cle) || x.titre === cle); if (!k) continue;
+    const d = str(v, DOSSIER_SKILL).replace(/[\r\n\t/\\]+/g, ' ').trim();
+    if ((k.dossier || '') === d) continue;
+    if (d) k.dossier = d; else delete k.dossier;
+    faits.push(k.nom);
+  }
+  if (faits.length) { save(); audit('skill.rangé', { noms: faits }); }
+  return faits;
+}
+/* An administrator's AI manages skills from its reply with a ```skills block (any AI: no tool or shell needed). */
+const SKILLS_BLOC = /```skills[^\n]*\n([\s\S]*?)\n```/g;
+function noteSkills(conv, dernier) {
+  const user = db.users.find(u => u.id === conv.userId);
+  if (!user || !isAdmin(user) || !/skill|comp[ée]tence|habilidad|f[äa]higkeit|abilit/i.test(String(dernier || '').replace(/\n\n\[Attached file: [\s\S]*$/, ''))) return '';
+  const liste = db.skills.map(k => `- ${k.nom} · ${k.dossier || '(no folder)'} · ${String(k.description || k.titre).replace(/\s+/g, ' ').slice(0, 110)}`).join('\n');
+  return '# Skills\nMuxAI\'s skills (Settings → Skills) are managed from your reply: write ONE fenced code block whose language is `skills`, holding JSON. MuxAI applies it when your reply ends and shows the result under it. Format:\n```skills\n{"install": ["https://example.org/a-page-showing-a-skill"], "folders": {"skill-name": "Design"}}\n```\n'
+    + '`install`: up to 5 links the user gave: a web page that shows a skill (skills.sh, a blog post, a site with « npx skills add … »), a GitHub repository or folder, a SKILL.md, a .zip or .skill file; MuxAI finds the skill there and installs it. Do not install it yourself on the machine. '
+    + '`folders`: skill name → folder (a short theme name in the user\'s language; "" takes it out of its folder). To sort the skills by theme, give every skill a folder, a handful of folders in all. Say what you asked for; never say it is done before MuxAI shows it. '
+    + `Installed skills (name · folder · what it does):\n${liste || '(none)'}`;
+}
+async function blocsSkills(conv, texte) {
+  const user = db.users.find(u => u.id === conv.userId), lignes = [];
+  if (!user || !isAdmin(user)) return ['Not applied: only an administrator of MuxAI manages skills'];
+  for (const m of String(texte || '').matchAll(SKILLS_BLOC)) {
+    let b; try { b = JSON.parse(m[1]); } catch { lignes.push('Not applied: the skills block is not valid JSON'); continue; }
+    for (const lien of (Array.isArray(b.install) ? b.install : b.install ? [b.install] : []).slice(0, 5)) {
+      try { const f = await installerUrl(lien, user); lignes.push(`Installed: ${f.map(k => k.nom).join(', ')}`); }
+      catch (e) { lignes.push(`Not installed (${str(lien, 120)}): ${I18N.t('en', e.message, e.vars)}`); }
+    }
+    if (b.folders) { const f = rangerSkills(b.folders); lignes.push(f.length ? `Sorted into folders: ${f.length} skill${f.length > 1 ? 's' : ''}` : 'Folders unchanged'); }
+    if (lignes.length >= 12) break;
+  }
+  return lignes;
 }
 /** The entries of a .zip / .skill archive (stored or deflated), without any dependency. */
 function lireZip(buf, { garder = cheminSkill, total = 64 * 1024 * 1024, max = 1024 * 1024 } = {}) {
@@ -2013,7 +2108,7 @@ function histoireCompacte(msgs) {
   const avant = msgs.slice(0, -1).map(m => (m.role !== 'assistant' || typeof m.content !== 'string' ? m : { ...m, content: m.content
     .replace(/```html[^\n]*\n[\s\S]*?\n```/gi, '[HTML page given here, kept by MuxAI as a design version]')
     .replace(/```file:([^\n`]+)\n[\s\S]*?\n```/g, '[file $1 given here]')
-    .replace(/```(memory|questions|image|plan)[^\n]*\n[\s\S]*?\n```/g, '') }));
+    .replace(/```(memory|questions|image|plan|skills)[^\n]*\n[\s\S]*?\n```/g, '') }));
   let total = 0, i = avant.length;
   while (i > 0 && total + String(avant[i - 1].content || '').length <= HISTOIRE_MAX) total += String(avant[--i].content || '').length;
   const garde = avant.slice(i);
@@ -2066,6 +2161,7 @@ function noteOutils(conv, provider, { vocal = false } = {}) {
   if (!vocal && !conv.incognito) l.push('- Running something later or on a schedule: a ```schedule block (see « Scheduled tasks »); the user approves it with one tap.');
   const user = db.users.find(u => u.id === conv.userId);
   if (user && !conv.incognito && memoireDe(user).on) l.push('- Remembering a lasting fact about the user: a ```memory block.');
+  if (user && isAdmin(user) && !vocal) l.push('- MuxAI\'s skills (installing one from any link, sorting them into folders): a ```skills block (see « Skills », given when the message is about skills).');
   l.push(conv.design ? '- This conversation is a design: the page you write is shown live next to the chat (see « Design mode »).' : '- Designing a page or a screen: a single self-contained HTML file, shown live next to the chat (see « Design canvas »).');
   if (cli && conv.recherche) l.push('- Research mode is on: search the web before answering and cite your sources.');
   return `# Your tools in MuxAI\nThis is what you can use in this conversation, and how. When the user asks what you can do, answer from this list.\n${l.join('\n')}`;
@@ -2102,6 +2198,8 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
     !(msgs.at(-1)?.role === 'user' && msgs.at(-1).vocal) && VISUELS_NOTE,
     !(msgs.at(-1)?.role === 'user' && msgs.at(-1).vocal) && !conv.incognito && noteTache(conv),
   ].filter(Boolean).join('\n\n');
+  const sk = !(msgs.at(-1)?.role === 'user' && msgs.at(-1).vocal) && msgs.at(-1)?.role === 'user' ? noteSkills(conv, msgs.at(-1).content) : '';
+  if (sk) system += '\n\n' + sk;
   const avecSkills = [system, texteSkills(conv)].filter(Boolean).join('\n\n');
   // A CLI on a linked machine gets a publish ticket that lives as long as this run: muxai-push can only ASK with it.
   const ticket = CLI.has(provider.type) && provider.deviceId ? ticketPour(conv, provider) : null;
@@ -2185,6 +2283,10 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
       try { const f = fichiersDuTexte(conv, run.text, job.blocs || []); if (f.length) message.files = [...(message.files || []), ...f]; } catch (e) { console.log('[fichiers]', e.message); }
     }
     if (!error && db.convs.includes(conv)) { const n = memoriser(conv, run.text); if (n) message.memorise = n; }
+    // Skills the AI asked to install or sort (```skills block): done now, the result shown under the reply.
+    if (!error && !ac.signal.aborted && db.convs.includes(conv) && run.text.includes('```skills')) {
+      try { for (const l of await blocsSkills(conv, run.text)) job.onTool('Skills', l); message.skillsFait = true; } catch (e) { console.log('[skills]', e.message); }
+    }
     // Tasks the AI asked to schedule: requests the person approves (nothing runs before).
     if (!error && !ac.signal.aborted && db.convs.includes(conv) && run.text.includes('```schedule')) { try { const n = await demandesTache(conv, run.text); if (n) message.planifie = n; } catch (e) { console.log('[tache]', e.message); } }
     // Images the AI asked for: generated now, while the reply still shows as running, then attached to it.
@@ -4099,7 +4201,7 @@ R('DELETE', '/api/conversations/:id/partage', c => {
 const echapper = t => String(t).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 function pageConversation(conv, jusqua) {
   const msgs = loadMsgs(conv.id).filter(m => m.ts <= jusqua && m.content && !m.attente && !m.manuel);
-  const net = t => String(t).replace(/\n\n\[Attached file: [\s\S]*$/, '').replace(/```(memory|questions|image|plan|schedule)[^\n]*\n[\s\S]*?\n```/g, '').replace(/```html[^\n]*\n[\s\S]*?\n```/gi, '[page]').trim();
+  const net = t => String(t).replace(/\n\n\[Attached file: [\s\S]*$/, '').replace(/```(memory|questions|image|plan|schedule|skills)[^\n]*\n[\s\S]*?\n```/g, '').replace(/```html[^\n]*\n[\s\S]*?\n```/gi, '[page]').trim();
   const corps = msgs.map(m => `<div class="${m.role === 'user' ? 'u' : 'a'}"><b>${m.role === 'user' ? 'You' : echapper(m.modelLabel || m.providerName || 'AI')}</b><p>${echapper(net(m.content))}</p>${(m.files || []).length ? `<small>${m.files.length} file(s)</small>` : ''}</div>`).join('');
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${echapper(conv.title || 'Conversation')}</title><style>
 :root{color-scheme:light dark;--bg:#fff;--fg:#1d1d1f;--mu:#6e6e73;--bu:#f2f2f4}@media(prefers-color-scheme:dark){:root{--bg:#111113;--fg:#ececf0;--mu:#9a9aa2;--bu:#232327}}
@@ -4374,13 +4476,16 @@ R('POST', '/api/conversations/:id/images', c => { sansImages();
 R('GET', '/api/skills', () => db.skills.map(skillView));
 R('POST', '/api/skills', async c => {
   const b = c.body;
-  // A github.com link, « owner/repo », or the whole « npx skills add … » command.
-  if (b.url) { const u = str(b.url, 600); return { skills: await installerSource(commandeSkills(/^(npx|bunx|pnpx|pnpm|yarn)\s/i.test(u) ? u : 'npx skills add ' + u) || bad('Expected a GitHub link: https://github.com/owner/repo'), c.user) }; }
+  // Any page showing a skill, a github.com link, « owner/repo », or the whole « npx skills add … » command.
+  if (b.url) return { skills: await installerUrl(b.url, c.user) };
   const data = typeof b.data === 'string' && /^[A-Za-z0-9+/]*={0,2}$/.test(b.data) ? Buffer.from(b.data, 'base64') : bad('Invalid file');
   const nom = str(b.name, 200);
   const fichiers = /\.md$/i.test(nom) ? [{ path: 'SKILL.md', data }] : lireZip(data);
   return { skills: enregistrerSkills(skillsDepuis(fichiers, nom), c.user) };
 }, { admin: true, max: 15 * 1024 * 1024 });
+// Its folder (an empty one takes it out). Several at once: { dossiers: { id: folder } }.
+R('PATCH', '/api/skills/:id', c => { const k = any(db.skills, c); if ('dossier' in c.body) rangerSkills({ [k.id]: c.body.dossier }); return skillView(k); }, { admin: true, max: 4096 });
+R('POST', '/api/skills/dossiers', c => ({ ok: rangerSkills(c.body.dossiers) }), { admin: true, max: 64 * 1024 });
 R('DELETE', '/api/skills/:id', c => {
   const k = any(db.skills, c);
   db.skills = db.skills.filter(x => x !== k);

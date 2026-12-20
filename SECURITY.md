@@ -367,3 +367,9 @@ No control changes status. The gitleaks check of 0.24.0 stopped on `test/publica
 ## Follow-up 2026-12-20 (0.36.2): screenshots folded in with the actions
 
 - Interface only: the images an AI looked at are drawn inside its folded list of actions, and attached images as one row of thumbnails. They are served by the same route, with the same session check and headers as before; nothing new is stored or exposed. The instructions now ask the AI to keep check images in a hidden folder, which MuxAI already never attaches.
+
+## Follow-up 2026-12-20 (0.37.0): skill folders, skills managed by the AI, install from any link
+
+- Installing from a web page goes through the same guarded fetch as the AI's `open_url`: http or https only, the usual web ports, every address resolved and checked public (redirects too), 3 MB at most, 30 seconds. GitHub archives keep their own limits (30 MB, text files only, 600 KB per skill). A page is read once, and at most four links found on it are tried; links on a linked page are not followed.
+- The ```skills block of a reply is applied only for an administrator of MuxAI (as the Skills page and the « npx skills add » command); for anyone else nothing is done and the reply says so. At most 5 installs a block. The list of installed skills is given to the AI only in an administrator's conversation, and only when the message is about skills.
+- Folder names are plain text (40 characters, no line breaks or slashes), drawn as text in the interface. New routes PATCH /api/skills/:id and POST /api/skills/dossiers are administrator-only, with small body limits.

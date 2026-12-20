@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.37.0",
+    "date": "2026-12-20",
+    "points": [
+      "Skill folders: put each skill in a folder of your own (the folder icon in Skills), rename a folder in one go; the + menu of a conversation shows the same folders.",
+      "Ask the AI: « sort my skills by theme » and it puts every skill in a folder; « install this skill » with a link and MuxAI installs it.",
+      "Install from any link: a skills.sh page, an article or a site showing « npx skills add … », a GitHub file or folder, a SKILL.md or a .zip: MuxAI finds the skill on the page."
+    ]
+  },
+  {
     "version": "0.36.2",
     "date": "2026-12-20",
     "points": [

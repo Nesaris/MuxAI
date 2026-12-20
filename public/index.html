@@ -1616,12 +1616,14 @@ function go(view, edit) {
 async function skillsAJour() {
   try { const l = await api('GET', '/api/skills'); if (JSON.stringify(l) === JSON.stringify(S.skills)) return; S.skills = l; if (S.view === 'skills') renderMain(); } catch {}
 }
-/* Skills installed together (one GitHub repository, one archive) make one folder: « emilkowalski/skills · 22 skills ». */
+/* Folders of skills: the ones chosen (by hand, or by the AI asked to sort them) first, by name; then skills installed
+   together (one GitHub repository, one archive): « emilkowalski/skills · 22 skills ». */
 function groupesSkills() {
-  const cle = k => { const m = /^https:\/\/github\.com\/([^/]+\/[^/]+)/.exec(k.source || ''); return m ? m[1] : k.source || ''; };
+  const cle = k => { if (k.dossier) return 'd:' + k.dossier; const m = /^https:\/\/github\.com\/([^/]+\/[^/]+)/.exec(k.source || ''); return m ? m[1] : k.source || ''; };
   const par = new Map();
   for (const k of S.skills) { const c = cle(k); if (!par.has(c)) par.set(c, []); par.get(c).push(k); }
-  return [...par].map(([cle2, skills]) => (skills.length > 1 && cle2 ? { cle: cle2, nom: cle2.replace(/\.(zip|skill)$/i, ''), skills } : null) || skills.map(k => ({ skill: k }))).flat();
+  const l = [...par].map(([cle2, skills]) => (cle2.startsWith('d:') ? { cle: cle2, nom: cle2.slice(2), skills, choisi: true } : skills.length > 1 && cle2 ? { cle: cle2, nom: cle2.replace(/\.(zip|skill)$/i, ''), skills } : null) || skills.map(k => ({ skill: k }))).flat();
+  return [...l.filter(g => g.choisi).sort((a, b) => a.nom.localeCompare(b.nom)), ...l.filter(g => !g.choisi)];
 }
 /* Leaving an incognito chat erases it (the server erases forgotten ones after a day). */
 function quitterIncognito(versId) {
@@ -2184,6 +2186,7 @@ function lisible(t, design, enCours) {
     const q = { every: ({ daily: 'day', weekly: 'week', hourly: 'hours' })[b.every] || b.every, at: b.at, date: b.date, days: b.days, n: Number(b.n) || (b.every === 'minutes' ? 60 : 1) };
     return `\n\n> ⏰ **Tâche proposée : ${String(b.title || b.titre || '').replace(/[*_`\n]/g, '')}**  \n> ${quandFr(q)}${b.where === 'new' ? ' · dans sa propre conversation' : ''}\n\n`; });
   t = t.replace(/```(memory|plan)[^\n]*\n[\s\S]*?(```|$)/g, '');
+  t = t.replace(/```skills[^\n]*\n[\s\S]*?(```|$)/g, (_, fin) => (fin ? '' : '\n\n*Préparation des skills…*\n\n'));
   t = t.replace(/```file:([^\n`]+)\n[\s\S]*?(```|$)/g, (_, nom, fin) => `\n\n*${fin ? 'Fichier joint' : 'Écriture du fichier'} : ${nom.trim().replace(/[*_`]/g, '')}${fin ? '' : '…'}*\n\n`);
   if (design) t = t.replace(/```html[^\n]*\n[\s\S]*?(```|$)/gi, (_, fin) => (fin ? '\n\n*Design mis à jour : voir l’aperçu.*\n\n' : '\n\n*Écriture du design…*\n\n')).replace(/(\*Design mis à jour : voir l’aperçu\.\*\s*)+/g, '$1');
   return t;
@@ -2251,6 +2254,7 @@ function messageNode(m, last) {
     (() => { const qs = m.content && questionsDe(m.content); if (!qs) return null; const cle = S.cur.conv.id + ':' + (m.id || m.ts);
       return last && !qs.repondu && !(S.qz && S.qz.cle === cle && S.qz.envoye) ? questionnaireNode(qs, cle) : h('div', { class: 'dzlab' }, icon('check'), `${qs.length} question${qs.length > 1 ? 's' : ''} posée${qs.length > 1 ? 's' : ''}`); })(),
     m.planifie && h('div', { class: 'dzlab' }, icon('clock'), m.planifie > 1 ? `${m.planifie} tâches à valider` : 'Tâche à valider', h('button', { class: 'lnk', type: 'button', onclick: () => go('taches') }, 'Voir les tâches')),
+    m.skillsFait && h('div', { class: 'dzlab' }, icon('box'), 'Skills mis à jour', h('button', { class: 'lnk', type: 'button', onclick: () => go('skills') }, 'Voir les skills')),
     m.memorise && h('div', { class: 'dzlab' }, icon('mark'), m.memorise > 1 ? `${m.memorise} souvenirs gardés` : 'Souvenir gardé', h('button', { class: 'lnk', type: 'button', onclick: () => go('settings') }, 'Voir')),
     m.stopped && h('div', { class: 'status' }, 'Réponse arrêtée.'),
     m.error && h('div', { class: 'err' }, m.error),
@@ -3685,27 +3689,42 @@ const pages = {
       try { const r = await api('POST', '/api/skills', corps); await reload(); toast(r.skills.map(k => k.titre).join(', ') + ' installé'); renderMain(); }
       catch (e) { toast(e.message); bouton.disabled = false; bouton.textContent = avant; }
     };
-    const lien = h('input', { type: 'text', placeholder: 'compte/depot, lien GitHub ou npx skills add …', 'aria-label': 'Lien GitHub du skill', style: 'flex:1;min-width:0' });
+    const lien = h('input', { type: 'text', placeholder: 'Lien d’une page, d’un dépôt GitHub ou npx skills add …', 'aria-label': 'Lien du skill', style: 'flex:1;min-width:0' });
     const ok = h('button', { class: 'btn', type: 'button', onclick: () => { const u = lien.value.trim(); if (u) install({ url: u }, ok); } }, 'Installer');
     const fic = h('button', { class: 'btn', type: 'button', onclick: () => {
       const i = h('input', { type: 'file', accept: '.md,.zip,.skill', style: 'display:none', onchange: async () => { const f = i.files[0]; i.remove(); if (f) install({ name: f.name, data: await enBase64(f) }, fic); } });
       document.body.append(i); i.click(); } }, 'Depuis un fichier');
     const retirer = async ids => { try { for (const id of ids) await api('DELETE', '/api/skills/' + id); } catch (e) { toast(e.message); } S.packRetrait = null; await reload(); renderMain(); };
-    const ligne = k => row(h('span', { class: 'ficon' }, 'SKILL'), k.titre, k.description || k.source, isAdmin() && ib('trash', 'Retirer ' + k.titre, () => retirer([k.id]), 'sm'));
+    // Its folder: typed, or one of the folders already made.
+    const ranger = async (ids, dossier) => { try { await api('POST', '/api/skills/dossiers', { dossiers: Object.fromEntries(ids.map(id => [id, dossier])) }); } catch (e) { toast(e.message); } S.rangeSkill = null; await reload(); renderMain(); };
+    const choixDossier = (ids, actuel) => {
+      const champ = h('input', { type: 'text', value: actuel || '', list: 'skdossiers', maxlength: '40', placeholder: 'Nom du dossier (vide : aucun)', 'aria-label': 'Dossier', style: 'flex:1;min-width:0',
+        onkeydown: e => { if (e.key === 'Enter') ranger(ids, champ.value.trim()); else if (e.key === 'Escape') { S.rangeSkill = null; renderMain(); } } });
+      setTimeout(() => champ.focus(), 0);
+      return h('div', { class: 'row', style: 'gap:8px' }, h('span', { class: 'ficon pk' }, icon('folder')), champ,
+        h('button', { class: 'btn sm', type: 'button', onclick: () => ranger(ids, champ.value.trim()) }, 'Ranger'),
+        h('button', { class: 'btn sm', type: 'button', onclick: () => { S.rangeSkill = null; renderMain(); } }, 'Annuler'));
+    };
+    const ligne = k => S.rangeSkill === k.id ? choixDossier([k.id], k.dossier) : row(h('span', { class: 'ficon' }, 'SKILL'), k.titre, k.description || k.source,
+      isAdmin() && h('span', { style: 'display:flex;gap:2px' }, ib('folder', 'Ranger ' + k.titre + ' dans un dossier', () => { S.rangeSkill = k.id; renderMain(); }, 'sm'), ib('trash', 'Retirer ' + k.titre, () => retirer([k.id]), 'sm')));
     S.packsOuverts = S.packsOuverts || new Set();
     // A folder: one line (name, how many skills), opened with a tap; removing it all asks a second tap.
     const dossier = g => {
       const ouvert = S.packsOuverts.has(g.cle), confirme = S.packRetrait === g.cle;
       const tete = h('div', { class: 'row pack', role: 'button', tabindex: '0', 'aria-expanded': String(ouvert), onclick: e => { if (e.target.closest('.ib,.btn')) return; ouvert ? S.packsOuverts.delete(g.cle) : S.packsOuverts.add(g.cle); renderMain(); } },
         h('span', { class: 'ficon pk' }, icon('folder')), h('span', { class: 'n' }, h('div', {}, g.nom), h('small', {}, `${g.skills.length} skills`)),
+        isAdmin() && !confirme && ib('pen', (g.choisi ? 'Renommer ' : 'Ranger dans un dossier : ') + g.nom, () => { S.rangeSkill = g.cle; renderMain(); }, 'sm'),
         isAdmin() && (confirme ? h('button', { class: 'btn sm danger', type: 'button', onclick: () => retirer(g.skills.map(k => k.id)) }, `Retirer les ${g.skills.length} ?`)
           : ib('trash', 'Retirer ' + g.nom, () => { S.packRetrait = g.cle; renderMain(); }, 'sm')),
         icon(ouvert ? 'down' : 'right'));
+      if (S.rangeSkill === g.cle) return choixDossier(g.skills.map(k => k.id), g.choisi ? g.nom : g.nom.split('/').pop());
       return [tete, ouvert && h('div', { class: 'packin' }, g.skills.map(k => ligne(k)))];
     };
     return [
-      h('p', {}, 'Un skill apprend à l’IA une façon de faire (audit, rédaction, procédure…). Installe-le depuis un lien GitHub, « compte/depot », la commande « npx skills add … » ou un fichier (SKILL.md, .zip, .skill), puis choisis-le dans une conversation avec le bouton +. La commande marche aussi écrite dans le chat : MuxAI installe les skills et l’IA te le confirme.'),
+      h('p', {}, 'Un skill apprend à l’IA une façon de faire (audit, rédaction, procédure…). Installe-le depuis le lien de n’importe quelle page qui le présente (skills.sh, un article, un dépôt GitHub, un SKILL.md, un .zip), la commande « npx skills add … » ou un fichier, puis choisis-le dans une conversation avec le bouton +. Range-les dans des dossiers avec l’icône dossier.'),
+      h('p', { class: 'muted' }, 'Tu peux aussi le demander à l’IA dans le chat : « installe ce skill : <lien> », « range mes skills par thème ».'),
       isAdmin() && h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 22px' }, lien, ok, fic),
+      h('datalist', { id: 'skdossiers' }, [...new Set(S.skills.map(k => k.dossier).filter(Boolean))].sort().map(d => h('option', { value: d }))),
       S.skills.length ? groupesSkills().map(g => g.skill ? ligne(g.skill) : dossier(g))
         : h('p', { class: 'muted' }, 'Aucun skill installé.'),
     ];
