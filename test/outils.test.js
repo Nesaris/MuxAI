@@ -146,7 +146,7 @@ test('read_file : un zip joint plus tôt se relit fichier par fichier, même hor
 
 test('web : recherche par le moteur choisi ; adresses privées, locales et ports exotiques refusés', async () => {
   const conv = (await req('POST', '/api/conversations', {})).corps;
-  requetes = []; script = [{ tools: [['web_search', { query: 'node fetch' }], ['open_url', { url: 'http://127.0.0.1/api/tags' }], ['open_url', { url: 'http://localhost:8080/' }], ['open_url', { url: 'http://10.0.0.1/' }], ['open_url', { url: 'http://[::1]/' }], ['open_url', { url: 'http://169.254.169.254/latest/meta-data/' }], ['open_url', { url: 'https://example.org:22/' }], ['open_url', { url: 'file:///etc/passwd' }], ['open_url', { url: 'http://user:pw@example.org/' }]] }, { content: 'ok' }];
+  requetes = []; script = [{ tools: [['web_search', { query: 'node fetch' }], ['open_url', { url: 'http://127.0.0.1/api/tags' }], ['open_url', { url: 'http://localhost:8080/' }], ['open_url', { url: 'http://10.0.0.1/' }], ['open_url', { url: 'http://[::1]/' }], ['open_url', { url: 'http://169.254.169.254/latest/meta-data/' }], ['open_url', { url: 'https://example.org:22/' }], ['open_url', { url: 'file:///etc/passwd' }], ['open_url', { url: 'http://user:pw@example.org/' }], ['open_url', { url: 'http://[::ffff:10.0.0.1]/' }]] }, { content: 'ok' }];
   await envoyer(conv, { content: 'cherche' });
   const r = resultats(requetes[1]);
   assert.match(r[0], /Résultat pour node fetch[\s\S]*https:\/\/example\.org\/page/);
@@ -154,6 +154,7 @@ test('web : recherche par le moteur choisi ; adresses privées, locales et ports
   assert.match(r[6], /^Error: Only the usual web ports/);
   assert.match(r[7], /^Error: Only http and https/);
   assert.match(r[8], /^Error: Only http and https addresses, without a login/);
+  assert.match(r[9], /^Error: This address is on a private network/, 'IPv4-mapped IPv6 refused');
 });
 
 test('API compatible OpenAI : appels d’outils reçus en morceaux, résultat renvoyé avec tool_call_id', async () => {

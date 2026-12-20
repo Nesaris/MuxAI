@@ -712,12 +712,19 @@ function calculer(expr) {
 /* Web: only public addresses are reached. The name is resolved here, every address it gives must be public, and the
    connection goes to that very address (no second lookup that could point elsewhere). Redirects are followed by hand
    and checked the same way; size, time and ports are limited. */
-const PRIVE = new net.BlockList();
+// Two lists: Node's BlockList matches an IPv4 address against IPv4-mapped IPv6 ranges (::ffff:0:0/96 would block every
+// IPv4 site), so each family is checked against its own list, and a mapped IPv6 address against the IPv4 one.
+const PRIVE = new net.BlockList(), PRIVE6 = new net.BlockList();
 for (const [a, n] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.0.2.0', 24],
   ['192.88.99.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15], ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 4], ['240.0.0.0', 4]]) PRIVE.addSubnet(a, n, 'ipv4');
 for (const [a, n] of [['::', 128], ['::1', 128], ['::ffff:0:0', 96], ['64:ff9b::', 96], ['64:ff9b:1::', 48], ['100::', 64], ['2001::', 23], ['2001:db8::', 32], ['2002::', 16],
-  ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8]]) PRIVE.addSubnet(a, n, 'ipv6');
-const ipPublique = a => { const f = net.isIP(a); return !!f && !PRIVE.check(a, f === 4 ? 'ipv4' : 'ipv6'); };
+  ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8]]) PRIVE6.addSubnet(a, n, 'ipv6');
+const ipPublique = a => {
+  const f = net.isIP(a); if (!f) return false;
+  if (f === 4) return !PRIVE.check(a, 'ipv4');
+  const v4 = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(a);
+  return v4 ? false : !PRIVE6.check(a, 'ipv6');
+};
 async function adressePublique(hote) {
   const h = String(hote).replace(/^\[|\]$/g, '');
   if (/(^|\.)(localhost|local|internal|lan|home|arpa)$/i.test(h)) throw new Error('This address is on a private network: not reachable from here');
@@ -1653,7 +1660,7 @@ function enregistrerSkills(liste, user) {
     if (!deja && db.skills.length >= SKILLS_MAX) bad('Too many skills installed');
     const sk = Object.assign(deja || { id: newId(), createdAt: Date.now() }, k, { updatedAt: Date.now(), par: user.id });
     if (!deja) db.skills.push(sk);
-    faits.push(sk);
+    if (!faits.includes(sk)) faits.push(sk);
   }
   save(); audit('skill.installé', { noms: faits.map(k => k.nom) });
   return faits.map(skillView);
