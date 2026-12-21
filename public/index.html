@@ -219,16 +219,24 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 .md li>ul,.md li>ol{margin:4px 0 6px}.md li>p{margin:0 0 6px}.md li>pre{margin:6px 0 8px}
 .md li.tache{list-style:none;margin-left:-20px}.md li.tache input{margin:0 7px 0 0;vertical-align:-2px;accent-color:#58c48a}
 .md math{font-size:1.12em}.md .mbloc{display:block;overflow-x:auto;overflow-y:hidden;margin:0 0 12px;padding:6px 0}
-.effz{--k:0;padding:10px 12px 12px;user-select:none;-webkit-user-select:none}
-.efhd{display:flex;align-items:baseline;justify-content:space-between;margin:0 3px 9px;font-size:12.5px;color:var(--muted)}
+.effz{--k:0;padding:8px 12px 10px;user-select:none;-webkit-user-select:none}
+.efhd{display:flex;align-items:baseline;justify-content:space-between;margin:0 3px 7px;font-size:12.5px;color:var(--muted)}
 .efhd .efv{font-size:14px}.efhd b{display:block;font-weight:600;color:var(--text);transition:color .4s,text-shadow .4s}
 .efhd b.in{animation:efMonte .38s cubic-bezier(.2,1.4,.4,1)}@keyframes efMonte{from{transform:translateY(75%);opacity:0}}
 .effz.max .efhd b{color:#f6e8ff;text-shadow:0 0 14px #c084fc}
-.efc{position:relative;height:52px;border-radius:26px;background:radial-gradient(120% 140% at 30% 50%,rgba(192,132,252,calc(var(--k) * .12)),transparent 70%),#111113;box-shadow:inset 0 0 0 1px rgba(255,255,255,calc(.07 + var(--k) * .08)),inset 0 2px 10px rgba(0,0,0,.6);cursor:grab;touch-action:none;outline:0;overflow:hidden;-webkit-tap-highlight-color:transparent;transition:box-shadow .4s}
+.efc{position:relative;height:34px;border-radius:17px;background:radial-gradient(120% 140% at 30% 50%,rgba(192,132,252,calc(var(--k) * .12)),transparent 70%),#111113;box-shadow:inset 0 0 0 1px rgba(255,255,255,calc(.07 + var(--k) * .08)),inset 0 2px 10px rgba(0,0,0,.6);cursor:grab;touch-action:none;outline:0;overflow:hidden;-webkit-tap-highlight-color:transparent;transition:box-shadow .4s}
 .efc.tire{cursor:grabbing}.efc:focus-visible{box-shadow:inset 0 0 0 2px var(--blue),inset 0 2px 10px rgba(0,0,0,.6)}
 .effz.max .efc{box-shadow:inset 0 0 0 1px rgba(192,132,252,.55),inset 0 2px 10px rgba(0,0,0,.6),0 0 28px -4px rgba(192,132,252,.5)}
 .efc canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .efd{color:var(--muted);font-size:12px;margin:8px 3px 0;min-height:1.3em}
+.efb{font-size:12px;font-weight:600;letter-spacing:.01em;color:var(--muted,#9a9a9a);padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.06);line-height:1.3;position:relative;flex:none}
+.efb.xhigh{color:#e9d5ff;background:rgba(192,132,252,.14);box-shadow:0 0 12px -3px rgba(192,132,252,.6)}
+.efb.max{color:transparent;background:linear-gradient(100deg,#c084fc,#f9a8d4 30%,#93c5fd 55%,#fde68a 75%,#c084fc) 0 0/220% 100%;-webkit-background-clip:text;background-clip:text;padding-left:16px;animation:efbFlux 3.2s linear infinite;filter:drop-shadow(0 0 6px rgba(192,132,252,.55))}
+.efb.max::after{content:'';position:absolute;inset:0;border-radius:999px;box-shadow:inset 0 0 0 1px rgba(192,132,252,.45),0 0 14px -4px rgba(244,114,182,.7);animation:efbSouffle 2.4s ease-in-out infinite}
+.efb.max i{position:absolute;left:5px;top:50%;width:7px;height:7px;margin-top:-3.5px;background:#fff;clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);animation:efbEtoile 1.8s ease-in-out infinite;filter:drop-shadow(0 0 3px #f0abfc)}
+@keyframes efbFlux{to{background-position:-220% 0}}@keyframes efbSouffle{50%{opacity:.35}}@keyframes efbEtoile{0%,100%{transform:scale(.7) rotate(0);opacity:.7}50%{transform:scale(1.15) rotate(90deg);opacity:1}}
+@media (prefers-reduced-motion:reduce){.efb.max,.efb.max::after,.efb.max i{animation:none}}
+@media (max-width:520px){.efb{padding:2px 6px;font-size:11px}.efb.max{padding-left:14px}}
 .pill .pied{flex:0 0 100%;display:flex;align-items:center;gap:6px;margin-top:4px;padding-top:6px;border-top:1px solid rgba(255,255,255,.06)}.pill .pied .sp{flex:1}.pill.deux textarea{padding-left:6px}
 @media (max-width:520px){.pill .effz.barre{gap:8px;padding-left:4px}.pill .effz.barre .efhd>span:first-child{display:none}.pill .effz.barre .efv{min-width:34px}.pill .effz.barre .efc{min-width:48px;flex:1 1 auto}.pill .pied .effz.barre{flex:1 1 0}.pill .pied .sp{display:none}.pill .pied .agent{padding-left:6px;padding-right:6px}.annot .ah b{display:none}.annot .ah{justify-content:flex-end}}
 .effz.barre{display:flex;align-items:center;gap:12px;padding:0 4px 0 8px;min-width:0}.effz.barre .efhd{display:flex;flex-direction:row;align-items:baseline;gap:6px;margin:0;width:auto;font-size:12px;line-height:1.2;white-space:nowrap}.effz.barre .efv{font-size:13px;min-width:58px}.effz.barre .efc{flex:0 1 200px;min-width:120px;height:26px;border-radius:13px}
@@ -266,7 +274,9 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 .apercu .lect{max-width:min(960px,92vw);max-height:80vh}
 .fly.leaf{max-height:60vh;overflow:auto}
 .mi:hover>.fly,.mi.open>.fly{display:block}
+.menu .wait.tit{font-size:12px;padding:6px 10px 4px;color:var(--muted)}
 .menu.left .fly{left:auto;right:calc(100% - 2px)}
+@media (min-width:521px){.menu[data-kind=model].left .mi>.item .chev{transform:scaleX(-1)}}
 .menu.up .fly{top:auto;bottom:-7px}
 .menu .chev,.menu .check{margin-left:auto}.menu .check{width:16px;height:16px}
 .menu .ondot{width:6px;height:6px;border-radius:50%;background:#fff;margin-left:auto;flex:none}.menu .ondot+span .chev{margin-left:0}
@@ -1816,7 +1826,8 @@ function fitFly(mi) {
   const f = mi.querySelector(':scope>.fly'); if (!f) return;
   f.style.transform = ''; f.style.maxHeight = '';
   if (getComputedStyle(f).position !== 'absolute' || getComputedStyle(f).display === 'none') return;
-  f.style.maxHeight = Math.min(innerHeight * .6, innerHeight - 16) + 'px'; f.style.overflowY = 'auto';
+  // A submenu holding submenus (an AI with model families) cannot scroll: its own submenus would be cut off.
+  if (!f.classList.contains('nid')) { f.style.maxHeight = Math.min(innerHeight * .6, innerHeight - 16) + 'px'; f.style.overflowY = 'auto'; }
   const r = f.getBoundingClientRect();
   const dy = r.top < 8 ? 8 - r.top : r.bottom > innerHeight - 8 ? innerHeight - 8 - r.bottom : 0;
   if (dy) f.style.transform = `translateY(${Math.round(dy)}px)`;
@@ -1838,7 +1849,6 @@ const effModel = k => {
   const p = providerById(k.providerId), d = S.models[k.providerId];
   return p && !isCli(p.type) && d && d.models && d.models.length ? d.models[0].id : '';
 };
-function providerLabel() { const k = pick(), p = k && providerById(k.providerId); if (!p) return 'Aucun connecteur'; const plusieurs = S.providers.filter(x => x.type === p.type).length > 1 || p.machine; return plusieurs && p.type !== 'openai' ? [iaNom(p), h('small', { class: 'mach' }, machineNom(p))] : iaNom(p); }
 /* The logo of the model's maker beside its name: Claude for Claude models, ChatGPT for GPT, then Grok, Mistral; for
    anything else (or Auto), the connector's own. */
 /* The marks of the two model makers, drawn inline: Claude in its orange, ChatGPT in the text colour of the theme. */
@@ -1858,38 +1868,13 @@ function logoModele() {
   return b ? logo(b, 'mlogo') : null;
 }
 function modelBtnLabel() { const k = pick(); return k && k.model ? pickLabel() : 'Auto'; }
-function drawModelMenu() {
-  const k = pick() || {}, p = providerById(k.providerId);
-  if (!p) return put($('#menu'), h('div', { class: 'wait' }, isAdmin() ? 'Aucun connecteur configuré.' : 'Aucun connecteur disponible pour ton compte.'));
-  const leafItem = m => h('button', { class: 'item', type: 'button', title: m.id, onclick: () => { choisirIA(p.id, m.id, m.label); closeMenu(); renderMain(); } }, h('span', {}, m.label), k.model === m.id && icon('check', 'check'));
-  const auto = h('button', { class: 'item', type: 'button', onclick: () => { choisirIA(p.id, '', ''); closeMenu(); renderMain(); } }, h('span', {}, 'Auto', h('small', {}, isCli(p.type) ? 'modèle par défaut du CLI' : 'premier modèle disponible')), !k.model && icon('check', 'check'));
-  const d = S.models[p.id];
-  let rest;
-  const avertir = d && d.compte === false && h('div', { class: 'wait' }, `Codex n’est pas connecté sur ${p.machine || 'sa machine'}`, isAdmin() && [' · ', h('a', { href: '#', onclick: e => { e.preventDefault(); closeMenu(); go('connectors', { codexLogin: p.id }); } }, 'Se connecter')]);
-  if (!d || d.loading) rest = [h('div', { class: 'wait' }, 'Chargement des modèles…')];
-  else if (!d.models.length) rest = [h('div', { class: 'wait' }, d.ok ? 'Aucun modèle disponible.' : 'Injoignable : ' + d.info)];
-  else {
-    const fams = [...new Set(d.models.map(m => m.family).filter(Boolean))];
-    const rank = f => (FAMILIES.indexOf(f) + 99) % 99;
-    const ms = d.models.filter(m => m.id);
-    if (!fams.length || fams.length > 14) {
-      const box = h('div', { class: 'modeles' }, ms.map(leafItem));
-      rest = [ms.length > 10 && h('input', { class: 'filter', type: 'search', autocomplete: 'off', placeholder: `Filtrer ${ms.length} modèles`, 'aria-label': 'Filtrer les modèles', onclick: e => e.stopPropagation(),
-        oninput: e => { const q = e.target.value.toLowerCase(); $$('.item', box).forEach(b => { b.style.display = (b.textContent + b.title).toLowerCase().includes(q) ? '' : 'none'; }); } }), box];
-    } else rest = [...ms.filter(m => !m.family).map(leafItem),
-      ...fams.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)).map(fam => { const fm = ms.filter(m => m.family === fam); return sub(null, h('span', {}, fam), h('div', { class: 'fly leaf' }, fm.map(leafItem)), fm.some(m => m.id === k.model), 'f:' + p.id + ':' + fam); })];
-  }
-  put($('#menu'), avertir, auto, h('hr'), ...rest, ...(avecEffort() ? [h('hr'), curseurEffort()] : []));
-}
-function openModelMenu(anchor, above) {
-  const m = $('#menu'); if (m.classList.contains('show') && m.dataset.kind === 'model' && m.anchor === anchor) return closeMenu();
-  const k = pick(); if (!k) return;
-  m.dataset.kind = 'model'; m.anchor = anchor; openKeys.clear(); drawModelMenu(); m.classList.add('show'); placeMenu(anchor, above, 270 + 230);
-  loadModels(k.providerId);
-}
-/* The top menu: first the AI (Claude Code, Codex, Ollama…), then the machine it runs on when there are several. */
+/* The machine is chosen at the top of the conversation; next to the text, the AI then its model: each AI of that
+   machine (Claude Code, Codex, Ollama…) opens its models on hover, by family when it has some (Fable → its models).
+   Connectors that are not on a machine (an Ollama server, an OpenAI-compatible API) are offered on every machine. */
 const machineNom = p => p.machine || (p.hub ? 'Passerelle du Hub' : 'Serveur MuxAI');
 const iaNom = p => (p.type === 'openai' ? p.name : p.ollama ? 'Ollama' : TYPES[p.type] || p.name);
+const surMachine = p => !!p.machine;
+const cleMachine = p => 'm:' + p.machine;
 function groupesIA() {
   const g = new Map();
   for (const p of choisissables()) { const k = p.type === 'openai' ? 'openai:' + p.id : p.ollama ? 'ollama' : p.type; if (!g.has(k)) g.set(k, []); g.get(k).push(p); }
@@ -1901,31 +1886,105 @@ function groupesIA() {
   }
   return [...g.values()];
 }
+const ORDRE_IA = ['claude-code', 'codex', 'ollama', 'openai'];
+const rangIA = p => (p.ollama ? 2 : ORDRE_IA.indexOf(p.type) + 99) % 99;
+function lesIA() { return groupesIA().flat().sort((a, b) => rangIA(a) - rangIA(b)); }
+function machines() {
+  const m = new Map();
+  for (const p of lesIA()) if (surMachine(p)) { const k = cleMachine(p); if (!m.has(k)) m.set(k, { cle: k, nom: p.machine, on: p.machineOn !== false, ias: [] }); const x = m.get(k); x.ias.push(p); if (p.machineOn === false) x.on = false; }
+  return [...m.values()];
+}
+function machineCourante() {
+  const ms = machines(); if (!ms.length) return null;
+  const k = pick(), p = k && providerById(k.providerId);
+  if (p && surMachine(p)) return ms.find(x => x.cle === cleMachine(p)) || ms[0];
+  return ms.find(x => x.cle === (S.machine || store.get('muxai.machine'))) || ms[0];
+}
+const iasDeLaMachine = () => { const mc = machineCourante(); return lesIA().filter(p => !surMachine(p) || (mc && cleMachine(p) === mc.cle)); };
+function machineLabel() { const mc = machineCourante(); return mc ? mc.nom : 'Aucune machine'; }
+async function creerSiBesoin(p) {
+  if (!p.aCreer) return p;
+  const n = await api('POST', '/api/providers', { type: p.type, name: `${TYPES[p.type]} ${p.aCreer.name}`, deviceId: p.aCreer.id, adminOnly: true });
+  await reload(); return providerById(n.id);
+}
+/* Choosing a machine keeps the same AI (and the same model) when that machine has it, else its first AI. */
+async function choisirMachine(mc) {
+  const k = pick() || {}, cur = providerById(k.providerId);
+  S.machine = mc.cle; store.set('muxai.machine', mc.cle); closeMenu();
+  if (cur && surMachine(cur) && cleMachine(cur) === mc.cle) return renderMain();
+  let p = (cur && mc.ias.find(x => x.type === cur.type && !!x.ollama === !!cur.ollama)) || mc.ias[0];
+  const meme = cur && p.type === cur.type && !!p.ollama === !!cur.ollama;
+  try { p = await creerSiBesoin(p); } catch (e) { return toast(e.message); }
+  if (!p) return;
+  await choisirIA(p.id, meme ? k.model : '', meme ? k.label : ''); renderMain(); loadModels(p.id).then(() => renderMain());
+}
 function openProviderMenu(anchor) {
   const m = $('#menu'); if (m.classList.contains('show') && m.dataset.kind === 'provider' && m.anchor === anchor) return closeMenu();
-  const k = pick() || {};
-  const choisir = async p => {
-    if (p.aCreer) { try { const n = await api('POST', '/api/providers', { type: p.type, name: `${TYPES[p.type]} ${p.aCreer.name}`, deviceId: p.aCreer.id, adminOnly: true }); await reload(); p = providerById(n.id); } catch (e) { return toast(e); } }
-    if (p.id !== k.providerId) choisirIA(p.id, '', ''); closeMenu(); renderMain(); loadModels(p.id).then(() => renderMain());
-  };
-  const machineItem = (p, doublon) => h('button', { class: 'item', type: 'button', onclick: () => choisir(p) },
-    h('span', {}, machineNom(p), h('small', {}, p.aCreer ? (p.machineOn ? 'appareil relié · à ajouter' : 'hors ligne · à ajouter') : doublon ? p.name : p.machineOn === false ? 'hors ligne' : p.machine ? 'appareil relié' : 'ce serveur')), k.providerId === p.id && icon('check', 'check'));
+  const mc = machineCourante();
   // Ollama acting on a linked machine: Claude Code there, on an Ollama model (set once in its connector).
   const ollamaSur = isAdmin() && S.devices.length > 0 && h('button', { class: 'item', type: 'button', onclick: () => { closeMenu(); go('connectors', { type: 'claude-code', ollamaNeuf: true, name: 'Ollama', deviceId: (S.devices.find(d => d.online) || S.devices[0]).id }); } }, h('span', {}, 'Agir sur un appareil…', h('small', {}, 'Ollama avec les fichiers et commandes d’une machine')));
   m.dataset.kind = 'provider'; m.anchor = anchor; openKeys.clear();
-  const groupes = groupesIA(), estOllama = ps => ps.some(p => p.type === 'ollama' || p.ollama);
-  if (ollamaSur && !groupes.some(estOllama)) groupes.push([]);
-  put(m, ...groupes.map(ps => {
-    const p0 = ps[0] || { type: 'ollama' }, ol = estOllama(ps) || !ps.length, couleur = TYPEC[ol ? 'ollama' : p0.type], plus = ol && ollamaSur;
-    if (ps.length === 1 && !plus) return h('button', { class: 'item', type: 'button', onclick: () => choisir(p0) }, dot(couleur), h('span', {}, iaNom(p0), h('small', {}, machineNom(p0) + (p0.machineOn === false ? ' · hors ligne' : '') + (p0.aCreer ? ' · à ajouter' : ''))), k.providerId === p0.id && icon('check', 'check'));
-    const noms = ps.map(machineNom);
-    return sub(dot(couleur), h('span', {}, ol ? 'Ollama' : iaNom(p0), h('small', {}, ps.length ? `${ps.length} machine${ps.length > 1 ? 's' : ''}` : 'sur un appareil')), h('div', { class: 'fly leaf' }, ps.map((p, i) => machineItem(p, noms.indexOf(noms[i]) !== i || noms.lastIndexOf(noms[i]) !== i)), plus || null), ps.some(p => p.id === k.providerId), 'ia:' + (ol ? 'ollama' : p0.type));
-  }),
+  const ms = machines();
+  put(m, ...ms.map(x => h('button', { class: 'item', type: 'button', onclick: () => choisirMachine(x) }, dot(x.on ? '#58c48a' : '#777'),
+    h('span', {}, x.nom, h('small', {}, [...new Set(x.ias.map(iaNom))].join(' · ') + (x.on ? '' : ' · hors ligne'))), mc && mc.cle === x.cle && icon('check', 'check'))),
+    ...(ms.length ? [] : [h('div', { class: 'wait' }, isAdmin() ? 'Aucune IA sur une machine reliée. Claude Code et Codex du serveur MuxAI ne font que les tâches internes.' : 'Aucune machine disponible pour ton compte.')]),
     // A CLI that only exists on the server (internal tasks) is shown greyed, with how to get it in chats.
-    ...(isAdmin() ? ['claude-code', 'codex'].filter(t => !groupes.some(ps => ps.some(p => p.type === t && !p.ollama)) && S.providers.some(p => p.type === t && p.interne)).map(t => h('div', { class: 'item off', title: 'Installe ' + TYPES[t] + ' sur un appareil relié (Appareils) : il apparaîtra ici.' }, dot(TYPEC[t]), h('span', {}, TYPES[t], h('small', {}, 'serveur : titres seulement · installe-le sur un appareil relié')))) : []),
-    ...(choisissables().length ? [] : [h('div', { class: 'wait' }, isAdmin() ? 'Aucune IA sur une machine reliée. Claude Code et Codex du serveur MuxAI ne font que les tâches internes.' : 'Aucun connecteur disponible pour ton compte.')]),
-    ...(isAdmin() ? [h('hr'), h('button', { class: 'item', type: 'button', onclick: () => { closeMenu(); go('connectors'); } }, 'Connecter une IA…')] : []));
-  m.classList.add('show'); placeMenu(anchor, false, 270 + 230);
+    ...(isAdmin() ? ['claude-code', 'codex'].filter(t => !lesIA().some(p => p.type === t && !p.ollama) && S.providers.some(p => p.type === t && p.interne)).map(t => h('div', { class: 'item off', title: 'Installe ' + TYPES[t] + ' sur un appareil relié (Appareils) : il apparaîtra ici.' }, dot(TYPEC[t]), h('span', {}, TYPES[t], h('small', {}, 'serveur : titres seulement · installe-le sur un appareil relié')))) : []),
+    ...(isAdmin() ? [h('hr'), ollamaSur || null, h('button', { class: 'item', type: 'button', onclick: () => { closeMenu(); go('connectors'); } }, 'Connecter une IA…')] : []));
+  m.classList.add('show'); placeMenu(anchor, false, 270);
+}
+/* The models of one AI, in its submenu: Auto, then its models (grouped by family when it has some). */
+function listeModeles(p, k) {
+  const ici = k.providerId === p.id;
+  const leafItem = m => h('button', { class: 'item', type: 'button', title: m.id, onclick: () => { choisirIA(p.id, m.id, m.label); closeMenu(); renderMain(); } }, h('span', {}, m.label), ici && k.model === m.id && icon('check', 'check'));
+  const auto = h('button', { class: 'item', type: 'button', onclick: () => { choisirIA(p.id, '', ''); closeMenu(); renderMain(); } }, h('span', {}, 'Auto', h('small', {}, isCli(p.type) ? 'modèle par défaut du CLI' : 'premier modèle disponible')), ici && !k.model && icon('check', 'check'));
+  const d = S.models[p.id];
+  const avertir = d && d.compte === false && h('div', { class: 'wait' }, `Codex n’est pas connecté sur ${p.machine || 'sa machine'}`, isAdmin() && [' · ', h('a', { href: '#', onclick: e => { e.preventDefault(); closeMenu(); go('connectors', { codexLogin: p.id }); } }, 'Se connecter')]);
+  let rest, familles = false;
+  if (!d || d.loading) rest = [h('div', { class: 'wait' }, 'Chargement des modèles…')];
+  else if (!d.models.length) rest = [h('div', { class: 'wait' }, d.ok ? 'Aucun modèle disponible.' : 'Injoignable : ' + d.info)];
+  else {
+    const fams = [...new Set(d.models.map(m => m.family).filter(Boolean))];
+    const rank = f => (FAMILIES.indexOf(f) + 99) % 99;
+    const ms = d.models.filter(m => m.id);
+    if (!fams.length || fams.length > 14) {
+      const box = h('div', { class: 'modeles' }, ms.map(leafItem));
+      rest = [ms.length > 10 && h('input', { class: 'filter', type: 'search', autocomplete: 'off', placeholder: `Filtrer ${ms.length} modèles`, 'aria-label': 'Filtrer les modèles', onclick: e => e.stopPropagation(),
+        oninput: e => { const q = e.target.value.toLowerCase(); $$('.item', box).forEach(b => { b.style.display = (b.textContent + b.title).toLowerCase().includes(q) ? '' : 'none'; }); } }), box];
+    } else {
+      familles = true;
+      rest = [...ms.filter(m => !m.family).map(leafItem),
+        ...fams.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)).map(fam => { const fm = ms.filter(m => m.family === fam); return sub(null, h('span', {}, fam), h('div', { class: 'fly leaf' }, fm.map(leafItem)), ici && fm.some(m => m.id === k.model), 'f:' + p.id + ':' + fam); })];
+    }
+  }
+  return { noeuds: [avertir, auto, h('hr'), ...rest], familles };
+}
+function drawModelMenu() {
+  const k = pick() || {}, ias = iasDeLaMachine();
+  if (!ias.length) return put($('#menu'), h('div', { class: 'wait' }, isAdmin() ? 'Aucun connecteur configuré.' : 'Aucun connecteur disponible pour ton compte.'));
+  const noms = ias.map(iaNom), doublon = i => noms.indexOf(noms[i]) !== i || noms.lastIndexOf(noms[i]) !== i;
+  const effort = avecEffort() ? [h('hr'), curseurEffort()] : [];
+  // Page of one AI (opened by a click): Auto, its models, and its families that show their versions on the side.
+  const ouverte = S.iaPage && ias.find(p => p.id === S.iaPage);
+  if (ouverte) {
+    const l = listeModeles(ouverte, k);
+    return put($('#menu'), h('div', { class: 'phead' }, h('button', { class: 'pback', type: 'button', 'aria-label': 'Retour', onclick: e => { e.stopPropagation(); S.iaPage = null; openKeys.clear(); drawModelMenu(); } }, icon('left')), h('b', {}, iaNom(ouverte))), ...l.noeuds, ...effort);
+  }
+  put($('#menu'), h('div', { class: 'wait tit' }, 'IA · ' + machineLabel()), ...ias.map((p, i) => {
+    const detail = p.aCreer ? 'à ajouter sur cette machine' : doublon(i) ? p.name : !surMachine(p) ? machineNom(p) : p.machineOn === false ? 'hors ligne' : '';
+    const tete = [dot(TYPEC[p.ollama ? 'ollama' : p.type]), h('span', {}, iaNom(p), detail && h('small', {}, detail))];
+    if (p.aCreer) return h('button', { class: 'item', type: 'button', onclick: async () => { try { const n = await creerSiBesoin(p); closeMenu(); await choisirIA(n.id, '', ''); renderMain(); loadModels(n.id).then(() => renderMain()); } catch (e) { toast(e.message); } } }, ...tete);
+    const ici = k.providerId === p.id;
+    return h('button', { class: 'item', type: 'button', onclick: e => { e.stopPropagation(); S.iaPage = p.id; openKeys.clear(); drawModelMenu(); loadModels(p.id); } }, ...tete, ici && h('span', { class: 'ondot' }), icon('right', 'chev'));
+  }), ...effort);
+}
+function openModelMenu(anchor, above) {
+  const m = $('#menu'); if (m.classList.contains('show') && m.dataset.kind === 'model' && m.anchor === anchor) return closeMenu();
+  if (!pick()) return;
+  m.dataset.kind = 'model'; m.anchor = anchor; openKeys.clear(); S.iaPage = null; drawModelMenu(); m.classList.add('show'); placeMenu(anchor, above, 270 + 230);
+  // The model families open their versions on the left (the button sits at the right of the input): on the right only when there is no room.
+  m.classList.toggle('left', m.getBoundingClientRect().left - 240 >= 8);
+  iasDeLaMachine().filter(p => !p.aCreer).forEach(p => loadModels(p.id));
 }
 /* Skills and MCP tools of the conversation, ticked from the + menu (before the first message: kept as a draft). */
 const skillsDuFil = () => (S.cur ? S.cur.conv.skillIds || [] : S.draftSkills);
@@ -1939,10 +1998,20 @@ async function basculerDesign(on) {
 }
 async function regler(champ, valeur) {
   if (!S.cur) { if (champ === 'skillIds') S.draftSkills = valeur; else if (champ === 'effort') S.draftEffort = valeur; else if (champ === 'style') S.draftStyle = valeur; else if (champ === 'recherche') S.draftRecherche = valeur; else if (champ === 'incognito') { S.draftIncognito = valeur; renderMain(); } else S.draftMcps = valeur; return; }
+  if (champ === 'effort') { S.cur.conv.effort = valeur; majBadgeEffort(); }
   try { Object.assign(S.cur.conv, await api('PATCH', '/api/conversations/' + S.cur.conv.id, { [champ]: valeur })); } catch (e) { toast(e.message); }
+  if (champ === 'effort') majBadgeEffort();
 }
 /* The + menu: one short page (attach, effort, skills, tools, agent), each row opening its own page with a back arrow. */
 const EFFORTS = [['', 'Auto', 'Le réglage de l’IA'], ['low', 'Faible', 'Rapide, le moins de jetons'], ['medium', 'Moyen', 'Le bon équilibre pour la plupart des tâches'], ['high', 'Élevé', 'Plus de réflexion'], ['xhigh', 'Extra', 'Pour les problèmes difficiles'], ['max', 'Max', 'Réflexion maximale']];
+/* The effort beside the model name in a started conversation: nothing at Auto, a quiet word, a soft glow at Extra, a living shimmer at Max. */
+function badgeEffort() {
+  if (S.cur ? !S.cur.conv : true) return null;
+  if (!avecEffort()) return null;
+  const e = EFFORTS.find(x => x[0] === effortDuFil()); if (!e || !e[0]) return null;
+  return h('span', { class: 'efb ' + e[0], title: 'Effort : ' + e[1] }, e[0] === 'max' && h('i', { 'aria-hidden': 'true' }), e[1]);
+}
+const majBadgeEffort = () => $$('[data-effort]').forEach(x => put(x, badgeEffort()));
 /* Response style of the conversation: concise by default, details when asked. */
 const STYLES = [['', 'Par défaut', 'Courtes, détaillées si tu le demandes'], ['normal', 'Normal', 'Sans consigne de longueur'], ['detaille', 'Détaillé', 'Explications complètes et exemples'], ['formel', 'Formel', 'Ton professionnel, comme un e-mail de travail'], ['pedagogue', 'Pédagogue', 'Pas à pas, mots simples, termes expliqués']];
 const styleDuFil = () => (S.cur ? S.cur.conv.style || '' : S.draftStyle || '');
@@ -2065,7 +2134,9 @@ function curseurEffort(barre) {
     if (!calme) lancer();
   }
   const lancer = () => { if (!boucle) boucle = requestAnimationFrame(image); };
-  const valider = l => { l = cl(l, 0, n); cible = l / n; lancer(); if (l === cour) return; cour = l; regler('effort', EFFORTS[l][0]); };
+  // Every effort slider on screen (the input bar and the model menu) moves together.
+  el.suivre = l => { if (tire || l === cour) return; cour = l; cible = l / n; lancer(); };
+  const valider = l => { l = cl(l, 0, n); cible = l / n; lancer(); if (l === cour) return; cour = l; regler('effort', EFFORTS[l][0]); $$('.effz').forEach(x => x !== el && x.suivre && x.suivre(l)); };
   const depuisX = x => { const r = piste.getBoundingClientRect(), pad = r.height * .42; return cl((x - r.left - pad) / Math.max(1, r.width - 2 * pad)); };
   piste.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); piste.focus(); try { piste.setPointerCapture(e.pointerId); } catch {} tire = true; piste.classList.add('tire'); cible = depuisX(e.clientX); lancer(); });
   piste.addEventListener('pointermove', e => { if (tire) { cible = depuisX(e.clientX); lancer(); } });
@@ -2235,7 +2306,7 @@ function slashCommands() {
   const patch = async body => { try { Object.assign(conv, await api('PATCH', '/api/conversations/' + conv.id, body)); await refreshConvs(); } catch (e) { toast(e.message); } };
   const local = [
     { n: 'nouveau', d: 'Démarrer un nouveau chat', run: () => newChat() },
-    { n: 'modele', d: 'Choisir le modèle', run: () => openModelMenu($('#modelBtn'), false) },
+    { n: 'modele', d: 'Choisir le modèle', run: () => { const b = $('[data-pick]'); if (b) openModelMenu(b, true); } },
     { n: 'agent', d: 'Répondre avec un agent', run: () => openAgentMenu($('[data-plus]'), true, 'agent') },
     avecEffort() && { n: 'effort', d: 'Effort de réflexion de l’IA', run: () => openModelMenu($('[data-pick]') || $('#modelBtn'), true) },
     conv && { n: 'renommer', d: 'Renommer cette conversation', run: () => { S.renaming = conv.id; if (S.folded !== mobile()) fold(); renderSide(); } },
@@ -3250,7 +3321,7 @@ function renderMain() {
   // With the effort slider (new chat), the field gets its own line and the buttons sit at the right of the slider's line.
   const actions = [
     Dictee && prov && h('button', { class: 'rb mic' + (dictee ? ' on' : ''), type: 'button', 'data-mic': true, title: 'Dicter', 'aria-label': 'Dicter le message', onclick: e => dicter(e.currentTarget) }, icon('mic')),
-    prov && h('button', { class: 'agent', type: 'button', 'data-pick': true, title: 'Choisir le modèle', onclick: e => openModelMenu(e.currentTarget, true) }, h('span', { 'data-mlogo': true, style: 'display:contents' }, logoModele()), h('span', { 'data-label': true }, modelBtnLabel()), icon('down', 'chev')),
+    prov && h('button', { class: 'agent', type: 'button', 'data-pick': true, title: 'Choisir le modèle', onclick: e => openModelMenu(e.currentTarget, true) }, h('span', { 'data-mlogo': true, style: 'display:contents' }, logoModele()), h('span', { 'data-label': true }, modelBtnLabel()), h('span', { 'data-effort': true, style: 'display:contents' }, badgeEffort()), icon('down', 'chev')),
     busy && h('button', { class: 'rb send', type: 'button', title: 'Arrêter la réponse', 'aria-label': 'Arrêter la réponse', onclick: () => api('POST', `/api/conversations/${S.live.convId}/stop`).catch(e => toast(e.message)) }, icon('stop')),
     h('button', { class: 'rb send', type: 'button', 'data-send': true, title: busy ? 'Envoyer (en attente)' : 'Envoyer', 'aria-label': 'Envoyer', disabled: !prov, onclick: () => (vocalPossible() ? vxOuvrir() : submit()) }, icon('up'))];
   const pill = h('div', { class: 'pill' + (conv ? ' up' : '') + (barreEffort ? ' deux' : '') },
@@ -3269,7 +3340,7 @@ function renderMain() {
   put(main, 
     h('div', { class: 'bar' },
       (S.folded !== mobile()) && ib('panel', 'Ouvrir le panneau', fold),
-      h('button', { class: 'model', id: 'modelBtn', type: 'button', title: 'Choisir l’IA', onclick: e => openProviderMenu(e.currentTarget) }, dot(prov ? TYPEC[prov.type] : '#555'), h('span', { class: 'plab' }, providerLabel()), icon('down', 'chev')),
+      h('button', { class: 'model', id: 'modelBtn', type: 'button', title: 'Choisir la machine', onclick: e => openProviderMenu(e.currentTarget) }, dot(machineCourante() ? (machineCourante().on ? '#58c48a' : '#777') : '#555'), h('span', { class: 'plab' }, machineLabel()), icon('down', 'chev')),
       agent && h('span', { class: 'tag' }, dot(COLORS[agent.color]), agent.name, h('button', { type: 'button', title: 'Retirer l’agent', 'aria-label': 'Retirer l’agent', onclick: () => { S.draftAgent = null; renderMain(); } }, icon('x'))),
       h('span', { class: 'sp' }),
       conv && S.projects.length > 0 && h('select', { 'aria-label': 'Projet de la conversation', onchange: async e => { try { Object.assign(conv, await api('PATCH', '/api/conversations/' + conv.id, { projectId: e.target.value || null })); await refreshConvs(); } catch (ex) { toast(ex.message); } } },

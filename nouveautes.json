@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.40.0",
+    "date": "2026-12-21",
+    "points": [
+      "The menu at the top now chooses the machine. The model button beside the message lists the AIs of that machine (Claude Code, Codex, Ollama…): click one to see its models, then hover a family to see its versions on the side. The effort slider in that menu is slimmer.",
+      "In a conversation, the effort level shows beside the model name, with a small shimmer at Max; nothing is shown at Auto."
+    ]
+  },
+  {
     "version": "0.39.0",
     "date": "2026-12-21",
     "points": [

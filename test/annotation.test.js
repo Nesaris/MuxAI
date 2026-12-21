@@ -1,5 +1,5 @@
 'use strict';
-// Drawing on a picture before sending it, and the two-line input bar of a new chat (effort slider with the buttons).
+// Drawing on a picture before sending it, the two-line input bar of a new chat (effort slider with the buttons) and the effort badge.
 // Checks the page code: the drawing stays in the browser and only produces a PNG joined to the message being written.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -34,4 +34,30 @@ test('nouveau chat : le champ seul sur sa ligne, l’effort puis micro, modèle 
   assert.match(page, /const barreEffort = !conv && prov && avecEffort\(\) \? curseurEffort\(true\) : null;/);
   assert.match(page, /input, \.\.\.\(barreEffort \? \[h\('div', \{ class: 'pied' \}, barreEffort, h\('span', \{ class: 'sp' \}\), \.\.\.actions\)\] : actions\)\)/);
   assert.match(page, /\.pill \.pied\{flex:0 0 100%/);
+});
+
+test('effort badge beside the model: hidden at Auto, animated at Max', () => {
+  assert.match(page, /function badgeEffort\(\)/);
+  assert.match(page, /if \(!e \|\| !e\[0\]\) return null;/);
+  assert.match(page, /'data-effort': true/);
+  assert.match(page, /\.efb\.max/);
+  assert.match(page, /prefers-reduced-motion[^}]*\.efb/);
+});
+
+test('machine at the top, then AI → model next to the message', () => {
+  assert.match(page, /title: 'Choisir la machine', onclick: e => openProviderMenu/);
+  assert.match(page, /function choisirMachine\(mc\)/);
+  assert.match(page, /const iasDeLaMachine = \(\) =>/);
+  assert.match(page, /function listeModeles\(p, k\)/);
+  assert.match(page, /S\.iaPage = p\.id; openKeys\.clear\(\); drawModelMenu\(\)/);
+  assert.match(page, /if \(!f\.classList\.contains\('nid'\)\)/);
+});
+
+test('model families open their versions on the left of the menu', () => {
+  assert.match(page, /m\.classList\.toggle\('left', m\.getBoundingClientRect\(\)\.left - 240 >= 8\)/);
+});
+
+test('the effort sliders of the input bar and of the model menu move together', () => {
+  assert.match(page, /el\.suivre = l =>/);
+  assert.match(page, /\$\$\('\.effz'\)\.forEach\(x => x !== el && x\.suivre && x\.suivre\(l\)\)/);
 });
