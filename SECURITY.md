@@ -380,6 +380,12 @@ No control changes status. The gitleaks check of 0.24.0 stopped on `test/publica
 
 - Interface only. The Claude and ChatGPT marks are the same inline SVG paths as next to the model name, built with DOM calls (no innerHTML); the page makes no request for them. Other makers keep the server-side logo proxy. No route, permission or CSP change.
 
+## Follow-up 2026-12-21 (0.37.5): Codex sign-in fixes
+
+- Agent version 13: after opening the sign-in return address, the agent follows one redirect only if it points to `/success` on the same loopback port, always connecting to 127.0.0.1, without following further redirects, 10 s timeout.
+- The callback route accepts the return address once per sign-in (an OAuth code works once); it can be sent again only if handing it to the device failed.
+- Interface: buttons with the `hidden` attribute are really hidden (`.btn[hidden]`). No route, permission or CSP change otherwise.
+
 ## Follow-up 2026-12-21 (0.37.4): Codex browser sign-in for work accounts
 
 - New admin-only route `POST /api/providers/:id/codex-login/callback`, and `mode: "navigateur"` on `POST /api/providers/:id/codex-login`, only for a Codex connector on a linked device. The device runs `codex login` (fixed arguments) and streams its stderr for that job only, so the sign-in link reaches MuxAI.

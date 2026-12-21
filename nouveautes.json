@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.37.5",
+    "date": "2026-12-21",
+    "points": [
+      "Connectors: the Codex « Sign in » button disappears as soon as Codex is signed in.",
+      "Codex browser sign-in finishes on its own right after the address is pasted (the agent, now version 13, also opens Codex's confirmation page).",
+      "A pasted sign-in address is sent only once, and a failed sign-in shows Codex's actual error instead of its first lines."
+    ]
+  },
+  {
     "version": "0.37.4",
     "date": "2026-12-21",
     "points": [
