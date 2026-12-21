@@ -32,7 +32,11 @@ test('une image jointe s’ouvre dans l’éditeur et y est remplacée ; une ima
 
 test('nouveau chat : le champ seul sur sa ligne, l’effort puis micro, modèle et envoi sur la ligne du dessous', () => {
   assert.match(page, /const barreEffort = !conv && prov && avecEffort\(\) \? curseurEffort\(true\) : null;/);
-  assert.match(page, /input, \.\.\.\(barreEffort \? \[h\('div', \{ class: 'pied' \}, barreEffort, h\('span', \{ class: 'sp' \}\), \.\.\.actions\)\] : actions\)\)/);
+  assert.match(page, /input, \.\.\.\(barreEffort \|\| compactChat\(\) \? \[h\('div', \{ class: 'pied' \}, barreEffort, h\('span', \{ class: 'sp' \}\), \.\.\.actions\)\] : actions\)\)/);
+  for (const fn of ['navPour', 'navImage', 'navEvenement', 'navBouton']) {
+    const body = page.split('function ' + fn + '(')[1];
+    assert.match(body, /^[^{]*\{\s*if \(compactChat\(\)\)/);
+  }
   assert.match(page, /\.pill \.pied\{flex:0 0 100%/);
 });
 

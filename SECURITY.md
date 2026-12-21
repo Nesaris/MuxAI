@@ -1,5 +1,9 @@
 # Security — MuxAI
 
+## Follow-up 0.41.2
+
+Compact layouts skip browser panel discovery and image polling. This is a display preference. Server permissions remain unchanged.
+
 ## Follow-up 0.41.0
 
 Only users allowed to use a connector can read its aggregate token count for the UTC day and quota windows. Counts include other users of a shared connector. The meter stores no prompts or raw errors. The countdown is advisory and does not replace provider-side limits.

@@ -705,6 +705,22 @@ code.inl{font:13px var(--mono);background:#1a1a1a;border-radius:5px;padding:2px 
 #root:has(> .update-bar){display:flex;flex-direction:column}
 #root > #app{flex:1;min-height:0}
 #root:has(.update-settings:not([hidden])) > .update-bar{display:none}
+.agent [data-clock]:empty{display:none}
+@media(max-width:820px),(pointer:coarse) and (max-height:520px){
+  .pill{min-width:0;border-radius:22px;gap:4px}
+  .pill textarea{max-height:min(28dvh,180px);line-height:24px}
+  .pill .chips{min-width:0;flex-wrap:nowrap;overflow-x:auto}
+  .pill .chip{flex:none;max-width:92%}
+  .pill .chip .cn{overflow:hidden;overflow-wrap:anywhere}
+  .pill .pied{min-width:0;flex-wrap:wrap;gap:4px;margin-top:1px}
+  .pill .pied .effz.barre{flex:0 0 100%;max-width:100%;min-width:0}
+  .pill .pied .agent{order:-1;flex:1 1 0;min-width:0;max-width:none;gap:5px;height:40px;padding:0 6px}
+  .pill .pied .effz.barre{order:-2}
+  .pill .agent [data-label]{min-width:0;overflow:hidden;text-overflow:ellipsis}
+  .pill .agent [data-clock]{font-size:12px}
+  .pill .pied .sp,.pill .nvb,.nv,.bar .nvb{display:none}
+  .pill .rb{width:40px;height:40px}
+}
 </style>
 </head>
 <body>
@@ -1754,6 +1770,9 @@ function suivreValidations() {
 }
 function fold() { S.folded = !S.folded; $('#app').classList.toggle('closed', S.folded); renderMain(); }
 const MQ = matchMedia('(max-width:820px)'), mobile = () => MQ.matches;
+const paysageTel = matchMedia('(pointer:coarse) and (max-height:520px)');
+const compactChat = () => mobile() || paysageTel.matches;
+paysageTel.addEventListener('change', () => { if (S.me) render(); });
 MQ.addEventListener('change', () => { if (!S.me) return; S.folded = false; closeMenu(); render(); });
 /* Each conversation keeps its own draft (text and joined files) in this tab: leave it, come back, it is as you left it. */
 const brouillons = new Map();
@@ -3492,7 +3511,7 @@ function renderMain() {
     h('div', { class: 'slash', id: 'slash', role: 'listbox', 'aria-label': 'Commandes' }),
     S.pj.length > 0 && h('div', { class: 'chips' }, S.pj.map(f => chipNode(f))),
     h('button', { class: 'rb', type: 'button', 'data-plus': true, title: 'Joindre un fichier, choisir un agent', 'aria-label': 'Joindre un fichier ou choisir un agent', onclick: e => openAgentMenu(e.currentTarget) }, icon('plus')),
-    input, ...(barreEffort ? [h('div', { class: 'pied' }, barreEffort, h('span', { class: 'sp' }), ...actions)] : actions));
+    input, ...(barreEffort || compactChat() ? [h('div', { class: 'pied' }, barreEffort, h('span', { class: 'sp' }), ...actions)] : actions));
   const chatNode = () => h('div', { class: 'chat', id: 'chat', onscroll: e => { const sc = e.target, d = sc.scrollHeight - sc.scrollTop - sc.clientHeight; if (d < 8) S.colle = true; else if (d > 60 || Date.now() - (S.geste || 0) < 700) S.colle = false; },
     // The reader scrolling up stops the follow at once (wheel, finger, keys, scroll bar), before the next words pull the chat down.
     onwheel: e => { S.geste = Date.now(); if (e.deltaY < 0) S.colle = false; }, ontouchmove: () => { S.geste = Date.now(); }, onpointerdown: () => { S.geste = Date.now(); },
@@ -3519,7 +3538,7 @@ function renderMain() {
       conv && !(conv.design && mobile()) && ib('save', 'Exporter en Markdown', () => exportConv())),
     conv ? h('div', { class: 'corps' }, h('div', { class: 'cc' },
       conv.design ? h('div', { class: 'split' + (dzDe(conv).voir ? ' voir' : '') }, h('div', { class: 'left' }, chatNode(), dockNode()), canvasNode(conv)) : [chatNode(), dockNode()]),
-      S.sorties && sortiesNode(conv), NV.ouvert && NV.conv === conv.id && navNode(conv))
+      S.sorties && sortiesNode(conv), !compactChat() && NV.ouvert && NV.conv === conv.id && navNode(conv))
       : h('div', { class: 'home' + (proj && projConvs.length ? ' proj' : '') }, h('div', {},
           h('h2', {}, !S.providers.length ? 'Il manque un connecteur' : S.draftDesign ? 'Que veux-tu dessiner ?' : S.draftIncognito ? 'Discussion incognito' : proj ? proj.name : agent ? agent.name : 'On commence par quoi ?'),
           S.providers.length > 0 && S.draftIncognito && h('p', {}, 'Elle n’apparaît pas dans l’historique, n’utilise pas la mémoire et est effacée quand tu la quittes.'),
@@ -3547,6 +3566,7 @@ function renderMain() {
 const NV = { conv: null, etat: { actif: false }, possible: false, ouvert: false, ferme: false, tick: 0, texte: '', molette: 0 };
 const NV_TAILLES = { desktop: [1280, 800], tablet: [820, 1180], phone: [390, 844] };
 function navPour(conv) {
+  if (compactChat()) { NV.conv = null; NV.ouvert = false; return; }
   if (NV.conv === conv.id) return;
   Object.assign(NV, { conv: conv.id, etat: { actif: false }, possible: false, ouvert: false, ferme: false });
   api('GET', `/api/conversations/${conv.id}/navigateur?image=0`).then(j => {
@@ -3556,6 +3576,7 @@ function navPour(conv) {
   }).catch(() => {});
 }
 async function navImage(frais) {
+  if (compactChat()) return;
   const id = NV.conv; if (!id || !NV.etat.actif) return;
   try {
     const j = frais ? await api('POST', `/api/conversations/${id}/navigateur`, { action: 'voir' }) : await api('GET', `/api/conversations/${id}/navigateur?depuis=${NV.etat.image ? NV.etat.ts || 0 : 0}`);
@@ -3585,6 +3606,7 @@ setInterval(() => {
   if (ia) navImage(false); else if (NV.tick % 3 === 0) navImage(true);
 }, 1000);
 function navEvenement(ev) {
+  if (compactChat()) return;
   if (ev.ferme) { NV.etat = { actif: false }; return navPeindre(); }
   NV.etat = { ...NV.etat, actif: true, url: ev.url, titre: ev.titre, main: ev.main };
   NV.possible = true;
@@ -3593,6 +3615,7 @@ function navEvenement(ev) {
   navImage(false);
 }
 function navBouton(conv) {
+  if (compactChat()) return null;
   if (!conv || !(NV.possible || NV.etat.actif)) return null;
   const b = h('button', { class: 'ib nvb' + (NV.ouvert ? ' on' : ''), type: 'button', title: NV.ouvert ? 'Fermer le navigateur' : 'Navigateur', 'aria-label': 'Navigateur', 'aria-pressed': String(NV.ouvert), onclick: () => navOuvrir() }, icon('globe'));
   if (NV.etat.actif && !NV.ouvert) b.append(h('b'));
