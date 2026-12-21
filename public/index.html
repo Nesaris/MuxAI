@@ -334,7 +334,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 .vb .act{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.vb .act input{width:9.5em;letter-spacing:.2em;text-align:center;font-variant-numeric:tabular-nums}
 .vb .btn{height:34px;padding:0 16px}.vb .btn.go{position:relative;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .vb .btn.go::after{content:'';position:absolute;inset:0;background:currentColor;opacity:.22;transform:scaleX(0);transform-origin:left;pointer-events:none}.vb .btn.go.tient::after{transform:scaleX(1);transition:transform var(--maintien,1.5s) linear}.vb .etat{font-size:13px;color:var(--muted)}
-@media(max-width:600px){.vb .act input{width:100%}.vb .act .btn{flex:1;padding:0 10px;white-space:nowrap}.vb .act .tj{flex-basis:100%;order:3}}
+@media(max-width:600px){.vb .act input{width:100%}.vb .act .btn{flex:1;justify-content:center;padding:0 10px;white-space:nowrap}.vb .act .tj{flex-basis:100%;order:3}}
 .vcard .etat{font-size:13px;color:var(--muted)}
 .badge{margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--bad);color:#fff;font-size:12px;line-height:20px;text-align:center}
 .row .st{font-size:13px;color:var(--muted);white-space:nowrap}.row .st.ok{color:var(--ok)}.row .st.ko{color:var(--bad)}
@@ -1681,8 +1681,8 @@ function render() {
    normal = Valider / Refuser; sensitive = the 6-digit code received on Telegram, typed here. */
 async function valDecider(v, decision, code, boutons, apres) {
   boutons.forEach(b => { b.disabled = true; });
-  const fait = () => toast(decision === 'non' ? 'Refusé' : decision === 'toujours' ? 'Autorisé dans cette conversation' : 'Validé');
-  try { await api('POST', '/api/validations/' + v.id, { decision, code }); fait(); if (decision === 'toujours' && S.cur && S.cur.conv.id === v.convId) S.cur.conv.agentsOk = true; }
+  const fait = () => toast(decision === 'non' ? 'Refusé' : decision === 'toujours' ? (v.type === 'tache' ? 'Validé : les prochaines tâches seront planifiées directement' : 'Autorisé dans cette conversation') : 'Validé');
+  try { await api('POST', '/api/validations/' + v.id, { decision, code }); fait(); if (decision === 'toujours' && v.type === 'tache') S.tachesAuto = true; else if (decision === 'toujours' && S.cur && S.cur.conv.id === v.convId) S.cur.conv.agentsOk = true; }
   catch (e) {
     // Connection lost on the way: the decision may have arrived all the same. The list says what happened.
     if (estReseau(e)) { await majValidations(); if (!S.vlist.some(x => x.id === v.id)) { fait(); if (apres) apres(); return; } }
@@ -1692,13 +1692,19 @@ async function valDecider(v, decision, code, boutons, apres) {
 }
 function valAct(v, apres) {
   const ETATS = { attente: 'En attente', validee: 'Validée', refusee: 'Refusée', expiree: 'Expirée' };
-  if (v.statut !== 'attente') return h('div', { class: 'etat' }, ETATS[v.statut] || v.statut, v.toujours ? ' (toujours dans cette conversation)' : '', v.canal === 'telegram' ? ' depuis Telegram' : '');
+  if (v.statut !== 'attente') return h('div', { class: 'etat' }, ETATS[v.statut] || v.statut, v.toujours ? (v.type === 'tache' ? ' (toujours)' : ' (toujours dans cette conversation)') : '', v.canal === 'telegram' ? ' depuis Telegram' : '');
   // Agents: the AI waits for this answer to go on. Yes once, always in this conversation, or no.
   if (v.type === 'agents' || v.type === 'terminal') {
     const une = h('button', { class: 'btn go', type: 'button' }, 'Oui, une fois'), tj = h('button', { class: 'btn tj', type: 'button' }, 'Toujours dans cette conversation'), no = h('button', { class: 'btn', type: 'button' }, 'Non');
     const bs = [une, tj, no];
     une.onclick = () => valDecider(v, 'ok', '', bs, apres); tj.onclick = () => valDecider(v, 'toujours', '', bs, apres); no.onclick = () => valDecider(v, 'non', '', bs, apres);
     return h('div', { class: 'act' }, une, tj, no);
+  }
+  // A task: this one, or every task the AIs will ask for (held too: it lasts until the box on the Tasks page is unticked).
+  if (v.type === 'tache') {
+    const ok = h('button', { class: 'btn go', type: 'button' }, 'Maintenir pour valider'), tj = h('button', { class: 'btn go tj', type: 'button', title: 'Maintiens : les prochaines tâches seront planifiées sans te demander' }, 'Toujours accepter'), non = h('button', { class: 'btn', type: 'button' }, 'Refuser'), bs = [ok, tj, non];
+    maintenir(ok, () => valDecider(v, 'ok', '', bs, apres)); maintenir(tj, () => valDecider(v, 'toujours', '', bs, apres)); non.onclick = () => valDecider(v, 'non', '', bs, apres);
+    return h('div', { class: 'act' }, ok, tj, non);
   }
   const ok = h('button', { class: 'btn go', type: 'button' }, 'Valider'), non = h('button', { class: 'btn', type: 'button' }, 'Refuser');
   non.onclick = () => valDecider(v, 'non', '', [ok, non], apres);
@@ -1840,7 +1846,7 @@ function rangerBrouillon() {
 }
 function reprendreBrouillon() { const k = cleFil(), b = brouillons.get(k); brouillons.delete(k); S.pj = b ? b.pj : []; S.texteRepris = b ? b.t : lireBrouillon(k); }
 async function tachesAJour() {
-  try { const l = await api('GET', '/api/taches'); if (JSON.stringify(l) === JSON.stringify(S.taches)) return; S.taches = l; if (S.view === 'taches' && !S.edit) renderMain(); } catch {}
+  try { const [l, a] = await Promise.all([api('GET', '/api/taches'), api('GET', '/api/taches-auto')]); if (JSON.stringify(l) === JSON.stringify(S.taches) && S.tachesAuto === a.on) return; S.taches = l; S.tachesAuto = a.on; if (S.view === 'taches' && !S.edit) renderMain(); } catch {}
 }
 const JOURS_FR = { mon: 'lundi', tue: 'mardi', wed: 'mercredi', thu: 'jeudi', fri: 'vendredi', sat: 'samedi', sun: 'dimanche' };
 const ORDRE_JOURS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
@@ -2813,7 +2819,7 @@ function lisible(t, design, enCours) {
   t = t.replace(/```questions[^\n]*\n[\s\S]*?(```|$)/g, (_, fin) => (fin ? '' : '\n\n*Préparation des questions…*\n\n'));
   t = t.replace(/```schedule[^\n]*\n([\s\S]*?)(```|$)/g, (_, j, fin) => { if (!fin) return '\n\n*Préparation d’une tâche planifiée…*\n\n'; let b; try { b = JSON.parse(j); } catch { return ''; }
     const q = { every: ({ daily: 'day', weekly: 'week', hourly: 'hours' })[b.every] || b.every, at: b.at, date: b.date, days: b.days, n: Number(b.n) || (b.every === 'minutes' ? 60 : 1) };
-    return `\n\n> ⏰ **Tâche proposée : ${String(b.title || b.titre || '').replace(/[*_`\n]/g, '')}**  \n> ${quandFr(q)}${b.where === 'new' ? ' · dans sa propre conversation' : ''}\n\n`; });
+    return `\n\n> ⏰ **Tâche : ${String(b.title || b.titre || '').replace(/[*_`\n]/g, '')}**  \n> ${quandFr(q)}${b.where === 'new' ? ' · dans sa propre conversation' : ''}\n\n`; });
   t = t.replace(/```(memory|plan)[^\n]*\n[\s\S]*?(```|$)/g, '');
   t = t.replace(/```skills[^\n]*\n[\s\S]*?(```|$)/g, (_, fin) => (fin ? '' : '\n\n*Préparation des skills…*\n\n'));
   t = t.replace(/```file:([^\n`]+)\n[\s\S]*?(```|$)/g, (_, nom, fin) => `\n\n*${fin ? 'Fichier joint' : 'Écriture du fichier'} : ${nom.trim().replace(/[*_`]/g, '')}${fin ? '' : '…'}*\n\n`);
@@ -2883,6 +2889,7 @@ function messageNode(m, last) {
     (() => { const qs = m.content && questionsDe(m.content); if (!qs) return null; const cle = S.cur.conv.id + ':' + (m.id || m.ts);
       return last && !qs.repondu && !(S.qz && S.qz.cle === cle && S.qz.envoye) ? questionnaireNode(qs, cle) : h('div', { class: 'dzlab' }, icon('check'), `${qs.length} question${qs.length > 1 ? 's' : ''} posée${qs.length > 1 ? 's' : ''}`); })(),
     m.planifie && h('div', { class: 'dzlab' }, icon('clock'), m.planifie > 1 ? `${m.planifie} tâches à valider` : 'Tâche à valider', h('button', { class: 'lnk', type: 'button', onclick: () => go('taches') }, 'Voir les tâches')),
+    m.planifieAuto && h('div', { class: 'dzlab' }, icon('clock'), m.planifieAuto > 1 ? `${m.planifieAuto} tâches planifiées` : 'Tâche planifiée', h('button', { class: 'lnk', type: 'button', onclick: () => go('taches') }, 'Voir les tâches')),
     m.skillsFait && h('div', { class: 'dzlab' }, icon('box'), 'Skills mis à jour', h('button', { class: 'lnk', type: 'button', onclick: () => go('skills') }, 'Voir les skills')),
     m.memorise && h('div', { class: 'dzlab' }, icon('mark'), m.memorise > 1 ? `${m.memorise} souvenirs gardés` : 'Souvenir gardé', h('button', { class: 'lnk', type: 'button', onclick: () => go('settings') }, 'Voir')),
     m.stopped && h('div', { class: 'status' }, m.interrompu ? 'Réponse coupée par un redémarrage de MuxAI : elle reprend toute seule.' : 'Réponse arrêtée.'),
@@ -4473,6 +4480,7 @@ const pages = {
     };
     return [head('Tâches planifiées', 'Nouvelle tâche', () => go('taches', {})),
       h('p', {}, 'Une tâche envoie un message à l’IA à l’heure que tu choisis : une fois, chaque jour, certains jours ou toutes les N heures. Tu peux aussi le demander dans le chat (« chaque matin à 8 h, vérifie … ») : l’IA propose la tâche, tu n’as qu’à la valider.'),
+      h('div', { class: 'row' }, h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!S.tachesAuto, disabled: S.tachesAuto === undefined, onchange: async e => { const b = e.target; b.disabled = true; try { S.tachesAuto = (await api('PATCH', '/api/taches-auto', { on: b.checked })).on; } catch (ex) { toast(ex.message); } b.checked = !!S.tachesAuto; b.disabled = false; } }), 'Planifier sans me demander les tâches proposées par les IA')),
       pending.length ? [h('h3', {}, 'À valider (' + pending.length + ')'),
         ...pending.map(valBarreCarte), l.length > 0 && h('h3', {}, 'Tâches planifiées')] : null,
       l.length ? l.map(ligne) : !pending.length && h('p', { class: 'muted' }, 'Aucune tâche planifiée.')];

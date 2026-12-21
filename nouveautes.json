@@ -1,5 +1,10 @@
 [
   {
+    "version": "0.42.0",
+    "date": "2026-12-21",
+    "points": ["Accept scheduled tasks once and for all: hold « Always accept » on a request (or tap it on Telegram) and the next tasks an AI asks for are scheduled at once. Turn it off in Scheduled tasks."]
+  },
+  {
     "version": "0.41.5",
     "date": "2026-12-21",
     "points": ["The mobile composer follows the visible screen when the keyboard opens, moves or closes."]

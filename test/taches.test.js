@@ -125,3 +125,31 @@ test('the next time comes from the schedule: an interval from now, a single run 
   assert.equal(t2.quand.every, 'once');
   await req('DELETE', '/api/taches/' + t.id); await req('DELETE', '/api/taches/' + t2.id);
 });
+
+test('« always »: the next tasks are scheduled at once, without duplicates, until it is turned off', async () => {
+  for (const t of (await req('GET', '/api/taches')).corps) await req('DELETE', '/api/taches/' + t.id);
+  assert.equal((await req('GET', '/api/taches-auto')).corps.on, false, 'off by default');
+  const conv = (await req('POST', '/api/conversations', {})).corps;
+  const demander = async (title, n = 1) => {
+    reponse = '```schedule\n' + JSON.stringify({ title, prompt: 'Check', every: 'hours', n }) + '\n```';
+    const t = await envoyer(conv.id, 'planifie ' + title); reponse = '';
+    return t.split('\n').filter(l => l.startsWith('data: ')).map(l => JSON.parse(l.slice(6))).find(e => e.t === 'done').message;
+  };
+  const attente = async () => (await req('GET', '/api/validations')).corps.filter(v => v.convId === conv.id && v.statut === 'attente');
+  const titres = async () => (await req('GET', '/api/taches')).corps.map(t => t.titre).sort();
+  assert.equal((await demander('Un')).planifie, 1);
+  const [v] = await attente();
+  const d = (await req('POST', '/api/validations/' + v.id, { decision: 'toujours' })).corps;
+  assert.equal(d.statut, 'validee'); assert.equal(d.toujours, true);
+  assert.equal((await req('GET', '/api/taches-auto')).corps.on, true);
+  const m = await demander('Deux');
+  assert.equal(m.planifieAuto, 1); assert.equal(m.planifie, undefined);
+  assert.match(systeme, /accepts these tasks in advance/);
+  assert.equal((await attente()).length, 0); assert.deepEqual(await titres(), ['Deux', 'Un']);
+  assert.equal((await demander('Deux')).planifieAuto, undefined, 'the same block again makes nothing');
+  await demander('Trop long', 9999);
+  assert.deepEqual(await titres(), ['Deux', 'Un'], 'same checks as before');
+  assert.equal((await req('PATCH', '/api/taches-auto', { on: false })).corps.on, false);
+  assert.equal((await demander('Trois')).planifie, 1);
+  assert.equal((await attente()).length, 1); assert.deepEqual(await titres(), ['Deux', 'Un']);
+});

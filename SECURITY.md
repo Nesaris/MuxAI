@@ -1,5 +1,14 @@
 # Security — MuxAI
 
+## Follow-up 0.42.0
+
+An account can accept in advance the tasks its AIs ask for. This relaxes the approval described in 0.32.0 and 0.41.4, by the account owner's own choice and for that account only:
+
+- Off by default. Turned on by the signed-in user (« Always accept » held on a request, the box on the Tasks page) or from their linked Telegram account; turned off at any time on the Tasks page. Each change is written to the audit log. An AI has no route to turn it on.
+- Same checks as an approved task: 15 minutes at least between runs, 30 tasks per account, 3 per reply, the AI connector and project of the conversation. An identical active task is not made twice.
+- Remaining risk: text read by the AI (a page, a file) could talk it into scheduling a task that then runs without a review. The AI is told to schedule only what the user asked for; each task made this way is shown under the reply and on the Tasks page, sent to the linked Telegram account and audited.
+- Publish requests, agents and terminal commands are not affected: they still ask.
+
 ## Follow-up 0.41.5
 
 Keyboard viewport adjustments run locally and do not read or transmit message text.
