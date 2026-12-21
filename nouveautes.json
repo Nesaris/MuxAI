@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.37.3",
+    "date": "2026-12-21",
+    "points": [
+      "Codex models are grouped by line in the model menu: Sol, Luna, Astra, then Terra, each in Codex order."
+    ]
+  },
+  {
     "version": "0.37.2",
     "date": "2026-12-21",
     "points": [

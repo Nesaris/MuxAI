@@ -380,6 +380,12 @@ No control changes status. The gitleaks check of 0.24.0 stopped on `test/publica
 
 - Interface only. The Claude and ChatGPT marks are the same inline SVG paths as next to the model name, built with DOM calls (no innerHTML); the page makes no request for them. Other makers keep the server-side logo proxy. No route, permission or CSP change.
 
+## Follow-up 2026-12-21 (0.37.3): Codex model lines
+
+- Interface only: Codex models are grouped by line (Sol, Luna, Astra, Terra) from their name. No route, permission or CSP change.
+- Tests: `PORT=0` now lets the server pick a free port and print it once listening (the new Codex models test uses it instead of reserving a port first). Any other value behaves as before; the default stays 8787.
+- Tests: the fake linked devices of the queue and browser tests ignore a failed send once the test server has stopped; this race made the 0.37.2 verification run fail on CI. Test code only.
+
 ## Follow-up 2026-12-21 (0.37.2): mark outline, effort in the input bar, server-only CLIs
 
 - Interface only. The maker marks no longer inherit the global icon stroke. The effort slider of a new chat is the same component as in the model menu, placed in the input bar; it still only stores the draft effort sent with the first message.

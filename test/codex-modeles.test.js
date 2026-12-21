@@ -7,9 +7,9 @@ const fs = require('node:fs'), os = require('node:os'), path = require('node:pat
 
 const racine = path.join(__dirname, '..');
 const CATALOGUE = { models: [
-  { slug: 'gpt-b', display_name: 'GPT-B', visibility: 'list', priority: 2, model_messages: { long: 'x'.repeat(200000) } },
+  { slug: 'gpt-6-luna', display_name: 'GPT-6-Luna', visibility: 'list', priority: 2, model_messages: { long: 'x'.repeat(200000) } },
   { slug: 'gpt-hidden', display_name: 'Hidden', visibility: 'hide', priority: 0 },
-  { slug: 'gpt-a', display_name: 'GPT-A', visibility: 'list', priority: 1 },
+  { slug: 'gpt-6.2-sol', display_name: 'GPT-6.2-Sol', visibility: 'list', priority: 1 },
 ] };
 let proc, base, cookie, stop = false, jobs = [];
 const req = (m, chemin, corps) => fetch(base + chemin, { method: m, headers: { ...(corps ? { 'Content-Type': 'application/json' } : {}), cookie }, body: corps ? JSON.stringify(corps) : undefined }).then(r => r.json());
@@ -35,10 +35,9 @@ function appareil(jeton) {
 }
 
 before(async () => {
-  const port = await new Promise(r => { const x = require('node:net').createServer().listen(0, '127.0.0.1', () => { const n = x.address().port; x.close(() => r(n)); }); });
-  proc = spawn(process.execPath, [path.join(racine, 'server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', MUXAI_DATA: fs.mkdtempSync(path.join(os.tmpdir(), 'muxai-codex-')) }, stdio: ['ignore', 'pipe', 'inherit'] });
-  await new Promise((ok, ko) => { let s = ''; proc.stdout.on('data', d => { s += d; if (s.includes('écoute')) setTimeout(ok, 150); }); proc.on('exit', c => ko(new Error('arrêt ' + c))); });
-  base = 'http://127.0.0.1:' + port;
+  proc = spawn(process.execPath, [path.join(racine, 'server.js')], { env: { ...process.env, PORT: '0', HOST: '127.0.0.1', MUXAI_DATA: fs.mkdtempSync(path.join(os.tmpdir(), 'muxai-codex-')) }, stdio: ['ignore', 'pipe', 'inherit'] });
+  // Port 0: the server picks a free port itself and prints it, no race with the other test files.
+  base = await new Promise((ok, ko) => { let s = ''; proc.stdout.on('data', d => { s += d; const m = /écoute sur (http:\/\/[\d.]+:\d+)/.exec(s); if (m) setTimeout(() => ok(m[1]), 150); }); proc.on('exit', c => ko(new Error('arrêt ' + c))); });
   const r = await fetch(base + '/api/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'admin', password: 'mot-de-passe-solide-1' }) });
   cookie = (r.headers.get('set-cookie') || '').split(';')[0];
   const d = await req('POST', '/api/devices', { name: 'Poste-C' });
@@ -52,8 +51,9 @@ test('Codex on a linked machine lists the models of its own catalogue, hidden on
   const p = await req('POST', '/api/providers', { type: 'codex', name: 'Codex Poste-C', deviceId: d.id });
   const r = await req('GET', `/api/providers/${p.id}/models?fresh=1`);
   assert.equal(r.ok, true, r.info);
-  assert.deepEqual(r.models.map(m => m.id), ['', 'gpt-a', 'gpt-b']);
-  assert.deepEqual(r.models.slice(1).map(m => m.label), ['GPT-A', 'GPT-B']);
+  assert.deepEqual(r.models.map(m => m.id), ['', 'gpt-6.2-sol', 'gpt-6-luna']);
+  assert.deepEqual(r.models.slice(1).map(m => m.label), ['GPT-6.2-Sol', 'GPT-6-Luna']);
+  assert.deepEqual(r.models.slice(1).map(m => m.family), ['Sol', 'Luna'], 'grouped by line: Sol, Luna, Astra, Terra');
   assert.ok(jobs.some(j => j.cmd === 'codex' && j.args.join(' ') === 'debug models'));
 });
 

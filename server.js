@@ -14,7 +14,7 @@ const I18N = require('./i18n');
 const { spawn } = require('node:child_process');
 const zlib = require('node:zlib');
 
-const PORT = Number(process.env.PORT) || 8787;
+const PORT = process.env.PORT === '0' ? 0 : Number(process.env.PORT) || 8787;   // 0: any free port (the tests), printed once listening
 const HOST = process.env.HOST || '127.0.0.1';
 const DATA = path.resolve(process.env.MUXAI_DATA || path.join(__dirname, 'data'));
 const TRUST_PROXY = !!String(process.env.MUXAI_TRUST_PROXY || '').trim();
@@ -1193,6 +1193,8 @@ function decorate(p, list) {
     if (seen) m.label = m.id ? `${seen} — dernière version` : `Modèle par défaut (${seen})`;
     if (claude && m.id) { const f = /(fable|mythos|opus|sonnet|haiku)/i.exec(m.label + ' ' + m.id); m.family = f ? cap(f[1]) : 'Autres'; }
   }
+  // Codex models (GPT-6.2-Sol, GPT-6-Luna…) by line: Sol, Luna, Astra, Terra.
+  if (p.type === 'codex') { for (const m of list) if (m.id) { const f = /(sol|luna|astra|terra)\b/i.exec(m.label + ' ' + m.id); m.family = f ? cap(f[1].toLowerCase()) : 'Autres'; } return list; }
   if (!claude && list.length > 12) for (const m of list) m.family = m.id.includes('/') ? m.id.split('/')[0] : m.id.split(/[-:.]/)[0];
   return list;
 }
@@ -5091,7 +5093,7 @@ const server = http.createServer(async (req, res) => {
 server.requestTimeout = 0; // les flux de réponse peuvent durer longtemps
 installerSkillsIntegres();
 server.listen(PORT, HOST, () => {
-  console.log(`MuxAI écoute sur http://${HOST}:${PORT} — données : ${DATA}`);
+  console.log(`MuxAI écoute sur http://${HOST}:${server.address().port} — données : ${DATA}`);
   if (!db.users.length && SETUP_TOKEN && !process.env.MUXAI_SETUP_TOKEN) console.log(`Jeton d’installation, demandé pour créer le premier compte : ${SETUP_TOKEN}`);
   if (TG_TOKEN) demarrerTelegram();
 });
