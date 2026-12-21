@@ -721,6 +721,14 @@ code.inl{font:13px var(--mono);background:#1a1a1a;border-radius:5px;padding:2px 
   .pill .pied .sp,.pill .nvb,.nv,.bar .nvb{display:none}
   .pill .rb{width:40px;height:40px}
 }
+#app.typing{position:fixed;inset:var(--visible-top) 0 auto;height:var(--visible-height);overflow:hidden}
+#app.typing .dock{padding-bottom:6px}
+#app.typing .dock:not(:has(.slash.show)){max-height:calc(var(--visible-height) - 64px);overflow-y:auto}
+#app.typing .slash{max-height:calc(var(--visible-height)*.4)}
+#app.typing .vbar{max-height:calc(var(--visible-height)*.22);overflow:auto}
+#app.typing .pill textarea{max-height:clamp(36px,calc(var(--visible-height)*.28),150px)}
+#app.typing .home{padding-bottom:6px;align-items:end}
+#app.typing .home .pconvs{max-height:calc(var(--visible-height)*.16);overflow:auto}
 </style>
 </head>
 <body>
@@ -1775,6 +1783,37 @@ function fold() { S.folded = !S.folded; $('#app').classList.toggle('closed', S.f
 const MQ = matchMedia('(max-width:820px)'), mobile = () => MQ.matches;
 const paysageTel = matchMedia('(pointer:coarse) and (max-height:520px)');
 const compactChat = () => mobile() || paysageTel.matches;
+// Safari pans the visual viewport as well as resizing it when the keyboard opens.
+function fitComposer() {
+  const app = $('#app'), vv = window.visualViewport;
+  if (!app || !vv) return;
+  const active = compactChat() && document.activeElement?.id === 'input' && Math.abs(vv.scale - 1) < .02;
+  if (!active && !app.classList.contains('typing')) return;
+  const chat = $('#chat'), follow = chat && chat.scrollHeight - chat.scrollTop - chat.clientHeight < 12;
+  app.classList.toggle('typing', active);
+  if (active) {
+    app.style.setProperty('--visible-top', Math.max(0, vv.offsetTop) + 'px');
+    app.style.setProperty('--visible-height', vv.height + 'px');
+    const field = document.activeElement, pane = field.closest('.dock,.home');
+    if (pane) {
+      const pill = field.closest('.pill').getBoundingClientRect(), frame = pane.getBoundingClientRect();
+      const box = pill.height <= frame.height ? pill : field.getBoundingClientRect();
+      if (box.bottom > frame.bottom) pane.scrollTop += box.bottom - frame.bottom;
+      else if (box.top < frame.top) pane.scrollTop -= frame.top - box.top;
+    }
+  } else {
+    app.style.removeProperty('--visible-top');
+    app.style.removeProperty('--visible-height');
+  }
+  if (follow) chat.scrollTop = chat.scrollHeight;
+}
+let composerFrame;
+function queueComposerFit() {
+  cancelAnimationFrame(composerFrame);
+  composerFrame = requestAnimationFrame(fitComposer);
+}
+for (const event of ['resize','scroll']) window.visualViewport?.addEventListener(event, queueComposerFit);
+for (const event of ['focusin','focusout','input']) document.addEventListener(event, queueComposerFit);
 paysageTel.addEventListener('change', () => { if (S.me) render(); });
 MQ.addEventListener('change', () => { if (!S.me) return; S.folded = false; closeMenu(); render(); });
 /* Each conversation keeps its own draft (text and joined files) in this tab: leave it, come back, it is as you left it. */

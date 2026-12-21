@@ -1,5 +1,10 @@
 [
   {
+    "version": "0.41.5",
+    "date": "2026-12-21",
+    "points": ["The mobile composer follows the visible screen when the keyboard opens, moves or closes."]
+  },
+  {
     "version": "0.41.4",
     "date": "2026-12-21",
     "points": ["Review pending proposals directly in Scheduled tasks while the AI is still writing. Each task still requires approval."]
