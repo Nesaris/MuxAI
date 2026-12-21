@@ -338,6 +338,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 .steps{display:grid;gap:14px;margin:0 0 16px;padding:0;list-style:none;counter-reset:s}
 .steps li{counter-increment:s;display:grid;gap:8px;padding:14px 16px;border:1px solid var(--line);border-radius:14px}
 .steps li>span::before{content:counter(s) ". ";color:var(--muted)}
+.codeun{font:600 22px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.08em;padding:8px 14px;border:1px solid var(--line);border-radius:10px;user-select:all}
 .steps .line{display:flex;gap:8px;flex-wrap:wrap}.steps input{flex:1;min-width:160px;height:38px;padding:0 12px;border:1px solid #333;border-radius:10px;background:#111;outline:0}
 a.btn{text-decoration:none;color:inherit}a.btn.go{color:#000}a.btn[aria-disabled=true]{opacity:.45;pointer-events:none}
 .out{margin:0;color:var(--muted);font-size:13px}.out pre{margin:8px 0 0;padding:12px;border:1px solid var(--line);border-radius:10px;background:#0f0f0f;font:12px/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;color:#cfcfcf}
@@ -1785,6 +1786,7 @@ function drawModelMenu() {
   const auto = h('button', { class: 'item', type: 'button', onclick: () => { choisirIA(p.id, '', ''); closeMenu(); renderMain(); } }, h('span', {}, 'Auto', h('small', {}, isCli(p.type) ? 'modèle par défaut du CLI' : 'premier modèle disponible')), !k.model && icon('check', 'check'));
   const d = S.models[p.id];
   let rest;
+  const avertir = d && d.compte === false && h('div', { class: 'wait' }, `Codex n’est pas connecté sur ${p.machine || 'sa machine'}`, isAdmin() && [' · ', h('a', { href: '#', onclick: e => { e.preventDefault(); closeMenu(); go('connectors', { codexLogin: p.id }); } }, 'Se connecter')]);
   if (!d || d.loading) rest = [h('div', { class: 'wait' }, 'Chargement des modèles…')];
   else if (!d.models.length) rest = [h('div', { class: 'wait' }, d.ok ? 'Aucun modèle disponible.' : 'Injoignable : ' + d.info)];
   else {
@@ -1798,7 +1800,7 @@ function drawModelMenu() {
     } else rest = [...ms.filter(m => !m.family).map(leafItem),
       ...fams.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)).map(fam => { const fm = ms.filter(m => m.family === fam); return sub(null, h('span', {}, fam), h('div', { class: 'fly leaf' }, fm.map(leafItem)), fm.some(m => m.id === k.model), 'f:' + p.id + ':' + fam); })];
   }
-  put($('#menu'), auto, h('hr'), ...rest, ...(avecEffort() ? [h('hr'), curseurEffort()] : []));
+  put($('#menu'), avertir, auto, h('hr'), ...rest, ...(avecEffort() ? [h('hr'), curseurEffort()] : []));
 }
 function openModelMenu(anchor, above) {
   const m = $('#menu'); if (m.classList.contains('show') && m.dataset.kind === 'model' && m.anchor === anchor) return closeMenu();
@@ -3668,6 +3670,38 @@ function wizard(w) {
 }
 
 /* Contrôle à distance d'une session Claude Code depuis claude.ai/code */
+/* Codex on a linked device: sign in with a one-time code. The device shows a link and a code (codex login --device-auth),
+   the user opens the link here or on any other device, signs in to ChatGPT and types the code. */
+function codexLoginPage(w) {
+  const p = providerById(w.codexLogin); if (!p) return [head('Connexion de Codex')];
+  const machine = (S.devices.find(x => x.id === p.deviceId) || {}).name || 'la machine';
+  const status = h('p', { class: 'wstat' }, `Demande d’un code à Codex sur ${machine}…`), body = h('div'), out = h('pre', {}, '');
+  const retour = h('div', { class: 'form', style: 'margin-top:16px' }, h('div', { class: 'actions' }, h('button', { class: 'btn', type: 'button', onclick: () => { if (enCours) api('POST', `/api/providers/${p.id}/codex-login/cancel`).catch(() => {}); go('connectors'); } }, 'Retour')));
+  let enCours = true, dessine = '', timer = null;
+  const fin = () => { enCours = false; clearInterval(timer); };
+  const draw = j => {
+    out.textContent = j.output || '';
+    if (j.status === 'done') { fin(); delete S.models[p.id]; status.className = 'wstat ok'; status.textContent = `Codex est connecté sur ${machine}. Tu peux l’utiliser dans tes conversations.`; put(body, retour); return; }
+    if (j.status === 'error' || j.status === 'none') { fin(); status.className = 'wstat ko'; status.textContent = 'La connexion a échoué : ' + (j.error || 'aucune connexion en cours'); put(body, h('div', { class: 'form' }, h('div', { class: 'actions' }, h('button', { class: 'btn go', type: 'button', onclick: () => go('connectors', { codexLogin: p.id, n: Date.now() }) }, 'Réessayer'))), retour); return; }
+    if (!j.url || !j.code || dessine === j.code) return;
+    dessine = j.code;
+    status.className = 'wstat'; status.textContent = 'En attente de ta connexion… (le code expire au bout de 15 minutes)';
+    put(body, h('ol', { class: 'steps' },
+      h('li', {}, h('span', {}, 'Ouvre la page de connexion d’OpenAI et connecte-toi à ton compte ChatGPT.'), h('div', { class: 'line' }, h('a', { class: 'btn go', href: j.url, target: '_blank', rel: 'noopener noreferrer' }, 'Ouvrir la page de connexion'))),
+      h('li', {}, h('span', {}, 'Saisis ce code sur la page :'), h('div', { class: 'line' }, h('code', { class: 'codeun', 'aria-label': 'Code à usage unique' }, j.code), h('button', { class: 'btn', type: 'button', onclick: async () => { await copyText(j.code); toast('Code copié'); } }, 'Copier'))),
+      h('li', {}, h('span', {}, `MuxAI détecte la fin de la connexion tout seul. Le compte reste sur ${machine} : il ne passe pas par MuxAI.`))),
+      h('details', { class: 'out' }, h('summary', {}, 'Voir ce que répond Codex'), out), retour);
+  };
+  put(body, retour);
+  (async () => {
+    try { draw(await api('POST', `/api/providers/${p.id}/codex-login`)); } catch (e) { fin(); status.className = 'wstat ko'; status.textContent = e.message; return; }
+    timer = setInterval(async () => {
+      if (!document.body.contains(body)) { if (enCours) api('POST', `/api/providers/${p.id}/codex-login/cancel`).catch(() => {}); return fin(); }
+      try { draw(await api('GET', `/api/providers/${p.id}/codex-login`)); } catch {}
+    }, 2000);
+  })();
+  return [h('div', { class: 'wh' }, logo(brandOf(p), ''), h('h2', {}, 'Connexion de Codex')), status, body];
+}
 function remotePage(w) {
   const p = providerById(w.remote); if (!p) return [head('Contrôle à distance')];
   const proj = S.projects.find(x => x.id === S.project);
@@ -4037,6 +4071,7 @@ const pages = {
   connectors(edit) {
     if (edit && edit.wiz) return wizard(edit);
     if (edit && edit.remote) return remotePage(edit);
+    if (edit && edit.codexLogin) return codexLoginPage(edit);
     if (edit) {
       const type = edit.type || 'claude-code', cli = isCli(type);
       const fields = [
@@ -4078,12 +4113,14 @@ const pages = {
     return [head('Connecteurs', 'Ajouter un connecteur', () => go('connectors', { wiz: true })), h('p', {}, 'Seuls les connecteurs configurés ici apparaissent dans le choix du modèle.'),
       S.providers.length ? S.providers.map(p => {
         const d = S.devices.find(x => x.id === p.deviceId), st = h('span', { class: 'st' }, 'Test…');
-        const test = async fresh => { st.className = 'st'; st.textContent = 'Test…'; const j = await loadModels(p.id, fresh); st.className = 'st ' + (j.ok ? 'ok' : 'ko'); st.textContent = j.ok ? 'Connecté' : 'Injoignable'; st.title = j.info || ''; if (!j.ok && fresh) toast(j.info); };
+        const connecter = p.type === 'codex' && p.deviceId && h('button', { class: 'btn go', type: 'button', hidden: true, onclick: () => go('connectors', { codexLogin: p.id }) }, 'Se connecter');
+        const test = async fresh => { st.className = 'st'; st.textContent = 'Test…'; const j = await loadModels(p.id, fresh); const sansCompte = j.compte === false; st.className = 'st ' + (j.ok && !sansCompte ? 'ok' : 'ko'); st.textContent = sansCompte ? 'Non connecté' : j.ok ? 'Connecté' : 'Injoignable'; st.title = j.info || ''; if (connecter) connecter.hidden = !sansCompte; if ((!j.ok || sansCompte) && fresh) toast(j.info); };
         test(false);
         return row(logo(brandOf(p) || { k: '', n: p.name }, 'sm'), p.name, [p.hub ? 'toutes les IA du Hub' : TYPES[p.type], isCli(p.type) ? (d ? 'sur ' + d.name : 'sur ce serveur, tâches internes uniquement (titres)') : p.baseUrl, (p.mcpIds || []).length && `${p.mcpIds.length} MCP`, p.adminOnly && 'admins'].filter(Boolean).join(' · '),
-          st, h('button', { class: 'btn', type: 'button', onclick: () => test(true) }, 'Tester'),
+          st, connecter, h('button', { class: 'btn', type: 'button', onclick: () => test(true) }, 'Tester'),
           isCli(p.type) && ib('dots', 'Autres actions', e => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); popMenu(r.left - 200, r.bottom + 4, [
             // The guided sign-in runs here and yields an account token: a Claude Code on a linked device uses it too.
+            p.type === 'codex' && p.deviceId && ['out', 'Connecter le compte ChatGPT', () => go('connectors', { codexLogin: p.id })],
             (!p.deviceId || p.type === 'claude-code') && ['out', 'Reconnecter le compte', () => go('connectors', { wiz: true, brand: p.type, reconnect: p.id, auto: true, tab: openTab() })],
             p.type === 'claude-code' && ['redo', 'Mettre à jour Claude Code', async () => {
               st.className = 'st'; st.textContent = 'Mise à jour…';

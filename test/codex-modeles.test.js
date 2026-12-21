@@ -11,7 +11,7 @@ const CATALOGUE = { models: [
   { slug: 'gpt-hidden', display_name: 'Hidden', visibility: 'hide', priority: 0 },
   { slug: 'gpt-6.2-sol', display_name: 'GPT-6.2-Sol', visibility: 'list', priority: 1 },
 ] };
-let proc, base, cookie, stop = false, jobs = [];
+let proc, base, cookie, stop = false, jobs = [], connecte = true;
 const req = (m, chemin, corps) => fetch(base + chemin, { method: m, headers: { ...(corps ? { 'Content-Type': 'application/json' } : {}), cookie }, body: corps ? JSON.stringify(corps) : undefined }).then(r => r.json());
 const attendre = async (f, ms = 8000) => { const fin = Date.now() + ms; for (;;) { const x = await f(); if (x) return x; if (Date.now() > fin) return null; await new Promise(r => setTimeout(r, 50)); } };
 
@@ -24,6 +24,21 @@ function appareil(jeton) {
         for (const job of j.jobs || []) {
           jobs.push(job);
           const a = job.args || [];
+          if (a[0] === 'login' && a[1] === 'status') {
+            await poster('/api/device/out', { id: job.id, data: connecte ? 'Logged in using ChatGPT\n' : '' });
+            await poster('/api/device/done', { id: job.id, code: connecte ? 0 : 1, err: connecte ? '' : 'Not logged in' });
+            continue;
+          }
+          if (a[0] === 'login' && a[1] === '--device-auth') {
+            // Shows the link and the code, then the user signs in a moment later (not awaited: the machine keeps polling).
+            (async () => {
+              await poster('/api/device/out', { id: job.id, data: '\x1b[1mFollow these steps\x1b[0m\n1. Open https://auth.openai.com/codex/device\n2. Enter this one-time code \x1b[94mABCD-EFGH\x1b[0m\n' });
+              await new Promise(r => setTimeout(r, 600));
+              connecte = true;
+              await poster('/api/device/done', { id: job.id, code: 0, err: '' });
+            })().catch(() => {});
+            continue;
+          }
           const sortie = a[0] === '--version' ? 'codex-cli 0.179.0\n' : a[0] === 'debug' && a[1] === 'models' ? JSON.stringify(CATALOGUE) : '';
           await poster('/api/device/out', { id: job.id, data: '' });
           for (let i = 0; i < sortie.length; i += 65536) await poster('/api/device/out', { id: job.id, data: sortie.slice(i, i + 65536) });
@@ -62,4 +77,27 @@ test('A hand-written model list still wins over the catalogue', async () => {
   const p = await req('POST', '/api/providers', { type: 'codex', name: 'Codex manuel', deviceId: d.id, models: 'gpt-x=Mon modèle' });
   const r = await req('GET', `/api/providers/${p.id}/models?fresh=1`);
   assert.deepEqual(r.models.map(m => m.id), ['', 'gpt-x']);
+});
+
+test('Codex not signed in on its machine: the models answer says so, and the sign-in gives the link and the code', async () => {
+  const d = (await req('GET', '/api/devices'))[0];
+  const p = await req('POST', '/api/providers', { type: 'codex', name: 'Codex hors compte', deviceId: d.id });
+  connecte = false;
+  const r = await req('GET', `/api/providers/${p.id}/models?fresh=1`);
+  assert.equal(r.compte, false);
+  assert.match(r.info, /not signed in on « Poste-C »/);
+  const l = await req('POST', `/api/providers/${p.id}/codex-login`);
+  assert.equal(l.url, 'https://auth.openai.com/codex/device');
+  assert.equal(l.code, 'ABCD-EFGH');
+  assert.doesNotMatch(l.output, /\x1b/, 'no terminal colours in the output');
+  assert.ok(await attendre(async () => (await req('GET', `/api/providers/${p.id}/codex-login`)).status === 'done'));
+  const r2 = await req('GET', `/api/providers/${p.id}/models`);
+  assert.notEqual(r2.compte, false, 'signed in: the cache was cleared');
+  assert.ok(jobs.some(j => j.args.join(' ') === 'login --device-auth'));
+});
+
+test('The Codex sign-in is only for Codex on a linked machine', async () => {
+  const p = await req('POST', '/api/providers', { type: 'codex', name: 'Codex local' });
+  const r = await req('POST', `/api/providers/${p.id}/codex-login`);
+  assert.match(String(r.error), /linked device/);
 });

@@ -380,9 +380,11 @@ No control changes status. The gitleaks check of 0.24.0 stopped on `test/publica
 
 - Interface only. The Claude and ChatGPT marks are the same inline SVG paths as next to the model name, built with DOM calls (no innerHTML); the page makes no request for them. Other makers keep the server-side logo proxy. No route, permission or CSP change.
 
-## Follow-up 2026-12-21 (0.37.3): Codex model lines
+## Follow-up 2026-12-21 (0.37.3): Codex model lines, Codex sign-in on a linked device
 
 - Interface only: Codex models are grouped by line (Sol, Luna, Astra, Terra) from their name. No route, permission or CSP change.
+- Codex sign-in state: for a Codex connector on a linked device without an API key, the model list asks the device to run `codex login status` (fixed arguments, existing job channel and command allow-list, 15 s timeout) and reports "not signed in" instead of a ready connector. A chat run failing with "Not logged in" gets the same clear message.
+- Codex sign-in: three new admin-only routes (`POST/GET /api/providers/:id/codex-login`, `POST …/codex-login/cancel`), only for a Codex connector on a linked device. The device runs `codex login --device-auth` (fixed arguments, 16 min limit, cancellable); the server keeps only the sign-in link (accepted only on auth.openai.com), the one-time code and the terminal output stripped of escape codes and capped at 20 000 characters. The user signs in on OpenAI's own page: no password, token or account data passes through MuxAI. A successful sign-in is written to the audit log.
 - Tests: `PORT=0` now lets the server pick a free port and print it once listening (the new Codex models test uses it instead of reserving a port first). Any other value behaves as before; the default stays 8787.
 - Tests: the fake linked devices of the queue and browser tests ignore a failed send once the test server has stopped; this race made the 0.37.2 verification run fail on CI. Test code only.
 

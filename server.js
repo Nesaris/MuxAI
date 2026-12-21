@@ -1142,6 +1142,7 @@ const drivers = {
           else if (it.type === 'web_search') job.onTool('recherche web', String(it.query || ''));
         }
       });
+      if (/not logged in/i.test(`${fail || ''} ${code !== 0 ? err || '' : ''}`)) throw Object.assign(new Error(codexPasConnecte(p)), { noOutput: !any });
       if (fail) throw Object.assign(new Error(fail), { noOutput: !any });
       if (code !== 0) throw Object.assign(new Error(err || `codex s'est arrêté avec le code ${code}`), { noOutput: !any });
       return { session: session || resume };
@@ -1184,6 +1185,16 @@ async function codexModels(p) {
     .filter(m => m && typeof m.slug === 'string' && m.slug && m.visibility !== 'hide')
     .sort((a, b) => (Number(a.priority) || 999) - (Number(b.priority) || 999));
   return list.slice(0, 60).map(m => ({ id: m.slug.slice(0, 120), label: String(m.display_name || m.slug).slice(0, 80) }));
+}
+const nomAppareil = p => ((db.devices.find(d => d.id === p.deviceId) || {}).name || 'this device');
+const codexPasConnecte = p => `Codex is not signed in on « ${nomAppareil(p)} »: Connectors → Codex → Sign in with ChatGPT.`;
+/** true: Codex on its machine is signed in (ChatGPT account or API key); false: it is not; null: cannot tell. */
+async function codexCompte(p) {
+  let out = '';
+  const { code, err } = await exec(p, { cmd: cliCmd(p), args: ['login', 'status'] }, AbortSignal.timeout(15000), c => { if (out.length < 4000) out += c; });
+  const t = `${out}\n${err || ''}`;
+  if (/not logged in/i.test(t)) return false;
+  return code === 0 ? true : null;
 }
 function decorate(p, list) {
   const claude = p.type === 'claude-code';
@@ -1271,6 +1282,11 @@ async function probe(p) {
       catch (e) { console.log(`[modèles] ${p.name} : ${e.message.slice(0, 200)}`); if (p.apiKey) info += ' — liste des modèles non chargée : ' + e.message.slice(0, 120); }
     }
     models.unshift({ id: '', label: 'Modèle par défaut' });
+    // Codex on a linked machine: installed is not enough, it must be signed in to an account (or have a key).
+    if (p.type === 'codex' && p.deviceId && !p.apiKey) {
+      const compte = await codexCompte(p).catch(() => null);
+      if (compte === false) { const data = { models: decorate(p, models), info: codexPasConnecte(p), compte: false }; modelCache.set(p.id, { at: Date.now(), data }); return data; }
+    }
   }
   const data = { models: decorate(p, models), info };
   modelCache.set(p.id, { at: Date.now(), data });
@@ -3653,6 +3669,40 @@ R('POST', '/api/login/input', async c => {
   bad('The CLI did not accept this address. Restart the sign-in and try again.');
 }, { admin: true });
 R('POST', '/api/login/cancel', c => { const l = myLogin(c, c.body.id); endLogin(l, 'error', 'Cancelled'); logins.delete(l.id); return { ok: true }; }, { admin: true });
+
+/* Codex on a linked machine signs in with a one-time code (codex login --device-auth): the machine shows the link and the
+   code, the user opens the link wherever he is and types the code. Nothing of the account passes through this server. */
+const codexLogins = new Map();   // provider id → { status, url, code, error, output, ac, userId }
+const CODEX_URL = /https:\/\/auth\.openai\.com\/[\w\/.\-?=&%]*/;
+const CODEX_CODE = /\b[A-Z0-9]{4}-[A-Z0-9]{4,6}\b/;
+const vueCodexLogin = l => ({ status: l.status, url: l.url, code: l.code, error: l.error, output: l.output.slice(-3000) });
+const codexDuMenu = c => { const p = any(db.providers, c); if (p.type !== 'codex' || !p.deviceId) bad('Only for Codex on a linked device'); return p; };
+R('POST', '/api/providers/:id/codex-login', async c => {
+  const p = codexDuMenu(c), avant = codexLogins.get(p.id);
+  if (avant && avant.status === 'running') avant.ac.abort();
+  const l = { status: 'running', url: '', code: '', error: '', output: '', ac: new AbortController(), userId: c.user.id };
+  codexLogins.set(p.id, l);
+  const signal = AbortSignal.any([l.ac.signal, AbortSignal.timeout(16 * 60000)]);
+  exec(p, { cmd: cliCmd(p), args: ['login', '--device-auth'] }, signal, chunk => {
+    if (l.output.length > 20000) return;
+    l.output += String(chunk).replace(ANSI, '');
+    if (!l.url) { const m = CODEX_URL.exec(l.output); if (m) l.url = m[0]; }
+    if (!l.code) { const m = CODEX_CODE.exec(l.output); if (m) l.code = m[0]; }
+  }).then(({ code, err }) => {
+    if (l.status !== 'running') return;
+    if (code === 0) { l.status = 'done'; modelCache.delete(p.id); audit('connecteur.codex_connecte', { par: c.user.name, appareil: nomAppareil(p) }); }
+    else { l.status = 'error'; l.error = String(err || l.output.trim().split('\n').filter(Boolean).slice(-1)[0] || `code ${code}`).slice(0, 300); }
+  }, e => { if (l.status === 'running') { l.status = 'error'; l.error = signal.aborted ? 'Cancelled or expired' : String(e.message).slice(0, 300); } });
+  // The link and the code come within seconds: the answer waits for them (at most 20 s).
+  for (let t = 0; t < 80 && l.status === 'running' && !(l.url && l.code); t++) await new Promise(r => setTimeout(r, 250));
+  return vueCodexLogin(l);
+}, { admin: true });
+R('GET', '/api/providers/:id/codex-login', c => { const p = codexDuMenu(c), l = codexLogins.get(p.id); return l ? vueCodexLogin(l) : { status: 'none' }; }, { admin: true });
+R('POST', '/api/providers/:id/codex-login/cancel', c => {
+  const p = codexDuMenu(c), l = codexLogins.get(p.id);
+  if (l && l.status === 'running') { l.status = 'error'; l.error = 'Cancelled'; l.ac.abort(); }
+  return { ok: true };
+}, { admin: true });
 
 /* Test réel d'un connecteur : un vrai message pour les CLI, la liste des modèles pour les autres. */
 R('POST', '/api/providers/:id/check', async c => {
