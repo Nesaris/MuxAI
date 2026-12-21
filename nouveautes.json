@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.38.1",
+    "date": "2026-12-21",
+    "points": [
+      "The effort slider under a new chat is shorter, with the level beside its name, and no longer jumps past the end of its track at Max."
+    ]
+  },
+  {
     "version": "0.38.0",
     "date": "2026-12-21",
     "points": [
