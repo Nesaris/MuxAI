@@ -2297,6 +2297,13 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
   const emit = ev => { for (const s of run.subs) s.send(ev); };
   const project = db.projects.find(p => p.id === conv.projectId);
   const vocal = msgs.at(-1)?.role === 'user' && !!msgs.at(-1).vocal;
+  const proposals = [];
+  function collectSchedules() {
+    if (conv.incognito || vocal || ac.signal.aborted || !db.convs.includes(conv) || proposals.length >= 3) return;
+    for (const block of blocsTache(run.text).slice(proposals.length)) {
+      proposals.push(demandesTache(conv, [block]).catch(e => { console.log('[tache]', e.message); return 0; }));
+    }
+  }
   let system = [
     styleNote(conv),
     noteOutils(conv, provider, { vocal }),
@@ -2337,7 +2344,11 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
       if (JSON.stringify(slash) !== JSON.stringify(provider.slash || [])) { provider.slash = slash; save(); }
       emit({ t: 'commands', providerId: provider.id, list: slash });
     },
-    onText: t => { run.text += t; emit({ t: 'delta', text: t }); if (t.includes('`') && run.text.includes('```plan')) job.onPlan(planDuTexte(run.text)); },
+    onText: t => {
+      run.text += t; emit({ t: 'delta', text: t });
+      if (t.includes('`') && run.text.includes('```plan')) job.onPlan(planDuTexte(run.text));
+      if (t.includes('`') && run.text.includes('```schedule')) collectSchedules();
+    },
     onSession: id => { run.session = String(id).slice(0, 200); },
     onTool: (name, detail) => { notePublication(conv, detail); const tool = { name: String(name).slice(0, 80), detail: String(detail || '').slice(0, 300) }; run.tools.push(tool); emit({ t: 'tool', tool }); },
     onPlan: plan => { if (!plan) return; run.plan = plan; emit({ t: 'plan', plan }); },
@@ -2407,7 +2418,10 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
       try { for (const l of await blocsSkills(conv, run.text)) job.onTool('Skills', l); message.skillsFait = true; } catch (e) { console.log('[skills]', e.message); }
     }
     // Tasks the AI asked to schedule: requests the person approves (nothing runs before).
-    if (!error && !ac.signal.aborted && db.convs.includes(conv) && run.text.includes('```schedule')) { try { const n = await demandesTache(conv, run.text); if (n) message.planifie = n; } catch (e) { console.log('[tache]', e.message); } }
+    if (proposals.length) {
+      const n = (await Promise.all(proposals)).reduce((a,b) => a+b, 0);
+      if (n) message.planifie = n;
+    }
     // Images the AI asked for: generated now, while the reply still shows as running, then attached to it.
     const demandes = IMAGES && !ac.signal.aborted && db.imagers.length && db.convs.includes(conv) ? blocsImage(run.text) : [];
     for (const d of demandes) {
@@ -3043,10 +3057,10 @@ function blocsTache(texte) {
   for (const m of String(texte || '').matchAll(/```schedule[^\n]*\n([\s\S]*?)\n```/g)) { try { const j = JSON.parse(m[1]); if (j && typeof j === 'object') out.push(j); } catch {} if (out.length >= 3) break; }
   return out;
 }
-async function demandesTache(conv, texte) {
+async function demandesTache(conv, blocks) {
   const user = db.users.find(u => u.id === conv.userId); if (!user) return 0;
   let n = 0;
-  for (const b of blocsTache(texte)) {
+  for (const b of blocks) {
     let t;
     try { t = tacheDepuis(user, { titre: b.title || b.titre, prompt: b.prompt, quand: { every: b.every, at: b.at, date: b.date, days: b.days, n: b.n } }, { par: 'ia' }); }
     catch (e) { console.log('[tache]', e.message); continue; }

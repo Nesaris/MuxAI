@@ -7,12 +7,22 @@ const http = require('node:http');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 
 let systeme = '', reponse = '', recus = [];
+let finishStream;
 const ollama = http.createServer((rq, rs) => {
   let b = ''; rq.on('data', d => { b += d; }); rq.on('end', () => {
     if (rq.url === '/api/tags') { rs.writeHead(200, { 'Content-Type': 'application/json' }); return rs.end(JSON.stringify({ models: [{ name: 'essai' }] })); }
     const j = JSON.parse(b || '{}'), sys = ((j.messages || []).find(m => m.role === 'system') || {}).content || '';
     if (sys.includes('# Replies')) { systeme = sys; recus.push(String((j.messages || []).at(-1).content || '')); }
     rs.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
+    if (sys.includes('# Replies') && j.messages.at(-1).content === 'stream schedules') {
+      const send = content => rs.write(JSON.stringify({message:{content}})+'\n');
+      for (const title of ['Night','Report']) {
+        send('```schedule\n'+JSON.stringify({title,prompt:'Check',every:'hours',n:1})+'\n``');
+        send('`\n');
+      }
+      finishStream = () => rs.end('{"done":true}\n');
+      return;
+    }
     rs.end(JSON.stringify({ message: { content: reponse || 'Fait.' } }) + '\n' + JSON.stringify({ done: true }) + '\n');
   });
 });
@@ -92,6 +102,18 @@ test('an AI asks for a task: nothing is scheduled before the person approves it'
   await envoyer(conv.id, 'chaque minute');
   reponse = '';
   assert.equal((await req('GET', '/api/validations')).corps.filter(x => x.type === 'tache' && x.statut === 'attente').length, 0);
+});
+
+test('two approvals appear before the stream ends and are not duplicated', async () => {
+  const conv = (await req('POST', '/api/conversations', {})).corps;
+  const stream = envoyer(conv.id, 'stream schedules');
+  const list = async () => (await req('GET','/api/validations')).corps.filter(v=>v.convId===conv.id);
+  try {
+    await attendre(async()=>finishStream && (await list()).length===2);
+    assert.ok((await list()).every(v=>v.statut==='attente'));
+    for (const v of await list()) await req('POST','/api/validations/'+v.id,{decision:'non'});
+  } finally { finishStream?.(); await stream; }
+  assert.equal((await list()).length,2);
 });
 
 test('the next time comes from the schedule: an interval from now, a single run on its date', async () => {

@@ -1,5 +1,10 @@
 [
   {
+    "version": "0.41.4",
+    "date": "2026-12-21",
+    "points": ["Review pending proposals directly in Scheduled tasks while the AI is still writing. Each task still requires approval."]
+  },
+  {
     "version": "0.41.3",
     "date": "2026-12-21",
     "points": ["The Codex picker now lists Astra, Sol, Terra and Luna in that order below Auto."]

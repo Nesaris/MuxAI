@@ -1,5 +1,9 @@
 # Security — MuxAI
 
+## Follow-up 0.41.4
+
+Complete schedule blocks can request approval during streaming. Stopping a reply does not revoke a proposal. The existing per-user approval check still gates activation, with at most three proposals per reply.
+
 ## Follow-up 0.41.3
 
 The Codex family order affects display only. Model access and selection are unchanged.

@@ -1732,7 +1732,10 @@ function maintenir(btn, faire) {
 async function majValidations() {
   const avant = S.vlist.map(v => v.id).join();
   try { const l = await api('GET', '/api/validations'); S.vlist = l.filter(v => v.statut === 'attente'); S.validations = S.vlist.length; } catch { return; }
-  if (S.vlist.map(v => v.id).join() !== avant) renderSide();
+  if (S.vlist.map(v => v.id).join() !== avant) {
+    renderSide();
+    if (S.view === 'taches' && !S.edit) { renderMain(); tachesAJour(); }
+  }
   paintValidBar();
 }
 /* Each request shows in its own conversation only; one without a conversation (or whose conversation is gone) everywhere. */
@@ -1823,7 +1826,7 @@ function go(view, edit) {
   if (mobile() && S.folded) { S.folded = false; $('#app').classList.remove('closed'); }
   renderSide(); renderMain();
   if (view === 'skills') skillsAJour();
-  if (view === 'taches') tachesAJour();
+  if (view === 'taches') { tachesAJour(); majValidations(); }
 }
 /* Skills installed elsewhere (a « npx skills add » in a chat, another tab): the list is fetched again. */
 async function skillsAJour() {
@@ -4417,7 +4420,7 @@ const pages = {
             S.taches = [t, ...(S.taches || []).filter(x => x.id !== t.id)]; toast('Tâche planifiée : ' + aVenir(t.prochain)); go('taches');
           } })];
     }
-    const l = S.taches || [];
+    const l = S.taches || [], pending = S.vlist.filter(v => v.type === 'tache');
     const maj = t => { S.taches = l.map(x => (x.id === t.id ? { ...x, ...t } : x)); renderMain(); };
     const ETAT = { ok: 'réussie', erreur: 'en erreur', arretee: 'arrêtée', lancee: 'en cours', saute: 'sautée (la précédente tournait encore)' };
     const ligne = t => {
@@ -4431,7 +4434,9 @@ const pages = {
     };
     return [head('Tâches planifiées', 'Nouvelle tâche', () => go('taches', {})),
       h('p', {}, 'Une tâche envoie un message à l’IA à l’heure que tu choisis : une fois, chaque jour, certains jours ou toutes les N heures. Tu peux aussi le demander dans le chat (« chaque matin à 8 h, vérifie … ») : l’IA propose la tâche, tu n’as qu’à la valider.'),
-      l.length ? l.map(ligne) : h('p', { class: 'muted' }, 'Aucune tâche planifiée.')];
+      pending.length ? [h('h3', {}, 'À valider (' + pending.length + ')'),
+        ...pending.map(valBarreCarte), l.length > 0 && h('h3', {}, 'Tâches planifiées')] : null,
+      l.length ? l.map(ligne) : !pending.length && h('p', { class: 'muted' }, 'Aucune tâche planifiée.')];
   },
 
   images(edit) {
