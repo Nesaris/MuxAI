@@ -380,6 +380,13 @@ No control changes status. The gitleaks check of 0.24.0 stopped on `test/publica
 
 - Interface only. The Claude and ChatGPT marks are the same inline SVG paths as next to the model name, built with DOM calls (no innerHTML); the page makes no request for them. Other makers keep the server-side logo proxy. No route, permission or CSP change.
 
+## Follow-up 2026-12-21 (0.37.4): Codex browser sign-in for work accounts
+
+- New admin-only route `POST /api/providers/:id/codex-login/callback`, and `mode: "navigateur"` on `POST /api/providers/:id/codex-login`, only for a Codex connector on a linked device. The device runs `codex login` (fixed arguments) and streams its stderr for that job only, so the sign-in link reaches MuxAI.
+- The pasted return address is accepted only if it is `http://127.0.0.1` or `localhost`, on the port and with the `state` of the sign-in in progress, path `/auth/callback`, with a code. The server then asks the device to open `http://127.0.0.1:<port>/auth/callback?…` and nothing else.
+- Agent version 12: a new `rappel` job checks the same rules again on the machine (http, loopback host, port 1024–65535, path `/auth/callback`, no credentials in the address), always connects to 127.0.0.1, does not follow redirects and times out after 20 s. The OAuth code goes once from the user's browser to the CLI waiting on the device; MuxAI does not store it, and the account tokens stay on the device.
+- Older agents are refused with a clear message instead of a sign-in that cannot finish. Server errors added to the six interface languages.
+
 ## Follow-up 2026-12-21 (0.37.3): Codex model lines, Codex sign-in on a linked device
 
 - Interface only: Codex models are grouped by line (Sol, Luna, Astra, Terra) from their name. No route, permission or CSP change.

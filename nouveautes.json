@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.37.4",
+    "date": "2026-12-21",
+    "points": [
+      "Signing Codex in on a linked device offers two ways: with a one-time code, or through the browser for work accounts (Business, Enterprise, Edu) where one-time codes are turned off by the workspace.",
+      "Browser sign-in: open the OpenAI page, sign in, then paste the address the browser lands on; MuxAI hands it to Codex on the device.",
+      "The MuxAI agent moves to version 12: run the install command of Devices again on a machine to use the browser sign-in."
+    ]
+  },
+  {
     "version": "0.37.3",
     "date": "2026-12-21",
     "points": [
