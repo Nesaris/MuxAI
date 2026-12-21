@@ -1,5 +1,11 @@
 # Security — MuxAI
 
+## Follow-up 0.40.1
+
+Draft text is stored in browser local storage in plain text, keyed by account and conversation. Anyone with access to the browser profile could read it. Attachments stay in memory. Reads ignore drafts older than 30 days and writes prune old entries and retain up to 50 drafts per account.
+
+On SIGTERM or SIGINT the server saves partial replies with the conversation. Within 24 hours it queues a continuation for interrupted interactive replies through the existing provider permission checks. External actions may already have completed before interruption.
+
 Status: hardened after an attack campaign on 0.10.0. **Not compliant** with the full baseline: see "Known gaps".
 
 Report a vulnerability privately through GitHub: **Security → Report a vulnerability**. Please do not open a public issue.

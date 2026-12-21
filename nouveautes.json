@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.40.1",
+    "date": "2026-12-21",
+    "points": [
+      "Unsent text stays in this browser for each account and conversation across reloads.",
+      "On a graceful restart, MuxAI saves partial replies and asks the AI to continue before processing queued messages."
+    ]
+  },
+  {
     "version": "0.40.0",
     "date": "2026-12-21",
     "points": [

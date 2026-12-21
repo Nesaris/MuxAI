@@ -1641,11 +1641,26 @@ MQ.addEventListener('change', () => { if (!S.me) return; S.folded = false; close
 /* Each conversation keeps its own draft (text and joined files) in this tab: leave it, come back, it is as you left it. */
 const brouillons = new Map();
 const cleFil = () => (S.cur ? S.cur.conv.id : '');
+/* The text also stays in this browser (per account and conversation): a refresh, an update of MuxAI or closing the tab
+   loses nothing that was being written. Sent, it is forgotten. Kept 30 days, 50 conversations at most. */
+const cleBrouillons = () => 'muxai.brouillons.' + (S.me ? S.me.id : '');
+function lireBrouillon(k) { const b = (store.get(cleBrouillons()) || {})[k]; return b && Date.now() - b.ts < 30 * 86400000 && typeof b.t === 'string' ? b.t : ''; }
+function noterBrouillon(k, t) {
+  if (!S.me) return;
+  const tous = store.get(cleBrouillons()) || {}, avant = JSON.stringify(tous);
+  if (t && t.trim()) tous[k] = { t: t.slice(0, 100000), ts: Date.now() }; else delete tous[k];
+  const garder = Object.entries(tous).filter(([, b]) => b && Date.now() - b.ts < 30 * 86400000).sort((a, b) => b[1].ts - a[1].ts).slice(0, 50);
+  const apres = JSON.stringify(Object.fromEntries(garder)); if (apres !== avant) store.set(cleBrouillons(), JSON.parse(apres));
+}
+let noterT = 0;
+document.addEventListener('input', e => { if (e.target && e.target.id === 'input') { const k = cleFil(), t = e.target.value; clearTimeout(noterT); noterT = setTimeout(() => noterBrouillon(k, t), 250); } });
+addEventListener('pagehide', () => { const i = $('#input'); if (i) { clearTimeout(noterT); noterBrouillon(cleFil(), i.value); } });
 function rangerBrouillon() {
   const i = $('#input'), t = i ? i.value : S.texte || '', k = cleFil();
   if (t.trim() || S.pj.length) brouillons.set(k, { t, pj: S.pj }); else brouillons.delete(k);
+  clearTimeout(noterT); noterBrouillon(k, t);
 }
-function reprendreBrouillon() { const k = cleFil(), b = brouillons.get(k); brouillons.delete(k); S.pj = b ? b.pj : []; S.texteRepris = b ? b.t : ''; }
+function reprendreBrouillon() { const k = cleFil(), b = brouillons.get(k); brouillons.delete(k); S.pj = b ? b.pj : []; S.texteRepris = b ? b.t : lireBrouillon(k); }
 async function tachesAJour() {
   try { const l = await api('GET', '/api/taches'); if (JSON.stringify(l) === JSON.stringify(S.taches)) return; S.taches = l; if (S.view === 'taches' && !S.edit) renderMain(); } catch {}
 }
@@ -2660,7 +2675,7 @@ function messageNode(m, last) {
     m.planifie && h('div', { class: 'dzlab' }, icon('clock'), m.planifie > 1 ? `${m.planifie} tâches à valider` : 'Tâche à valider', h('button', { class: 'lnk', type: 'button', onclick: () => go('taches') }, 'Voir les tâches')),
     m.skillsFait && h('div', { class: 'dzlab' }, icon('box'), 'Skills mis à jour', h('button', { class: 'lnk', type: 'button', onclick: () => go('skills') }, 'Voir les skills')),
     m.memorise && h('div', { class: 'dzlab' }, icon('mark'), m.memorise > 1 ? `${m.memorise} souvenirs gardés` : 'Souvenir gardé', h('button', { class: 'lnk', type: 'button', onclick: () => go('settings') }, 'Voir')),
-    m.stopped && h('div', { class: 'status' }, 'Réponse arrêtée.'),
+    m.stopped && h('div', { class: 'status' }, m.interrompu ? 'Réponse coupée par un redémarrage de MuxAI : elle reprend toute seule.' : 'Réponse arrêtée.'),
     m.error && h('div', { class: 'err' }, m.error),
     m.error && /claude update/.test(m.error) && isAdmin() && h('div', { class: 'acts', style: 'margin:8px 0 0' }, h('button', { class: 'btn', type: 'button', onclick: () => go('connectors') }, 'Mettre à jour Claude Code dans Connecteurs')),
     h('div', { class: 'acts' }, m.content && ib('copy', 'Copier la réponse', () => { copyText(m.content); toast('Réponse copiée'); }, 'sm'), last && !m.ci && m.providerType !== 'image' && ib('redo', 'Régénérer la réponse', () => send(null, true), 'sm')));
@@ -3306,7 +3321,7 @@ function majEnvoi() {
 function renderMain() {
   const main = $('#main'); if (!main) return;
   if (S.view !== 'chat') return renderPage(main);
-  const prev = $('#input'), draft = S.texteRepris !== undefined ? S.texteRepris : prev ? prev.value : S.texte || ''; S.texteRepris = undefined; S.texte = '';
+  const prev = $('#input'), draft = S.texteRepris !== undefined ? S.texteRepris : prev ? prev.value : S.texte || lireBrouillon(cleFil()); S.texteRepris = undefined; S.texte = '';
   const chatAvant = $('#chat'), hautAvant = chatAvant ? chatAvant.scrollTop : 0;
   const conv = S.cur && S.cur.conv, memeFil = !!(conv && chatAvant && S.filAffiche === conv.id), busy = !!S.live, k = pick(), prov = k && providerById(k.providerId), agent = currentAgent();
   if (k && prov && !S.models[k.providerId]) loadModels(k.providerId);
@@ -3315,7 +3330,7 @@ function renderMain() {
     onblur: () => setTimeout(() => { if (document.activeElement === $('#input')) return; const b = $('#slash'); if (b) b.classList.remove('show'); slashList = []; }, 120),
     onpaste: e => { const f = [...(e.clipboardData && e.clipboardData.files || [])]; if (f.length) { e.preventDefault(); joindre(f); } },
     onkeydown: e => { if (slashKey(e, e.target)) return; if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } } });
-  const submit = () => { if (dictee) dictee.stop(); const t = input.value.trim(), pj = S.pj; if (!t && !pj.length) return;
+  const submit = () => { if (dictee) dictee.stop(); const t = input.value.trim(), pj = S.pj; if (!t && !pj.length) return; clearTimeout(noterT); noterBrouillon(cleFil(), '');
     if (/^\d{6}$/.test(t) && !pj.length && vIci().some(v => v.sensible)) { input.value = ''; S.codeProp = { texte: t }; return renderMain(); } if (S.live && !(S.cur && S.live.convId === S.cur.conv.id)) return; const im = S.imagers.length && /^\/image\s+([\s\S]+)/.exec(t); if (im && !pj.length && !S.live) { input.value = ''; input.style.height = ''; return imageChat(im[1].trim()); } input.value = ''; input.style.height = ''; S.pj = []; if (S.live) enFile(t, pj); else send(t, false, pj); };
   const barreEffort = !conv && prov && avecEffort() ? curseurEffort(true) : null;
   // With the effort slider (new chat), the field gets its own line and the buttons sit at the right of the slider's line.

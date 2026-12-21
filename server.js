@@ -2239,7 +2239,7 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
   // Versions edited by hand are not answers of the AI: it gets them as « Current design » instead.
   msgs = msgs.filter(m => !m.manuel);
   const head = { agentName: agent ? agent.name : '', providerType: provider.type, providerName: provider.name, model, modelLabel: modelLabel(provider, model) };
-  const run = { msgId: newId(), text: '', tools: [], files: [], commandes: [], captures: [], vues: new Set(), subs: new Set(), ac, head, debut: Date.now(), appareil: !!provider.deviceId };
+  const run = { msgId: newId(), text: '', tools: [], files: [], commandes: [], captures: [], vues: new Set(), subs: new Set(), ac, head, debut: Date.now(), appareil: !!provider.deviceId, providerId: provider.id };
   runs.set(conv.id, run);
   // A new message hands the browser back to the AI.
   { const n = navs.get(conv.id); if (n) n.main = 'ia'; }
@@ -5210,4 +5210,38 @@ setInterval(() => {
   for (const k of Object.keys(db.sessions)) if (db.sessions[k].exp < now) { delete db.sessions[k]; n++; }
   if (n) save();
 }, 3600000).unref();
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { for (const id of [...remotes.keys()]) stopRemote(id); for (const r of runs.values()) r.ac.abort(); flush(); process.exit(0); });
+/* MuxAI stopped while a reply runs (an update, a restart): what the AI wrote so far is kept as the reply (stopped),
+   with its session, and the conversation is marked; on the next start a message asks the AI to carry on from there,
+   so the thread is never lost. It goes as soon as its machine is back. */
+function garderRunsInterrompus() {
+  for (const [id, run] of runs) {
+    const conv = db.convs.find(c => c.id === id); if (!conv) continue;
+    try {
+      const { attente, ...head } = run.head || {};
+      const message = { id: run.msgId, role: 'assistant', content: run.text, ...head, ts: Date.now(), stopped: true, interrompu: true };
+      if (run.tools.length) message.tools = run.tools;
+      if (run.plan) { message.plan = run.plan; message.duree = Date.now() - run.debut; }
+      if (run.captures.length) message.files = run.captures;
+      const msgs = loadMsgs(id); if (!msgs.some(m => m.id === message.id)) { msgs.push(message); saveMsgs(id, msgs); }
+      if (run.session && run.providerId) conv.cli = { providerId: run.providerId, session: run.session };
+      if (!run.tache) conv.reprendre = Date.now();
+      conv.updatedAt = Date.now();
+    } catch (e) { console.log('[arret]', e.message); }
+  }
+}
+const REPRENDRE_TEXTE = 'MuxAI restarted (an update) while you were answering. Continue your task from where you stopped.';
+// At start, before any machine reconnects: the AI's « carry on » goes first in its queue, ahead of the messages sent meanwhile.
+for (const conv of db.convs) {
+  if (!conv.reprendre) continue;
+  const quand = conv.reprendre; delete conv.reprendre;
+  if (Date.now() - quand > 24 * 3600000) continue;
+  const lien = Object.values(db.telegram.liens || {}).find(l => l.userId === conv.userId);
+  // Reserve one internal slot even if all user slots are taken.
+  conv.file = (conv.file || []).filter(item => !item.reprise);
+  conv.file.unshift({ id: newId(), ts: Date.now(), source: 'web', relance: true, reprise: true,
+    texte: I18N.t(I18N.pick(lien && lien.langue), REPRENDRE_TEXTE) });
+}
+save();
+// Messages waiting in a queue when MuxAI stopped go a moment later (a machine that reconnects starts its own at once).
+setTimeout(() => { for (const conv of db.convs) if ((conv.file || []).length && !runs.has(conv.id)) suivant(conv); }, Number(process.env.MUXAI_REPRISE_MS) || 5000).unref();
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { garderRunsInterrompus(); for (const id of [...remotes.keys()]) stopRemote(id); for (const r of runs.values()) r.ac.abort(); flush(); process.exit(0); });
