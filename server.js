@@ -1255,7 +1255,7 @@ function decorate(p, list) {
     if (seen) m.label = m.id ? `${seen} — dernière version` : `Modèle par défaut (${seen})`;
     if (claude && m.id) { const f = /(fable|mythos|opus|sonnet|haiku)/i.exec(m.label + ' ' + m.id); m.family = f ? cap(f[1]) : 'Autres'; }
   }
-  // Codex models (GPT-6.2-Sol, GPT-6-Luna…) by line: Sol, Luna, Astra, Terra.
+  // Group Codex models by family. The picker handles the display order.
   if (p.type === 'codex') { for (const m of list) if (m.id) { const f = /(sol|luna|astra|terra)\b/i.exec(m.label + ' ' + m.id); m.family = f ? cap(f[1].toLowerCase()) : 'Autres'; } return list; }
   if (!claude && list.length > 12) for (const m of list) m.family = m.id.includes('/') ? m.id.split('/')[0] : m.id.split(/[-:.]/)[0];
   return list;

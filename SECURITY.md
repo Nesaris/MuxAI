@@ -1,5 +1,9 @@
 # Security — MuxAI
 
+## Follow-up 0.41.3
+
+The Codex family order affects display only. Model access and selection are unchanged.
+
 ## Follow-up 0.41.2
 
 Compact layouts skip browser panel discovery and image polling. This is a display preference. Server permissions remain unchanged.

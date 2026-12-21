@@ -1428,7 +1428,7 @@ const S = { sorties: store.get('muxai.sorties') === true && !matchMedia('(max-wi
 const TYPES = { 'claude-code': 'Claude Code', codex: 'Codex', ollama: 'Ollama', openai: 'API compatible OpenAI' };
 const TYPEC = { 'claude-code': '#e0885a', codex: '#9aa0a6', ollama: '#58c48a', openai: '#6ea8ff', image: '#c58af9' };
 const COLORS = { orange: '#e0885a', gris: '#9aa0a6', vert: '#58c48a', bleu: '#6ea8ff', jaune: '#e6c14a', rose: '#e882b4', turquoise: '#4fc8c8' };
-const FAMILIES = ['Fable', 'Mythos', 'Opus', 'Sonnet', 'Haiku', 'Sol', 'Luna', 'Astra', 'Terra'];
+const FAMILIES = ['Fable', 'Mythos', 'Opus', 'Sonnet', 'Haiku', 'Astra', 'Sol', 'Terra', 'Luna'];
 const agentById = id => S.agents.find(a => a.id === id);
 const providerById = id => S.providers.find(p => p.id === id);
 const isAdmin = () => S.me && S.me.role === 'admin';

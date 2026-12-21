@@ -80,7 +80,7 @@ test('Codex on a linked machine lists the models of its own catalogue, hidden on
   assert.equal(r.ok, true, r.info);
   assert.deepEqual(r.models.map(m => m.id), ['', 'gpt-6.2-sol', 'gpt-6-luna']);
   assert.deepEqual(r.models.slice(1).map(m => m.label), ['GPT-6.2-Sol', 'GPT-6-Luna']);
-  assert.deepEqual(r.models.slice(1).map(m => m.family), ['Sol', 'Luna'], 'grouped by line: Sol, Luna, Astra, Terra');
+  assert.deepEqual(r.models.slice(1).map(m => m.family), ['Sol', 'Luna'], 'catalogue order before display');
   assert.ok(jobs.some(j => j.cmd === 'codex' && j.args.join(' ') === 'debug models'));
 });
 

@@ -1,5 +1,10 @@
 [
   {
+    "version": "0.41.3",
+    "date": "2026-12-21",
+    "points": ["The Codex picker now lists Astra, Sol, Terra and Luna in that order below Auto."]
+  },
+  {
     "version": "0.41.2",
     "date": "2026-12-21",
     "points": ["On phones the message field has its own row, attachments scroll horizontally and the desktop browser panel stays closed."]
