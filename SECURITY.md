@@ -386,6 +386,10 @@ No control changes status. The gitleaks check of 0.24.0 stopped on `test/publica
 - The callback route accepts the return address once per sign-in (an OAuth code works once); it can be sent again only if handing it to the device failed.
 - Interface: buttons with the `hidden` attribute are really hidden (`.btn[hidden]`). No route, permission or CSP change otherwise.
 
+## Follow-up 2026-12-21 (0.37.6): tick a whole folder of skills
+
+No control changes status. Interface only (`public/index.html`): in project settings the default skills are grouped by folder, with a box per folder and a "tick all" button. These boxes have no `name`, so they are never sent; the form still sends only the skill ids, checked by the same project route and permissions as before. No route, permission or CSP change.
+
 ## Follow-up 2026-12-21 (0.37.4): Codex browser sign-in for work accounts
 
 - New admin-only route `POST /api/providers/:id/codex-login/callback`, and `mode: "navigateur"` on `POST /api/providers/:id/codex-login`, only for a Codex connector on a linked device. The device runs `codex login` (fixed arguments) and streams its stderr for that job only, so the sign-in link reaches MuxAI.

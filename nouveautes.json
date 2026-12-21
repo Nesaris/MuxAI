@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.37.6",
+    "date": "2026-12-21",
+    "points": [
+      "Project settings: the default skills are grouped by folder, with one box to tick a whole folder and a button to tick them all."
+    ]
+  },
+  {
     "version": "0.37.5",
     "date": "2026-12-21",
     "points": [
