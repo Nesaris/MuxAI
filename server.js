@@ -1174,6 +1174,17 @@ async function apiModels(p, signal) {
   if (!r.ok) throw await failText(r, 'L’API OpenAI');
   return ((await r.json()).data || []).map(m => m.id).filter(id => /^(gpt-|o\d|codex)/.test(id)).sort().map(id => ({ id }));
 }
+/* Codex signed in with a ChatGPT account has no API key to list models with: its own catalogue
+   (`codex debug models`, the models this account may pick in Codex) gives them, in Codex's order, hidden ones left out. */
+async function codexModels(p) {
+  let out = '';
+  const { code, err } = await exec(p, { cmd: cliCmd(p), args: ['debug', 'models'] }, AbortSignal.timeout(30000), c => { if (out.length < 8e6) out += c; });
+  if (code !== 0 && !out) throw new Error(err || 'codex debug models failed');
+  const list = (JSON.parse(out.slice(out.indexOf('{'))).models || [])
+    .filter(m => m && typeof m.slug === 'string' && m.slug && m.visibility !== 'hide')
+    .sort((a, b) => (Number(a.priority) || 999) - (Number(b.priority) || 999));
+  return list.slice(0, 60).map(m => ({ id: m.slug.slice(0, 120), label: String(m.display_name || m.slug).slice(0, 80) }));
+}
 function decorate(p, list) {
   const claude = p.type === 'claude-code';
   for (const m of list) {
@@ -1248,7 +1259,12 @@ async function probe(p) {
     info = (await cliVersion(p)) || 'Commande trouvée';
     models = manualModels(p);
     const viaAccount = !p.apiKey && p.type === 'claude-code' && p.env && p.env.CLAUDE_CODE_OAUTH_TOKEN;
-    if (p.apiKey || viaAccount) {
+    let catalogue = [];
+    if (p.type === 'codex' && !p.models && p.deviceId) {
+      try { catalogue = await codexModels(p); } catch (e) { console.log(`[modèles] ${p.name} : ${String(e.message).slice(0, 200)}`); }
+      if (catalogue.length) models = catalogue;
+    }
+    if (!catalogue.length && (p.apiKey || viaAccount)) {
       try { const list = await apiModels(p, signal); if (list.length) models = list; }
       catch (e) { console.log(`[modèles] ${p.name} : ${e.message.slice(0, 200)}`); if (p.apiKey) info += ' — liste des modèles non chargée : ' + e.message.slice(0, 120); }
     }

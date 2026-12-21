@@ -379,3 +379,9 @@ No control changes status. The gitleaks check of 0.24.0 stopped on `test/publica
 ## Follow-up 2026-12-21 (0.37.1): maker marks in the connector logos
 
 - Interface only. The Claude and ChatGPT marks are the same inline SVG paths as next to the model name, built with DOM calls (no innerHTML); the page makes no request for them. Other makers keep the server-side logo proxy. No route, permission or CSP change.
+
+## Follow-up 2026-12-21 (0.37.2): mark outline, effort in the input bar, server-only CLIs
+
+- Interface only. The maker marks no longer inherit the global icon stroke. The effort slider of a new chat is the same component as in the model menu, placed in the input bar; it still only stores the draft effort sent with the first message.
+- The AI menu lists Claude Code and Codex connectors that run on the MuxAI server as disabled entries for administrators. They stay limited to internal tasks (titles): the server still refuses any chat run on them. No route, permission or CSP change.
+- Codex model list: for a Codex connector on a linked device without a hand-written list, the server asks the device to run `codex debug models` (fixed arguments, through the existing job channel and the device's command allow-list) and keeps only the slug and display name of visible models, at most 60, output capped at 8 MB, 30 s timeout. The server never runs it for itself.

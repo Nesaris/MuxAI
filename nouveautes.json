@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.37.2",
+    "date": "2026-12-21",
+    "points": [
+      "The Claude and ChatGPT marks are drawn cleanly: no more white outline over them, Claude in its own orange-red.",
+      "New chat: the effort slider sits right in the input bar, under the text; once the conversation has started it stays under the model list.",
+      "The AI menu shows Claude Code or Codex set up only on the MuxAI server (titles and internal tasks) greyed out, with how to use it in chats: install it on a linked device.",
+      "Codex signed in with a ChatGPT account lists its models again: MuxAI reads them from Codex itself on the linked device (codex debug models), in Codex order."
+    ]
+  },
+  {
     "version": "0.37.1",
     "date": "2026-12-21",
     "points": [
