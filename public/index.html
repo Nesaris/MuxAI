@@ -204,6 +204,19 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 .md li>ul,.md li>ol{margin:4px 0 6px}.md li>p{margin:0 0 6px}.md li>pre{margin:6px 0 8px}
 .md li.tache{list-style:none;margin-left:-20px}.md li.tache input{margin:0 7px 0 0;vertical-align:-2px;accent-color:#58c48a}
 .md math{font-size:1.12em}.md .mbloc{display:block;overflow-x:auto;overflow-y:hidden;margin:0 0 12px;padding:6px 0}
+.effz{--k:0;padding:10px 12px 12px;user-select:none;-webkit-user-select:none}
+.efhd{display:flex;align-items:baseline;justify-content:space-between;margin:0 3px 9px;font-size:12.5px;color:var(--muted)}
+.efhd .efv{font-size:14px}.efhd b{display:block;font-weight:600;color:var(--text);transition:color .4s,text-shadow .4s}
+.efhd b.in{animation:efMonte .38s cubic-bezier(.2,1.4,.4,1)}@keyframes efMonte{from{transform:translateY(75%);opacity:0}}
+.effz.max .efhd b{color:#f6e8ff;text-shadow:0 0 14px #c084fc}
+.efc{position:relative;height:52px;border-radius:26px;background:radial-gradient(120% 140% at 30% 50%,rgba(192,132,252,calc(var(--k) * .12)),transparent 70%),#111113;box-shadow:inset 0 0 0 1px rgba(255,255,255,calc(.07 + var(--k) * .08)),inset 0 2px 10px rgba(0,0,0,.6);cursor:grab;touch-action:none;outline:0;overflow:hidden;-webkit-tap-highlight-color:transparent;transition:box-shadow .4s}
+.efc.tire{cursor:grabbing}.efc:focus-visible{box-shadow:inset 0 0 0 2px var(--blue),inset 0 2px 10px rgba(0,0,0,.6)}
+.effz.max .efc{box-shadow:inset 0 0 0 1px rgba(192,132,252,.55),inset 0 2px 10px rgba(0,0,0,.6),0 0 28px -4px rgba(192,132,252,.5)}
+.efc canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.efd{color:var(--muted);font-size:12px;margin:8px 3px 0;min-height:1.3em}
+@media (min-width:821px){.menu:has(.effz){width:300px}}
+.logo.mlogo{width:18px;height:18px;border-radius:5px;margin-right:2px}.logo.mlogo img{padding:2px}
+.mmarque{display:inline-grid;place-items:center;width:18px;height:18px;flex:none;margin-right:2px;color:var(--text)}.mmarque svg{width:17px;height:17px;display:block}
 .pill{position:relative}
 .slash{position:absolute;left:0;right:0;top:calc(100% + 8px);z-index:4;display:none;max-height:300px;overflow:auto;background:#1f1f1f;border:1px solid #303030;border-radius:14px;padding:6px;box-shadow:0 12px 32px rgba(0,0,0,.6)}
 .slash.show{display:block}
@@ -1387,6 +1400,7 @@ async function loadModels(pid, fresh) {
   S.models[pid] = data;
   if ($('#menu.show[data-kind=model]')) drawModelMenu();
   $$('[data-label]').forEach(x => { x.textContent = modelBtnLabel(); });
+  $$('[data-mlogo]').forEach(x => put(x, logoModele()));
   return data;
 }
 
@@ -1742,6 +1756,24 @@ const effModel = k => {
   return p && !isCli(p.type) && d && d.models && d.models.length ? d.models[0].id : '';
 };
 function providerLabel() { const k = pick(), p = k && providerById(k.providerId); if (!p) return 'Aucun connecteur'; const plusieurs = S.providers.filter(x => x.type === p.type).length > 1 || p.machine; return plusieurs && p.type !== 'openai' ? [iaNom(p), h('small', { class: 'mach' }, machineNom(p))] : iaNom(p); }
+/* The logo of the model's maker beside its name: Claude for Claude models, ChatGPT for GPT, then Grok, Mistral; for
+   anything else (or Auto), the connector's own. */
+/* The marks of the two model makers, drawn inline: Claude in its orange, ChatGPT in the text colour of the theme. */
+const MARQUES = { 'claude-code': ['#d97757', 'm4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z'], openai: ['currentColor', 'M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z'] };
+MARQUES.codex = MARQUES.openai;
+function marque(cle) {
+  const [fill, chemin] = MARQUES[cle], ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), p = document.createElementNS(ns, 'path');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); p.setAttribute('d', chemin); p.setAttribute('fill', fill); svg.append(p);
+  return h('span', { class: 'mmarque' }, svg);
+}
+function logoModele() {
+  const k = pick(), p = k && providerById(k.providerId); if (!p) return null;
+  const t = `${k.model || ''} ${k.model ? pickLabel() : ''}`.toLowerCase();
+  const cle = /claude|opus|sonnet|haiku|fable|mythos/.test(t) ? 'claude-code' : /gpt|chatgpt|codex|\bo[1-9](-|\b)/.test(t) ? 'openai' : /grok/.test(t) ? 'xai' : /mistral|devstral|codestral|magistral|ministral/.test(t) ? 'mistral' : '';
+  const b = (cle && BRANDS.find(x => x.k === cle)) || brandOf(p);
+  if (b && MARQUES[b.k]) return marque(b.k);
+  return b ? logo(b, 'mlogo') : null;
+}
 function modelBtnLabel() { const k = pick(); return k && k.model ? pickLabel() : 'Auto'; }
 function drawModelMenu() {
   const k = pick() || {}, p = providerById(k.providerId);
@@ -1763,7 +1795,7 @@ function drawModelMenu() {
     } else rest = [...ms.filter(m => !m.family).map(leafItem),
       ...fams.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)).map(fam => { const fm = ms.filter(m => m.family === fam); return sub(null, h('span', {}, fam), h('div', { class: 'fly leaf' }, fm.map(leafItem)), fm.some(m => m.id === k.model), 'f:' + p.id + ':' + fam); })];
   }
-  put($('#menu'), auto, h('hr'), ...rest);
+  put($('#menu'), auto, h('hr'), ...rest, ...(avecEffort() ? [h('hr'), curseurEffort()] : []));
 }
 function openModelMenu(anchor, above) {
   const m = $('#menu'); if (m.classList.contains('show') && m.dataset.kind === 'model' && m.anchor === anchor) return closeMenu();
@@ -1844,6 +1876,116 @@ async function capture() {
   finally { if (flux) flux.getTracks().forEach(t => t.stop()); }
 }
 const effortDuFil = () => (S.cur ? S.cur.conv.effort || '' : S.draftEffort || '');
+/* Effort, under the model list: a « nebula » track. Up to the line, clouds of colour drift and stars stream toward
+   it, drawn into the light; tiny at Faible, a full starfield at Max. The stops ahead are small constellations (one star
+   more each). The line follows on a spring, the light blooms (the layer is drawn again small and stretched), a
+   change of level throws a spray of stars. Drag, tap, or arrow keys. Only animates while the menu is open. */
+function curseurEffort() {
+  const n = EFFORTS.length - 1, TAU = Math.PI * 2, R = (a, b) => a + Math.random() * (b - a), cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+  const ACC = [192, 132, 252], BL = [255, 255, 255], COL = [[255, 122, 217], [122, 162, 255], [192, 132, 252]];
+  const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${cl(a).toFixed(3)})`;
+  const CONST = [[[0, 0]], [[-.8, .7], [.8, -.7]], [[-1, .8], [.1, -1], [1, .7]], [[-1, -.9], [1, -.9], [-.9, 1], [1.1, .9]], [[0, -1.4], [1.3, -.4], [.8, 1.2], [-.8, 1.2], [-1.3, -.4], [0, 0]]];
+  const val = h('b', {}), desc = h('div', { class: 'efd' }), cv = h('canvas', { 'aria-hidden': 'true' });
+  const piste = h('div', { class: 'efc', role: 'slider', tabindex: '0', 'aria-label': 'Effort', 'aria-valuemin': '0', 'aria-valuemax': String(n) }, cv);
+  const el = h('div', { class: 'effz' }, h('div', { class: 'efhd' }, h('span', {}, 'Effort'), h('span', { class: 'efv' }, val)), piste, desc);
+  const M = cv.getContext('2d'), toile = () => document.createElement('canvas');
+  const lay = toile(), L = lay.getContext('2d'), sm = toile(), S = sm.getContext('2d'), ti = toile(), T = ti.getContext('2d');
+  const calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let cour = Math.max(0, EFFORTS.findIndex(x => x[0] === effortDuFil())), niv = -1, u = cour / n, cible = u, v = 0, tire = false;
+  let w = 0, ht = 0, d = 1, flash = 0, vel = 0, px = null, boucle = 0, kAff = -1;
+  const gerbe = [];
+  const nuages = Array.from({ length: 18 }, () => ({ u: R(0, 1), y: R(-.28, .28), r: R(.45, 1.2), c: Math.random() * 3 | 0, ph: R(0, TAU), sp: R(.5, 1.5) }));
+  const etoiles = Array.from({ length: 170 }, () => ({ u: R(0, 1), y: R(-.46, .46), z: R(.2, 1), ph: R(0, TAU) }));
+  const lueur = (c, x, y, r, col, a) => { if (r <= 0 || a <= 0) return; const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, rgba(col, a)); g.addColorStop(1, rgba(col, 0)); c.fillStyle = g; c.fillRect(x - r, y - r, 2 * r, 2 * r); };
+  const etoile = (c, x, y, r, col, a) => { c.fillStyle = rgba(col, a); c.beginPath(); c.moveTo(x, y - r); c.quadraticCurveTo(x, y, x + r, y); c.quadraticCurveTo(x, y, x, y + r); c.quadraticCurveTo(x, y, x - r, y); c.quadraticCurveTo(x, y, x, y - r); c.fill(); };
+  const ajuster = () => {
+    const r = cv.getBoundingClientRect(); d = window.devicePixelRatio || 1; w = r.width; ht = r.height; if (!w) return;
+    cv.width = lay.width = Math.round(w * d); cv.height = lay.height = Math.round(ht * d);
+    sm.width = Math.max(1, Math.round(w / 4)); sm.height = Math.max(1, Math.round(ht / 4)); ti.width = Math.max(1, Math.round(w / 10)); ti.height = Math.max(1, Math.round(ht / 10));
+  };
+  const niveau = x => cl(Math.round(x * n), 0, n);
+  const synchro = () => {
+    const l = niveau(cible); if (l === niv) return; const premier = niv < 0; niv = l;
+    val.textContent = EFFORTS[l][1]; desc.textContent = EFFORTS[l][2];
+    if (!premier) { val.classList.remove('in'); void val.offsetWidth; val.classList.add('in'); flash = 1; gerbe.boum = true; try { navigator.vibrate && navigator.vibrate(l === n ? [10, 30, 14] : 8); } catch {} }
+    piste.setAttribute('aria-valuenow', String(l)); piste.setAttribute('aria-valuetext', EFFORTS[l][1] + ' : ' + EFFORTS[l][2]);
+    el.classList.toggle('max', l === n);
+  };
+  function image(ms) {
+    boucle = 0;
+    if (!el.isConnected) return;
+    const rw = cv.getBoundingClientRect().width; if (!rw) { w = 0; return; }
+    if (rw !== w || Math.round(rw * (window.devicePixelRatio || 1)) !== cv.width) ajuster();
+    // the line, on a spring (stiffer while dragged)
+    const k0 = tire ? .3 : .12, am = tire ? .6 : .75;
+    if (calme) { u = cible; v = 0; } else { v = (v + (cible - u) * k0) * am; u += v; if (Math.abs(v) < 1e-4 && Math.abs(cible - u) < 1e-4) { u = cible; v = 0; } }
+    flash *= .9; synchro();
+    const t = calme ? 0 : ms / 1000, pad = ht * .42, iw = w - 2 * pad, xT = pad + cl(u, 0, 1.04) * iw, cy = ht / 2;
+    const q = cl((u - .2) / .8, 0, 1.05), e = .08 + .92 * Math.pow(q, 1.5), vis = cl(u / .2), av = Math.abs(vel);
+    if (Math.abs(e * vis - kAff) > .01) { kAff = e * vis; el.style.setProperty('--k', kAff.toFixed(2)); }
+    if (px == null) px = xT; vel = calme ? 0 : vel * .75 + (xT - px) * .25; px = xT;
+    const x0 = pad * .3, span = Math.max(xT - x0, 1);
+    // background: the stops ahead, and the tinted part
+    M.setTransform(1, 0, 0, 1, 0, 0); M.globalCompositeOperation = 'source-over'; M.globalAlpha = 1; M.clearRect(0, 0, cv.width, cv.height); M.setTransform(d, 0, 0, d, 0, 0);
+    const pas = ht * .055;
+    for (let i = 1; i <= n; i++) {
+      const x = pad + i / n * iw; if (x < xT + 8) continue;
+      CONST[i - 1].forEach(([dx, dy], j) => { M.fillStyle = `rgba(255,255,255,${(.34 + .22 * Math.sin(t * 2.2 + i * 1.3 + j * 1.7)).toFixed(3)})`; M.beginPath(); M.arc(x + dx * pas, cy + dy * pas, 1.2, 0, TAU); M.fill(); });
+    }
+    if (vis > 0) { const g = M.createLinearGradient(0, 0, xT, 0); g.addColorStop(0, rgba(ACC, 0)); g.addColorStop(.6, rgba(ACC, (.03 + .06 * e) * vis)); g.addColorStop(1, rgba(ACC, (.08 + .22 * e) * vis)); M.fillStyle = g; M.fillRect(0, 0, xT, ht); }
+    // the nebula layer
+    L.setTransform(1, 0, 0, 1, 0, 0); L.globalCompositeOperation = 'source-over'; L.globalAlpha = 1; L.clearRect(0, 0, lay.width, lay.height); L.setTransform(d, 0, 0, d, 0, 0);
+    if (vis > 0) {
+      L.save(); L.beginPath(); L.rect(0, 0, xT + 1, ht); L.clip(); L.globalCompositeOperation = 'lighter'; L.globalAlpha = vis;
+      const nc = Math.round(2 + 16 * e);
+      for (let i = 0; i < nc; i++) {
+        const c = nuages[i], f = (c.u + t * .012 * c.sp) % 1, x = x0 + f * span, y = cy + c.y * ht + Math.sin(t * .6 + c.ph) * ht * .06;
+        lueur(L, x, y, ht * c.r * (.3 + .75 * e), COL[c.c], (.06 + .08 * e) * Math.sin(Math.PI * f));
+      }
+      const ne = Math.round(6 + 164 * e); L.lineCap = 'round';
+      for (let i = 0; i < ne; i++) {
+        const st = etoiles[i]; if (!calme) st.u = (st.u + .0003 * (1 + 3 * e) * st.z + av * .0004 * st.z) % 1;
+        const x = x0 + st.u * span, y = cy + st.y * ht * (1 - .85 * st.u ** 3), tw = .55 + .45 * Math.sin(t * (1.5 + st.z * 2) + st.ph), a = Math.min(st.u * 6, 1) * tw, r = (.4 + st.z * 1.1) * (.7 + .6 * e);
+        if (av > 1.5) { L.strokeStyle = rgba(BL, a * .6); L.lineWidth = r; L.beginPath(); L.moveTo(x - av * st.z * 2.5, y); L.lineTo(x, y); L.stroke(); }
+        L.fillStyle = rgba(BL, a); L.beginPath(); L.arc(x, y, r, 0, TAU); L.fill();
+        if (st.z > .93 && e > .25) etoile(L, x, y, Math.min(6, r * (2.2 + 2.8 * e)) * tw, BL, a * .8);
+      }
+      L.restore();
+    }
+    // the light of the line
+    L.globalCompositeOperation = 'lighter'; L.globalAlpha = 1;
+    const lum = .35 + .65 * vis, Rh = ht * (.28 + .65 * e) * (1 + flash * .4), sx = 1 + Math.min(av * .05, .8);
+    L.save(); L.translate(xT, cy); L.scale(sx, 1); lueur(L, 0, 0, Rh, ACC, (.28 + .2 * e) * lum); L.restore();
+    lueur(L, xT, cy, ht * (.12 + .07 * e), BL, .85 * lum);
+    const LL = ht * (.15 + 2.2 * e) * vis, lg = L.createLinearGradient(xT, 0, xT + LL + 1, 0); lg.addColorStop(0, rgba(BL, .35 + .45 * e)); lg.addColorStop(1, rgba(BL, 0)); L.fillStyle = lg; L.fillRect(xT, cy - .6, LL, 1.2);
+    if (e > .55) { const vg = L.createLinearGradient(0, 0, 0, ht), va = (e - .55) * .9; vg.addColorStop(0, rgba(BL, 0)); vg.addColorStop(.5, rgba(BL, va * .6)); vg.addColorStop(1, rgba(BL, 0)); L.fillStyle = vg; L.fillRect(xT - .6, 0, 1.2, ht); }
+    if (niv === n && !calme) { L.strokeStyle = rgba(ACC, .35); L.lineWidth = 1.2; L.beginPath(); L.arc(xT, cy, ht * (.3 + .08 * Math.sin(t * 3)), 0, TAU); L.stroke(); }
+    if (gerbe.boum) { gerbe.boum = false; if (!calme) { const nb = 8 + Math.round(14 * e); for (let i = 0; i < nb; i++) { const a = i / nb * TAU, sp = R(1.5, 3.8) * (.6 + .6 * e); gerbe.push({ x: xT, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * .6, l: 1 }); } } }
+    for (let i = gerbe.length - 1; i >= 0; i--) { const b = gerbe[i]; b.x += b.vx; b.y += b.vy; b.vx *= .92; b.vy *= .92; b.l -= .035; if (b.l <= 0) { gerbe.splice(i, 1); continue; } etoile(L, b.x, b.y, 3.5 * b.l, ACC, b.l); }
+    // bloom: the layer drawn small then stretched gives a soft halo
+    S.clearRect(0, 0, sm.width, sm.height); S.drawImage(lay, 0, 0, sm.width, sm.height); T.clearRect(0, 0, ti.width, ti.height); T.drawImage(sm, 0, 0, ti.width, ti.height);
+    M.setTransform(1, 0, 0, 1, 0, 0); M.globalCompositeOperation = 'lighter';
+    const b = (.28 + .3 * e) * lum + flash * .35;
+    M.globalAlpha = Math.min(1, b * .85); M.drawImage(sm, 0, 0, cv.width, cv.height); M.globalAlpha = Math.min(1, b * .7); M.drawImage(ti, 0, 0, cv.width, cv.height);
+    M.globalAlpha = 1; M.drawImage(lay, 0, 0);
+    // the line itself, sharp, leaning with the speed
+    M.globalCompositeOperation = 'source-over'; M.setTransform(d, 0, 0, d, 0, 0);
+    const bh = ht * (.36 + .18 * e); M.save(); M.translate(xT, cy); M.rotate(cl(vel * .035, -.35, .35));
+    M.fillStyle = niv === 0 ? 'rgba(255,255,255,.6)' : '#fff'; M.beginPath(); M.roundRect ? M.roundRect(-2, -bh / 2, 4, bh, 2) : M.rect(-2, -bh / 2, 4, bh); M.fill(); M.restore();
+    if (!calme) lancer();
+  }
+  const lancer = () => { if (!boucle) boucle = requestAnimationFrame(image); };
+  const valider = l => { l = cl(l, 0, n); cible = l / n; lancer(); if (l === cour) return; cour = l; regler('effort', EFFORTS[l][0]); };
+  const depuisX = x => { const r = piste.getBoundingClientRect(), pad = r.height * .42; return cl((x - r.left - pad) / Math.max(1, r.width - 2 * pad)); };
+  piste.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); piste.focus(); try { piste.setPointerCapture(e.pointerId); } catch {} tire = true; piste.classList.add('tire'); cible = depuisX(e.clientX); lancer(); });
+  piste.addEventListener('pointermove', e => { if (tire) { cible = depuisX(e.clientX); lancer(); } });
+  const fin = () => { if (!tire) return; tire = false; piste.classList.remove('tire'); valider(niveau(cible)); };
+  piste.addEventListener('pointerup', fin); piste.addEventListener('pointercancel', fin);
+  el.addEventListener('click', e => e.stopPropagation());
+  piste.addEventListener('keydown', e => { const k = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key]; if (k) { e.preventDefault(); e.stopPropagation(); valider(cour + k); } else if (e.key === 'Home') { e.preventDefault(); valider(0); } else if (e.key === 'End') { e.preventDefault(); valider(n); } });
+  synchro(); lancer();
+  return el;
+}
 const avecEffort = () => { const k = pick(), p = k && providerById(k.providerId); return !!p && (p.type === 'claude-code' || p.type === 'codex'); };
 function plusPage(vue) {
   const k = pick(), p = k && providerById(k.providerId), mcps = ((p && p.mcpIds) || []).map(id => S.mcps.find(m => m.id === id)).filter(Boolean);
@@ -1851,11 +1993,6 @@ function plusPage(vue) {
   const coche = (actif, lead, libelle, detail, bascule) => h('button', { class: 'item', type: 'button', onclick: e => { e.stopPropagation(); rester(bascule); } }, lead, h('span', {}, libelle, detail && h('small', {}, detail)), actif && icon('check', 'check'));
   const entete = titre => h('div', { class: 'phead' }, h('button', { class: 'pback', type: 'button', 'aria-label': 'Retour', onclick: e => { e.stopPropagation(); openAgentMenu($('[data-plus]'), true, ''); } }, icon('left')), h('b', {}, titre));
   const gerer = (texte, vue2) => h('button', { class: 'item sub2', type: 'button', onclick: () => { closeMenu(); go(vue2); } }, texte);
-  if (vue === 'effort') {
-    const e = effortDuFil();
-    return [entete('Effort'), ...EFFORTS.map(([v, l, d]) => coche(e === v, null, l, d, () => regler('effort', v))),
-      h('div', { class: 'pnote' }, 'Plus d’effort : des réponses plus approfondies, mais plus lentes et plus de jetons consommés. Gardé pour la conversation et son projet.')];
-  }
   if (vue === 'style') {
     const st = styleDuFil();
     return [entete('Style des réponses'), ...STYLES.map(([v, l, d]) => coche(st === v, null, l, d, () => regler('style', v))),
@@ -1916,7 +2053,6 @@ function plusPage(vue) {
     !S.cur && coche(!!S.draftIncognito, icon('ghost'), 'Incognito', 'Sans historique ni mémoire', () => regler('incognito', !S.draftIncognito)),
     h('hr'),
     ligne('text', 'Style', st[1], 'style'),
-    avecEffort() && ligne('gauge', 'Effort', e[1], 'effort'),
     ligne('box', 'Skills', sk.length ? `${sk.length} actif${sk.length > 1 ? 's' : ''}` : 'Aucun', 'skills'),
     (mcps.length > 0 || isAdmin()) && ligne('tool', 'Connecteurs', mcps.length ? `${mc.length} sur ${mcps.length}` : 'Ajouter', 'mcp'),
     ligne('user', 'Agent', cur ? cur.name : 'Sans agent', 'agent'),
@@ -1996,7 +2132,7 @@ function slashCommands() {
     { n: 'nouveau', d: 'Démarrer un nouveau chat', run: () => newChat() },
     { n: 'modele', d: 'Choisir le modèle', run: () => openModelMenu($('#modelBtn'), false) },
     { n: 'agent', d: 'Répondre avec un agent', run: () => openAgentMenu($('[data-plus]'), true, 'agent') },
-    avecEffort() && { n: 'effort', d: 'Effort de réflexion de l’IA', run: () => openAgentMenu($('[data-plus]'), true, 'effort') },
+    avecEffort() && { n: 'effort', d: 'Effort de réflexion de l’IA', run: () => openModelMenu($('[data-pick]') || $('#modelBtn'), true) },
     conv && { n: 'renommer', d: 'Renommer cette conversation', run: () => { S.renaming = conv.id; if (S.folded !== mobile()) fold(); renderSide(); } },
     conv && { n: 'archiver', d: conv.archived ? 'Sortir cette conversation des archives' : 'Archiver cette conversation', run: () => patch({ archived: !conv.archived }) },
     conv && { n: 'exporter', d: 'Télécharger cette conversation en Markdown', run: () => exportConv() },
@@ -2919,7 +3055,7 @@ function renderMain() {
     h('button', { class: 'rb', type: 'button', 'data-plus': true, title: 'Joindre un fichier, choisir un agent', 'aria-label': 'Joindre un fichier ou choisir un agent', onclick: e => openAgentMenu(e.currentTarget) }, icon('plus')),
     input,
     Dictee && prov && h('button', { class: 'rb mic' + (dictee ? ' on' : ''), type: 'button', 'data-mic': true, title: 'Dicter', 'aria-label': 'Dicter le message', onclick: e => dicter(e.currentTarget) }, icon('mic')),
-    prov && h('button', { class: 'agent', type: 'button', 'data-pick': true, title: 'Choisir le modèle', onclick: e => openModelMenu(e.currentTarget, true) }, h('span', { 'data-label': true }, modelBtnLabel()), icon('down', 'chev')),
+    prov && h('button', { class: 'agent', type: 'button', 'data-pick': true, title: 'Choisir le modèle', onclick: e => openModelMenu(e.currentTarget, true) }, h('span', { 'data-mlogo': true, style: 'display:contents' }, logoModele()), h('span', { 'data-label': true }, modelBtnLabel()), icon('down', 'chev')),
     busy && h('button', { class: 'rb send', type: 'button', title: 'Arrêter la réponse', 'aria-label': 'Arrêter la réponse', onclick: () => api('POST', `/api/conversations/${S.live.convId}/stop`).catch(e => toast(e.message)) }, icon('stop')),
     h('button', { class: 'rb send', type: 'button', 'data-send': true, title: busy ? 'Envoyer (en attente)' : 'Envoyer', 'aria-label': 'Envoyer', disabled: !prov, onclick: () => (vocalPossible() ? vxOuvrir() : submit()) }, icon('up')));
   const chatNode = () => h('div', { class: 'chat', id: 'chat', onscroll: e => { const sc = e.target, d = sc.scrollHeight - sc.scrollTop - sc.clientHeight; if (d < 8) S.colle = true; else if (d > 60 || Date.now() - (S.geste || 0) < 700) S.colle = false; },

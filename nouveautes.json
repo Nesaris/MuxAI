@@ -6,6 +6,8 @@
       "Skill folders: put each skill in a folder of your own (the folder icon in Skills), rename a folder in one go; the + menu of a conversation shows the same folders.",
       "Ask the AI: « sort my skills by theme » and it puts every skill in a folder; « install this skill » with a link and MuxAI installs it.",
       "Install from any link: a skills.sh page, an article or a site showing « npx skills add … », a GitHub file or folder, a SKILL.md or a .zip: MuxAI finds the skill on the page.",
+      "Effort lives under the model list now: tap the model and slide the effort through a nebula, a few stars at Faible, a full starfield streaming into the light at Max; each stop ahead is a small constellation.",
+      "The model maker’s logo shows next to the model name: the Claude mark in its orange, the ChatGPT mark in the colour of the theme.",
       "Fixed: the AIs without a shell (Ollama, API) could not open most web pages with their open_url tool; public sites open again."
     ]
   },
