@@ -5,7 +5,8 @@
     "points": [
       "Codex models are grouped by line in the model menu: Sol, Luna, Astra, then Terra, each in Codex order.",
       "Codex on a linked device: Connectors and the model menu show when it is not signed in, and Connectors → Sign in links it to your ChatGPT account with a one-time code, from any browser.",
-      "A chat sent to a Codex that is not signed in now says so clearly, with where to sign it in."
+      "A chat sent to a Codex that is not signed in now says so clearly, with where to sign it in.",
+      "A questions form written by Claude or Codex on a linked device right before it waits for you is no longer missed: the wait gives that text a few seconds to arrive."
     ]
   },
   {

@@ -1948,6 +1948,7 @@ function livrerAttente(conv, item) {
    (« Dis « deploy » pour publier »), or a decision pending in this conversation (a publication, agents). Without one,
    the AI would wait on a reply that asks nothing, and the user would see « waiting » with nothing to answer. */
 const DEMANDE_RE = /\?|[¿？]|\b(dis|dites|réponds|répondez|confirme|confirmez|valide|validez|choisis|choisissez|tell me|let me know|reply|confirm|choose|say|dime|sag|diz|dimmi)\b/i;
+const ATTENTE_TEXTE_MS = Number(process.env.MUXAI_WAIT_TEXT_MS) || 6000;   // how long a wait call waits for the question text to land
 function aQuelqueChoseADemander(conv, run) {
   const t = String(run.text || ''), i = Math.max(t.lastIndexOf('```reponse\n'), t.lastIndexOf('~~~~reponse\n'));
   const depuis = i >= 0 ? t.slice(i).replace(/^(```|~~~~)reponse\n[\s\S]*?\n\1\n/, '') : t;
@@ -1956,8 +1957,11 @@ function aQuelqueChoseADemander(conv, run) {
   if (DEMANDE_RE.test(prose.slice(-500))) return true;
   return db.validations.some(v => v.action && v.action.convId === conv.id && statutDe(v) === 'attente');
 }
-function attendreReponse(conv, run) {
+async function attendreReponse(conv, run) {
   if (run.attend) finAttente(run, null);
+  // On a linked device the reply text comes in batches: the wait call can arrive before the question written just
+  // above it. Give that text a few seconds to land before deciding the reply asks nothing.
+  for (let i = 0; i < ATTENTE_TEXTE_MS / 200 && !aQuelqueChoseADemander(conv, run) && runs.get(conv.id) === run; i++) await new Promise(r => setTimeout(r, 200));
   // Something typed while the AI was still writing its question: it is the answer.
   const i = (conv.file || []).findIndex(f => !(f.pieces || []).length && f.source !== 'telegram');
   if (i >= 0) { const [f] = conv.file.splice(i, 1); save(); const bloc = blocReponse(f.texte); run.text += bloc; envoiRun(run, { t: 'delta', text: bloc }); return Promise.resolve({ answer: f.texte, note: 'This is the user\'s answer. Go on with your task in this same reply.' }); }

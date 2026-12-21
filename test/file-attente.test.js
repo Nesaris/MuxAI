@@ -50,7 +50,7 @@ const jobDe = texte => poste.jobs.find(j => j.cmd === 'claude' && (j.input || ''
 before(async () => {
   await new Promise(r => tg.listen(0, '127.0.0.1', r));
   const port = await new Promise(r => { const x = require('node:net').createServer().listen(0, '127.0.0.1', () => { const n = x.address().port; x.close(() => r(n)); }); });
-  proc = spawn(process.execPath, [path.join(racine, 'server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', MUXAI_DATA: fs.mkdtempSync(path.join(os.tmpdir(), 'muxai-file-')),
+  proc = spawn(process.execPath, [path.join(racine, 'server.js')], { env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', MUXAI_DATA: fs.mkdtempSync(path.join(os.tmpdir(), 'muxai-file-')), MUXAI_WAIT_TEXT_MS: '1500',
     MUXAI_ATTENTE_MS: '1500', TELEGRAM_BOT_TOKEN: BOT, MUXAI_TELEGRAM_API: `http://127.0.0.1:${tg.address().port}`, MUXAI_HUB_TOKEN: HUB }, stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise((ok, ko) => { let s = ''; proc.stdout.on('data', d => { s += d; if (s.includes('écoute')) setTimeout(ok, 150); }); proc.on('exit', c => ko(new Error('arrêt ' + c))); });
   base = 'http://127.0.0.1:' + port;
@@ -164,9 +164,12 @@ test('l’IA attend la réponse dans son message : le formulaire ou un message t
   const rien = await attendreUser(job);
   assert.equal(rien.stopped, true); assert.match(rien.note, /asks the user nothing/);
   assert.ok(!(await etat(conv)).head.attente, 'rien n’est affiché « en attente »');
-  // A new question: no answer in time, the AI is told to wait again.
+  // A new question whose text lands after the wait call (the device sends its output in batches): still a question,
+  // no answer in time, the AI is told to wait again.
+  const tard = attendreUser(job);
+  await new Promise(r => setTimeout(r, 400));
   await ecrit(job, 'Je garde le thème sombre ?');
-  assert.equal((await attendreUser(job)).waiting, true);
+  assert.equal((await tard).waiting, true, 'the question written just before the wait call is seen');
   // The reply ends while it waits: the wait is released.
   const w2 = attendreUser(job);
   assert.ok(await attendre(async () => (await etat(conv)).head.attente));
