@@ -248,6 +248,10 @@ test('comptes gérés par le Hub : son jeton seul, premier compte administrateur
   // Sans jeton, ou avec un autre : rien.
   assert.equal((await req(s, 'GET', '/api/hub/comptes')).code, 401);
   assert.equal((await hub('GET', '/api/hub/comptes', undefined, 'mauvais-jeton-de-trente-caracteres')).code, 401);
+  const notice = { instance: 'i_demo', version: '1.2.3', hub: 'https://hub.example.org' };
+  assert.equal((await req(s, 'POST', '/api/hub/update', { corps: notice })).code, 401);
+  assert.equal((await hub('POST', '/api/hub/update', notice)).code, 200);
+  assert.equal((await req(s, 'GET', '/api/update')).code, 401);
   // Le premier compte créé par le Hub est administrateur, même demandé « user », et ferme l'installation.
   const premier = await hub('POST', '/api/hub/comptes', { username: 'chef', password: MDP, role: 'user' });
   assert.equal(premier.code, 200, premier.texte);
@@ -255,6 +259,8 @@ test('comptes gérés par le Hub : son jeton seul, premier compte administrateur
   assert.equal((await req(s, 'GET', '/api/boot')).json.setup, false);
   assert.equal((await req(s, 'POST', '/api/auth/register', { corps: { name: 'intrus', password: MDP, setupToken: 'jeton-d-essai' } })).code, 403);
   assert.equal((await req(s, 'POST', '/api/auth/login', { corps: { name: 'chef', password: MDP } })).code, 200);
+  const ownerSession = (await req(s, 'POST', '/api/auth/login', { corps: { name: 'chef', password: MDP } })).cookie;
+  assert.equal((await req(s, 'GET', '/api/update', { cookie: ownerSession })).json.update.version, notice.version);
   // Un second compte, puis les garde-fous.
   const second = (await hub('POST', '/api/hub/comptes', { username: 'membre', password: MDP2, role: 'user' })).json;
   assert.equal(second.role, 'user'); assert.equal(second.protege, false);
@@ -265,6 +271,9 @@ test('comptes gérés par le Hub : son jeton seul, premier compte administrateur
   assert.equal((await hub('PATCH', '/api/hub/comptes/' + second.id, { role: 'root' })).code, 400);
   // Mot de passe changé par le Hub : l'ancien ne marche plus, les sessions tombent.
   const sess = (await req(s, 'POST', '/api/auth/login', { corps: { name: 'membre', password: MDP2 } })).cookie;
+  assert.equal((await req(s, 'GET', '/api/update', { cookie: sess })).code, 403);
+  assert.equal((await hub('POST', '/api/hub/update', { clear: true })).code, 200);
+  assert.equal((await req(s, 'GET', '/api/update', { cookie: ownerSession })).json.update, null);
   assert.equal((await hub('POST', '/api/hub/comptes/' + second.id + '/motdepasse', { password: MDP3 })).code, 200);
   assert.equal((await req(s, 'GET', '/api/conversations', { cookie: sess })).code, 401);
   assert.equal((await req(s, 'POST', '/api/auth/login', { corps: { name: 'membre', password: MDP3 } })).code, 200);

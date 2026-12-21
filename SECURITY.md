@@ -440,3 +440,7 @@ No control changes status. Layout and drawing of the effort slider only (interfa
 - Interface only. The maker marks no longer inherit the global icon stroke. The effort slider of a new chat is the same component as in the model menu, placed in the input bar; it still only stores the draft effort sent with the first message.
 - The AI menu lists Claude Code and Codex connectors that run on the MuxAI server as disabled entries for administrators. They stay limited to internal tasks (titles): the server still refuses any chat run on them. No route, permission or CSP change.
 - Codex model list: for a Codex connector on a linked device without a hand-written list, the server asks the device to run `codex debug models` (fixed arguments, through the existing job channel and the device's command allow-list) and keeps only the slug and display name of visible models, at most 60, output capped at 8 MB, 30 s timeout. The server never runs it for itself.
+
+## 0.41.1 · Service update notices
+
+Only the configured Hub can send an update notice. A signed-in administrator can read it. Notices expire after three minutes without renewal. The link opens the Hub for confirmation and contains no credentials.

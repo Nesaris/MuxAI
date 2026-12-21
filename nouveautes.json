@@ -1,5 +1,10 @@
 [
   {
+    "version": "0.41.1",
+    "date": "2026-12-21",
+    "points": ["When the Hub has an update, open it from the top bar or choose Later. The update stays available in Settings."]
+  },
+  {
     "version": "0.41.0",
     "date": "2026-12-21",
     "points": [

@@ -681,6 +681,30 @@ code.inl{font:13px var(--mono);background:#1a1a1a;border-radius:5px;padding:2px 
 @keyframes vClign{50%{opacity:.35}}
 @media (prefers-reduced-motion:reduce){.viz *,.viz-att *{animation:none!important;transition:none!important}}
 @media (max-width:640px){.vc-g{grid-template-columns:repeat(2,minmax(0,1fr))}.vc-v{font-size:21px}.viz{padding:12px}}
+.update-notice[hidden]{display:none!important}
+.update-notice{
+  --up-fg:var(--ink,#f5f7fc);--up-bg:var(--wash,#202942);--up-accent:var(--accent,#adceff);
+  display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 18px;flex:none;
+  padding:9px 16px;box-sizing:border-box;min-width:0;background:var(--up-bg);color:var(--up-fg);
+  font:500 13px/1.35 system-ui,sans-serif;border-bottom:1px solid color-mix(in srgb,var(--up-accent) 24%,transparent)
+}
+.update-notice.update-settings{justify-content:space-between;margin:0 0 16px;border:1px solid color-mix(in srgb,var(--up-accent) 32%,transparent);border-radius:12px;padding:14px 16px}
+.update-notice .update-info,.update-notice .update-actions{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 10px;overflow-wrap:anywhere;min-width:0}
+.update-notice .update-info strong{font-weight:650}
+.update-notice .update-info span{font-size:12px;color:var(--up-accent);font-weight:600}
+.update-notice .update-apply,.update-notice .update-later{
+  display:inline-flex;align-items:center;justify-content:center;width:auto;min-height:34px;
+  margin:0;padding:6px 12px;box-sizing:border-box;border:0;border-radius:8px;
+  cursor:pointer;font:600 13px/1.3 system-ui,sans-serif;letter-spacing:normal;text-transform:none;
+  text-decoration:none;color:var(--up-bg);background:var(--up-fg)
+}
+.update-notice .update-later{color:inherit;background:transparent}
+.update-notice .update-apply:hover,.update-notice .update-later:hover{text-decoration:underline;text-underline-offset:3px}
+.update-notice :is(a,button):focus-visible{outline:2px solid var(--up-accent);outline-offset:2px}
+@media(max-width:600px){.update-notice,.update-notice.update-settings{padding:9px 10px;justify-content:center;gap:6px 12px}}
+#root:has(> .update-bar){display:flex;flex-direction:column}
+#root > #app{flex:1;min-height:0}
+#root:has(.update-settings:not([hidden])) > .update-bar{display:none}
 </style>
 </head>
 <body>
@@ -1520,7 +1544,96 @@ function renderAuth() {
 }
 
 /* ───────── Structure ───────── */
+function updateNotice(endpoint, user = '') {
+  const labels = {
+    en: ['Update available', 'Update', 'Later', 'Open in Hub to confirm', 'New build'],
+    fr: ['Mise à jour disponible', 'Mettre à jour', 'Plus tard', 'Ouvrir dans le Hub pour confirmer', 'Nouvelle image'],
+    es: ['Actualización disponible', 'Actualizar', 'Más tarde', 'Abrir en Hub para confirmar', 'Nueva imagen'],
+    de: ['Update verfügbar', 'Aktualisieren', 'Später', 'Zur Bestätigung im Hub öffnen', 'Neues Image'],
+    pt: ['Atualização disponível', 'Atualizar', 'Mais tarde', 'Abrir no Hub para confirmar', 'Nova imagem'],
+    it: ['Aggiornamento disponibile', 'Aggiorna', 'Più tardi', 'Apri in Hub per confermare', 'Nuova immagine'],
+  };
+  const make = (tag, cls, text) => {
+    const node = document.createElement(tag);
+    node.className = cls;
+    if (text) node.textContent = text;
+    return node;
+  };
+  const bar = make('div', 'update-notice update-bar');
+  const settings = make('div', 'update-notice update-settings');
+  bar.setAttribute('role', 'status');
+  bar.hidden = settings.hidden = true;
+  let active, last, key, deferred, stamp, busy = false, expires;
+  const render = () => {
+    const lang = document.documentElement.lang.split('-')[0];
+    const signature = JSON.stringify([lang, active]);
+    if (last !== signature) {
+      last = signature;
+      bar.replaceChildren();
+      settings.replaceChildren();
+      if (active) {
+        const [title, update, later, confirm, image] = labels[lang] || labels.en;
+        const url = new URL(active.hub);
+        // Without a published Hub name, the host ports share one machine.
+        if (url.hostname === 'hub') url.hostname = location.hostname;
+        url.hash = 'update/' + active.instance;
+        key = 'hub:later:' + user + ':' + active.instance;
+        stamp = JSON.stringify([active.version, active.image, active.replacement]);
+        try { deferred = localStorage.getItem(key); } catch { /* memory only */ }
+        for (const host of [bar, settings]) {
+          const info = make('div', 'update-info');
+          info.append(make('strong', '', title), make('span', '', [active.replacement, 'v' + active.version, active.image && image].filter(Boolean).join(' · ')));
+          const link = make('a', 'update-apply', update);
+          Object.assign(link, { href: url.href, target: '_blank', rel: 'noopener noreferrer', title: confirm });
+          const actions = make('div', 'update-actions');
+          actions.append(link);
+          if (host === bar) {
+            const button = make('button', 'update-later', later);
+            button.type = 'button';
+            button.onclick = () => {
+              deferred = stamp;
+              try { localStorage.setItem(key, stamp); } catch { /* memory only */ }
+              render();
+            };
+            actions.append(button);
+          }
+          host.append(info, actions);
+        }
+      }
+    }
+    settings.hidden = !active;
+    bar.hidden = !active || deferred === stamp;
+  };
+  async function check() {
+    if (busy || document.hidden) return;
+    busy = true;
+    try {
+      const r = await fetch(endpoint, { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(8000) });
+      if (!r.ok && ![401, 403, 404].includes(r.status)) return;
+      active = r.ok ? (await r.json()).update : null;
+      clearTimeout(expires);
+      if (active) expires = setTimeout(() => { active = null; render(); }, 180000);
+      render();
+    } catch { /* temporary outage: let the previous hint expire */ }
+    finally { busy = false; }
+  }
+  const timer = setInterval(check, 60000);
+  const sync = e => { if (e.key === key) { deferred = e.newValue; render(); } };
+  const lang = new MutationObserver(render);
+  lang.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+  document.addEventListener('visibilitychange', check);
+  window.addEventListener('storage', sync);
+  check();
+  return { bar, settings, stop() {
+    clearInterval(timer); clearTimeout(expires); lang.disconnect();
+    document.removeEventListener('visibilitychange', check);
+    window.removeEventListener('storage', sync);
+    bar.remove(); settings.remove();
+  } };
+}
+let updates;
 function render() {
+  updates?.stop(); updates = null;
   if (!S.me) return renderAuth();
   // Signed in from the Telegram mini app: back to it (one fixed destination, never an address taken from the URL).
   if (new URLSearchParams(location.search).get('retour') === 'miniapp') return location.replace('/miniapp');
@@ -1533,6 +1646,10 @@ function render() {
   suivreValidations();
   if (fuseauIci()) api('POST', '/api/fuseau', { tz: fuseauIci() }).catch(() => {});
   put($('#root'), h('div', { id: 'app', class: S.folded ? 'closed' : '' }, h('aside', { id: 'side' }), h('div', { class: 'shade', onclick: fold }), h('main', { id: 'main' })));
+  if (isAdmin() && S.hub) {
+    updates = updateNotice('/api/update', S.me.id);
+    $('#root').prepend(updates.bar);
+  }
   renderSide(); renderMain();
 }
 /* Approvals waiting for the owner: the count in the menu, refreshed every 20 s while the page is visible. */
@@ -4575,7 +4692,7 @@ const pages = {
     ], {}, { submit: 'Créer le compte', onCancel: back('settings'), onSubmit: async v => { await api('POST', '/api/users', v); await saved('settings'); } })];
     const ok = h('span', { class: 'okmsg' }), users = h('div', {}, h('div', { class: 'none' }, 'Chargement…'));
     if (isAdmin()) api('GET', '/api/users').then(l => put(users, ...l.map(u => row(h('span', { class: 'av' }, u.name.slice(0, 2)), u.name, u.role === 'admin' ? 'Administrateur' : 'Utilisateur', u.id !== S.me.id && del('Supprimer le compte et ses données', '/api/users/' + u.id, 'settings'))))).catch(e => { users.textContent = e.message; });
-    return [head('Réglages'), h('p', {}, `Connecté en tant que ${S.me.name}.`),
+    return [head('Réglages'), updates?.settings, h('p', {}, `Connecté en tant que ${S.me.name}.`),
       isAdmin() && githubCarte(),
       memoireCarte(),
       !mobile() && h('h3', {}, 'Raccourcis'), !mobile() && h('div', { class: 'keys' }, RACCOURCIS.map(([k, d]) => h('div', {}, h('kbd', {}, k), h('span', {}, d)))),
