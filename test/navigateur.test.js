@@ -122,10 +122,10 @@ test('muxai-nav drives the browser through MuxAI; the owner sees the frame, take
   assert.equal((await req('GET', `/api/conversations/${conv.id}/navigateur`)).corps.actif, false);
 });
 
-test('the agent and muxai-nav are served to linked machines; the agent is version 12', async () => {
+test('the agent and muxai-nav are served to linked machines; the agent is version 13', async () => {
   const r = await fetch(base + '/muxai-nav.js'); assert.equal(r.status, 200);
   assert.match(await r.text(), /muxai-nav <command>/);
-  assert.match(fs.readFileSync(path.join(racine, 'agent', 'muxai-agent.js'), 'utf8'), /version: '12'/);
+  assert.match(fs.readFileSync(path.join(racine, 'agent', 'muxai-agent.js'), 'utf8'), /version: '13'/);
 });
 
 // The real thing: the agent with a headless browser, on a local page.
@@ -146,7 +146,7 @@ test('real browser: open, read, type, click, screenshot', { skip: !NAVIGATEUR &&
   const agent = spawn(process.execPath, [path.join(racine, 'agent', 'muxai-agent.js'), '--server', base, '--token', d.token, '--dir', maison], { env: { ...process.env, MUXAI_PUSH_URL: '', HOME: maison, USERPROFILE: maison, PATH: bin + path.delimiter + process.env.PATH, MUXAI_NAVIGATEUR: NAVIGATEUR }, stdio: ['ignore', 'pipe', 'pipe'] });
   let journal = ''; agent.stdout.on('data', x => { journal += x; }); agent.stderr.on('data', x => { journal += x; });
   try {
-    assert.ok(await attendre(async () => (await req('GET', '/api/devices')).corps.find(x => x.id === d.id && x.info.version === '12' && x.info.navigateur), 15000), 'agent 12 with a browser: ' + journal);
+    assert.ok(await attendre(async () => (await req('GET', '/api/devices')).corps.find(x => x.id === d.id && x.info.version === '13' && x.info.navigateur), 15000), 'agent 13 with a browser: ' + journal);
     const conv = (await req('POST', '/api/conversations', {})).corps;
     fetch(base + `/api/conversations/${conv.id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json', cookie }, body: JSON.stringify({ content: 'Teste le formulaire', providerId: prov.id }) }).catch(() => {});
     assert.ok(await attendre(() => fs.existsSync(path.join(tmp, 'ticket')) && fs.readFileSync(path.join(tmp, 'ticket'), 'utf8').trim(), 15000), journal);

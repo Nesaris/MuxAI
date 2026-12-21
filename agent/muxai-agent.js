@@ -50,7 +50,7 @@ function version(cmd) {
 // A shell given with --allow (bash, sh, zsh, pwsh, powershell or cmd) is offered to Ollama and API connectors as a
 // terminal: MuxAI asks the owner before each command it sends.
 const SHELL = ['bash', 'zsh', 'sh', 'pwsh', 'powershell', 'cmd'].find(x => ALLOW.has(x)) || '';
-const info = { hostname: os.hostname(), platform: `${os.platform()} ${os.arch()}`, version: '12', clis: [], navigateur: '', shell: SHELL };
+const info = { hostname: os.hostname(), platform: `${os.platform()} ${os.arch()}`, version: '13', clis: [], navigateur: '', shell: SHELL };
 
 /* muxai-push: fetched from the server and put first in the CLIs' PATH. With it an AI can only ASK to publish (with a
    ticket that lives as long as its run); the owner approves in MuxAI and the server pushes. No GitHub token here. */
@@ -378,6 +378,12 @@ async function rappel(job) {
   if (u.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(u.hostname) || port < 1024 || port > 65535 || u.pathname !== '/auth/callback' || u.username || u.password) return fin({ error: 'Only the sign-in return address of this machine is accepted' });
   try {
     const r = await fetch(`http://127.0.0.1:${port}/auth/callback${u.search}`, { redirect: 'manual', signal: AbortSignal.timeout(20000) });
+    // Codex then sends the browser to its own /success page and only finishes once that page is opened: open it too,
+    // on the same local port only.
+    let suite = null;
+    try { suite = r.status >= 300 && r.status < 400 ? new URL(r.headers.get('location') || '', `http://127.0.0.1:${port}/`) : null; } catch {}
+    if (suite && suite.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(suite.hostname) && Number(suite.port) === port && /^\/success\b/.test(suite.pathname))
+      await fetch(`http://127.0.0.1:${port}${suite.pathname}${suite.search}`, { redirect: 'manual', signal: AbortSignal.timeout(10000) }).then(x => x.arrayBuffer()).catch(() => {});
     return fin({ code: r.status < 400 ? 0 : r.status, err: r.status < 400 ? '' : `HTTP ${r.status}` });
   } catch (e) { return fin({ error: 'Codex no longer waits for this sign-in: start it again (' + String(e.message || e).slice(0, 120) + ')' }); }
 }

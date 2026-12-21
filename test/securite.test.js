@@ -529,7 +529,7 @@ test('connexion guidée : une adresse de retour localhost n’est rejouée que v
   assert.match(src, /\/\^\\\/\(auth\\\/\)\?callback\//);
 });
 
-test('Codex browser sign-in on a linked device: the real agent streams the link from stderr and opens only the return address', async () => {
+test('Codex browser sign-in on a linked device: the real agent streams the link from stderr, opens the return address then Codex’s /success page', async () => {
   const s = await lancer(); const a = await admin(s);
   const poste = fs.mkdtempSync(path.join(os.tmpdir(), 'muxai-poste-'));
   const faux = path.join(poste, 'faux-codex.js');
@@ -540,8 +540,10 @@ if (process.argv[2] !== 'login') process.exit(0);
 const srv = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   const ok = u.pathname === '/auth/callback' && u.searchParams.get('state') === 'st4te' && u.searchParams.get('code') === 'abc';
-  res.writeHead(ok ? 200 : 400); res.end(ok ? 'Signed in' : 'no');
-  if (ok) setTimeout(() => process.exit(0), 50);
+  // Like Codex: the return address sends the browser on to /success, and only that page ends the sign-in.
+  if (u.pathname === '/success') { res.end('Signed in'); return setTimeout(() => process.exit(0), 50); }
+  if (ok) { res.writeHead(302, { Location: 'http://localhost:' + srv.address().port + '/success?id_token=x' }); return res.end(); }
+  res.writeHead(400); res.end('no');
 }).listen(0, '127.0.0.1', () => {
   const r = encodeURIComponent('http://127.0.0.1:' + srv.address().port + '/auth/callback');
   process.stderr.write('Starting local login server.\\nhttps://auth.openai.com/oauth/authorize?response_type=code&redirect_uri=' + r + '&state=st4te&scope=openid+profile\\n');
@@ -559,6 +561,7 @@ setTimeout(() => process.exit(3), 20000);
   assert.ok(Number(l.port) > 1023);
   assert.equal((await req(s, 'POST', `/api/providers/${p.id}/codex-login/callback`, { cookie: a, corps: { url: `http://127.0.0.1:${l.port}/auth/callback?code=abc&state=other` } })).code, 400);
   assert.equal((await req(s, 'POST', `/api/providers/${p.id}/codex-login/callback`, { cookie: a, corps: { url: `http://127.0.0.1:${l.port}/auth/callback?code=abc&state=st4te` } })).code, 200);
+  assert.equal((await req(s, 'POST', `/api/providers/${p.id}/codex-login/callback`, { cookie: a, corps: { url: `http://127.0.0.1:${l.port}/auth/callback?code=abc&state=st4te` } })).code, 400, 'a code works once: never sent twice');
   let st = null;
   for (let i = 0; i < 80 && st !== 'done'; i++) { await new Promise(r => setTimeout(r, 100)); st = (await req(s, 'GET', `/api/providers/${p.id}/codex-login`, { cookie: a })).json.status; }
   assert.equal(st, 'done');
@@ -571,4 +574,9 @@ test('the agent opens only the sign-in return address of its own machine', () =>
   assert.match(src, /u\.protocol !== 'http:' \|\| !\['127\.0\.0\.1', 'localhost'\]\.includes\(u\.hostname\)/);
   assert.match(src, /u\.pathname !== '\/auth\/callback'/);
   assert.match(src, /fetch\(`http:\/\/127\.0\.0\.1:\$\{port\}\/auth\/callback\$\{u\.search\}`/);
+});
+
+test('connectors: the Codex « Sign in » button really hides once Codex is signed in', () => {
+  const index = fs.readFileSync(path.join(racine, 'public', 'index.html'), 'utf8');
+  assert.match(index, /\n\.btn\[hidden\]\{display:none\}/, '.btn sets display, so [hidden] needs its own rule');
 });

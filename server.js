@@ -3705,7 +3705,7 @@ R('POST', '/api/providers/:id/codex-login', async c => {
   }).then(({ code, err }) => {
     if (l.status !== 'running') return;
     if (code === 0) { l.status = 'done'; modelCache.delete(p.id); audit('connecteur.codex_connecte', { par: c.user.name, appareil: nomAppareil(p) }); }
-    else { l.status = 'error'; l.error = String(err || l.output.trim().split('\n').filter(Boolean).slice(-1)[0] || `code ${code}`).slice(0, 300); }
+    else { const lignes = String(err || l.output || '').replace(ANSI, '').trim().split('\n').map(x => x.trim()).filter(Boolean); l.error = (lignes.slice(-2).join(' ') || `code ${code}`).slice(-300); }   // the cause is at the end
   }, e => { if (l.status === 'running') { l.status = 'error'; l.error = signal.aborted ? 'Cancelled or expired' : String(e.message).slice(0, 300); } });
   // The link and the code come within seconds: the answer waits for them (at most 20 s).
   for (let t = 0; t < 80 && l.status === 'running' && !(l.url && (l.code || l.state)); t++) await new Promise(r => setTimeout(r, 250));
@@ -3717,13 +3717,15 @@ R('GET', '/api/providers/:id/codex-login', c => { const p = codexDuMenu(c), l = 
 R('POST', '/api/providers/:id/codex-login/callback', async c => {
   const p = codexDuMenu(c), l = codexLogins.get(p.id);
   if (!l || l.mode !== 'navigateur' || l.status !== 'running' || !l.state) bad('No browser sign-in in progress: start it again');
+  if (l.transmis) bad('This address was already sent: Codex is finishing the sign-in, wait a few seconds');   // a code works once
   let u = null;
   try { u = new URL(String((c.body || {}).url || '').trim()); } catch {}
   if (!u || u.protocol !== 'http:' || !/^(localhost|127\.0\.0\.1)$/.test(u.hostname) || (u.port || '80') !== l.port || u.pathname !== '/auth/callback') bad('Paste the full page address: it starts with http://127.0.0.1:{port}/auth/callback', 400, { port: l.port });
   if (u.searchParams.get('state') !== l.state) bad('This address belongs to another sign-in: use the link of this page');
   if (!u.searchParams.get('code')) bad('This address carries no sign-in code: sign in again from the link');
   const device = db.devices.find(d => d.id === p.deviceId) || bad('The device of this connector no longer exists');
-  const r = await runRemote(device, { rappel: `http://127.0.0.1:${l.port}/auth/callback${u.search}` }, AbortSignal.timeout(30000), () => {});
+  l.transmis = true;
+  const r = await runRemote(device, { rappel: `http://127.0.0.1:${l.port}/auth/callback${u.search}` }, AbortSignal.timeout(30000), () => {}).catch(e => { l.transmis = false; throw e; });
   if (r.code) bad('Codex did not accept this address ({err}): start the sign-in again', 400, { err: r.err || r.code });
   return { ok: true };
 }, { admin: true, max: 8192 });
