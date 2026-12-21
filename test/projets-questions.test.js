@@ -164,3 +164,12 @@ test('installer un skill depuis un lien : page web publique seulement, pas d’a
   const r = await req('POST', '/api/skills', { url: 'https://github.com/o/r/tree/HEAD/skills/alpha' });
   assert.deepEqual(r.corps.skills.map(k => k.nom), ['alpha']);
 });
+
+test('project form: the default skills are grouped by folder, one box ticks a whole folder', () => {
+  const index = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  assert.match(index, /k: 'skillIds', label: 'Skills activés par défaut', type: 'checks', options: [^\n]*groups: groupesSkills\(\)\.filter\(g => !g\.skill\)/);
+  assert.match(index, /tout\.addEventListener\('change', \(\) => \{ for \(const c of cases\) c\.checked = tout\.checked; maj\(\); \}\)/, 'the folder box ticks or unticks its skills');
+  assert.match(index, /tout\.indeterminate = n > 0 && n < cases\.length/, 'a folder half ticked shows it');
+  assert.match(index, /const tout = h\('input', \{ type: 'checkbox', 'aria-label'/, 'the folder box has no name: it is not sent with the form');
+  assert.match(index, /'Tout cocher \/ décocher'/);
+});

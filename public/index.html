@@ -322,7 +322,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 .form textarea{height:auto;min-height:72px;padding:10px 12px;resize:vertical;line-height:1.5}
 .form textarea.code{font:13px/1.5 var(--mono)}
 .form input[type=checkbox]{width:16px;height:16px;accent-color:#fff;flex:none}
-.form fieldset{border:0;padding:0;margin:0;display:grid;gap:8px}.form legend{font-size:13px;font-weight:600;padding:0;margin-bottom:6px}
+.form fieldset{border:0;padding:0;margin:0;display:grid;gap:8px}.form .checkgrp{display:grid;gap:8px}.form .checkgrp>label.check b{font-weight:600}.form .checkgrp>label.check small{color:var(--muted)}.form .checksous{display:grid;gap:8px;padding-left:26px}.form legend{font-size:13px;font-weight:600;padding:0;margin-bottom:6px}
 .form .actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .form .ferr{color:var(--bad);font-size:13px;min-height:1em}
 .okmsg{color:var(--ok);font-size:13px}
@@ -1428,7 +1428,23 @@ function form(fields, vals, o) {
     const v = vals[d.k];
     if (d.type === 'note') { f.append(h('p', { class: 'note' }, d.text)); continue; }
     if (d.type === 'checks') {
-      f.append(h('fieldset', {}, h('legend', {}, d.label), d.options.length ? d.options.map(([val, label]) => h('label', { class: 'check' }, h('input', { type: 'checkbox', name: d.k, value: val, checked: (v || []).includes(val) }), label)) : h('small', {}, d.empty)));
+      const box = (val, label) => h('label', { class: 'check' }, h('input', { type: 'checkbox', name: d.k, value: val, checked: (v || []).includes(val) }), label);
+      if (!d.groups || !d.options.length) { f.append(h('fieldset', {}, h('legend', {}, d.label), d.options.length ? d.options.map(([val, label]) => box(val, label)) : h('small', {}, d.empty))); continue; }
+      // Grouped (skills by folder): one box ticks or unticks a whole folder; the folder boxes have no name, so they are not sent.
+      const noms = new Map(d.options), dans = new Set(d.groups.flatMap(g => g.ids)), majs = [];
+      const groupe = g => {
+        const enfants = g.ids.filter(id => noms.has(id)).map(id => box(id, noms.get(id))), cases = enfants.map(e => e.querySelector('input'));
+        const tout = h('input', { type: 'checkbox', 'aria-label': `Tout le dossier ${g.nom}` });
+        const maj = () => { const n = cases.filter(c => c.checked).length; tout.checked = n === cases.length; tout.indeterminate = n > 0 && n < cases.length; };
+        tout.addEventListener('change', () => { for (const c of cases) c.checked = tout.checked; maj(); });
+        for (const c of cases) c.addEventListener('change', maj);
+        maj(); majs.push(maj);
+        return h('div', { class: 'checkgrp' }, h('label', { class: 'check' }, tout, h('b', {}, g.nom), h('small', {}, `${cases.length}`)), h('div', { class: 'checksous' }, enfants));
+      };
+      const fs = h('fieldset', {}, h('legend', {}, d.label));
+      const tous = h('button', { class: 'btn', type: 'button', style: 'justify-self:start', onclick: () => { const cs = $$(`input[name="${d.k}"]`, fs), on = !cs.every(c => c.checked); for (const c of cs) c.checked = on; majs.forEach(m => m()); } }, 'Tout cocher / décocher');
+      fs.append(tous, ...d.groups.map(groupe), ...d.options.filter(([id]) => !dans.has(id)).map(([val, label]) => box(val, label)));
+      f.append(fs);
       continue;
     }
     let el;
@@ -4086,7 +4102,7 @@ const pages = {
       { k: 'name', label: 'Nom', ph: 'ex. HomeLab' },
       { k: 'instructions', label: 'Instructions', type: 'textarea', rows: 5, ph: 'Comment l’IA doit travailler dans ce projet.' },
       { k: 'context', label: 'Contexte', type: 'textarea', rows: 9, ph: 'Notes, documentation, décisions, extraits de code…' },
-      { k: 'skillIds', label: 'Skills activés par défaut', type: 'checks', options: S.skills.map(k => [k.id, k.titre]), empty: 'Aucun skill installé : ajoute-en dans Skills.' },
+      { k: 'skillIds', label: 'Skills activés par défaut', type: 'checks', options: S.skills.map(k => [k.id, k.titre]), groups: groupesSkills().filter(g => !g.skill).map(g => ({ nom: g.nom, ids: g.skills.map(k => k.id) })), empty: 'Aucun skill installé : ajoute-en dans Skills.' },
       ...(ghOn && S.ghAllowed && S.ghAllowed.length ? [{ k: 'repo', label: 'Dépôt GitHub', type: 'select', options: [['', 'Aucun'], ...S.ghAllowed.map(r => [r, r])], hint: 'Les IA du projet publient vers ce dépôt avec muxai-push, après ta validation. Le travail se fait dans le dossier de travail, sur la machine reliée.' }] : []),
       ...(isAdmin() ? [{ k: 'cwd', label: 'Dossier de travail', ph: '/chemin/absolu/du/projet', hint: 'Dossier dans lequel Claude Code et Codex s’exécutent pour ce projet, sur la machine reliée.' }] : []),
     ], edit, { submit: edit.id ? 'Enregistrer' : 'Créer le projet', onCancel: back('chat'),
