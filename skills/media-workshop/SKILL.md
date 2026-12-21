@@ -51,6 +51,8 @@ Show the user the result file (and the contact sheet or still when it helps), wi
 
 ## Details
 
+- Motion graphics (animated titles, logos, lower thirds, explainers, kinetic typography): use the **motion-design**
+  skill, which has its own animation engine; then assemble and finish with the recipes below.
 - Video and sound recipes: [video.md](video.md)
 - Blender without a screen: [blender.md](blender.md)
 - Images: [images.md](images.md)

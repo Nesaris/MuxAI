@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.38.0",
+    "date": "2026-12-21",
+    "points": [
+      "New built-in skill « motion-design »: the AI makes motion graphics like an After Effects artist (animated titles, logos, lower thirds, explainers, counters, transitions) with its own animation engine, without a browser.",
+      "Keyframes with easing, expressions, letter-by-letter text animation, masks, track mattes, blur, shadows, glow, blend modes and motion blur; MP4, ProRes, WebM, GIF or transparent video.",
+      "The AI checks its own work: mistakes found before rendering, still frames and a contact sheet of the whole animation.",
+      "Pin conversations and projects at the top of the list (⋯ menu or right click), and drag a conversation onto a project to move it there (onto « Recents » to take it out).",
+      "Skill folders can hold folders: type « Design/Logos ». No more 40-skill limit, and a conversation can turn on up to 200 skills.",
+      "A link written in bold no longer shows its asterisks."
+    ]
+  },
+  {
     "version": "0.37.6",
     "date": "2026-12-21",
     "points": [

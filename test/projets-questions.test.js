@@ -134,7 +134,7 @@ test('une description de skill sur plusieurs lignes (« >- » ou « | ») est lu
 test('skills rangés dans des dossiers : à la main, ou par l’IA avec un bloc ```skills', async () => {
   const a = await skill('dossier-un'), b = await skill('dossier-deux');
   let r = await req('PATCH', '/api/skills/' + a.id, { dossier: '  Design/UI\n' });
-  assert.equal(r.corps.dossier, 'Design UI', 'nom de dossier nettoyé');
+  assert.equal(r.corps.dossier, 'Design/UI', 'nom de dossier nettoyé, « / » fait un sous-dossier');
   r = await req('POST', '/api/skills/dossiers', { dossiers: { [b.id]: 'Réseau', inconnu: 'X' } });
   assert.deepEqual(r.corps.ok, ['dossier-deux']);
   // The AI sees the list and the format only when the message is about skills.
@@ -145,7 +145,7 @@ test('skills rangés dans des dossiers : à la main, ou par l’IA avec un bloc 
   assert.doesNotMatch(systeme, /# Skills\n/);
   reponse = 'Je les range.\n```skills\n{"folders": {"dossier-un": "Rédaction", "dossier-deux": ""}, "install": ["https://github.com/o/r/blob/main/skills/beta/SKILL.md"]}\n```';
   const t = await envoyer('range mes skills par thème');
-  assert.match(systeme, /# Skills\n[\s\S]*```skills[\s\S]*- dossier-un · Design UI · test skill dossier-un/);
+  assert.match(systeme, /# Skills\n[\s\S]*```skills[\s\S]*- dossier-un · Design\/UI · test skill dossier-un/);
   assert.match(t, /Installed: beta/, 'un lien vers un SKILL.md GitHub installe son dossier');
   assert.match(t, /Sorted into folders: 2 skills/);
   assert.match(t, /"skillsFait":true/);
@@ -167,7 +167,7 @@ test('installer un skill depuis un lien : page web publique seulement, pas d’a
 
 test('project form: the default skills are grouped by folder, one box ticks a whole folder', () => {
   const index = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'public', 'index.html'), 'utf8');
-  assert.match(index, /k: 'skillIds', label: 'Skills activés par défaut', type: 'checks', options: [^\n]*groups: groupesSkills\(\)\.filter\(g => !g\.skill\)/);
+  assert.match(index, /k: 'skillIds', label: 'Skills activés par défaut', type: 'checks', options: [^\n]*groups: tousDossiers\(\)\.filter\(g => g\.direct\.length\)/);
   assert.match(index, /tout\.addEventListener\('change', \(\) => \{ for \(const c of cases\) c\.checked = tout\.checked; maj\(\); \}\)/, 'the folder box ticks or unticks its skills');
   assert.match(index, /tout\.indeterminate = n > 0 && n < cases\.length/, 'a folder half ticked shows it');
   assert.match(index, /const tout = h\('input', \{ type: 'checkbox', 'aria-label'/, 'the folder box has no name: it is not sent with the form');

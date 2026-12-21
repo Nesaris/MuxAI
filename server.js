@@ -218,7 +218,7 @@ function machineAttendue(c) {
   const p = db.providers.find(x => x.id === (f.providerId || c.providerId)), d = p && p.deviceId && db.devices.find(x => x.id === p.deviceId);
   return d && !online(d) ? d.name : '';
 }
-const convView = c => ({ horsLigne: machineAttendue(c), id: c.id, title: c.title, projectId: c.projectId, agentId: c.agentId || null, providerId: c.providerId || null, model: c.model || '', modelLabel: c.modelLabel || '', effort: c.effort || '', style: c.style || '', recherche: !!c.recherche, incognito: !!c.incognito, agentsOk: !!c.agentsOk, archived: !!c.archived, design: !!c.design, studio: !!c.studio, updatedAt: c.updatedAt, running: runs.has(c.id), ci: !!c.ci, titrage: !!c.titrage, skillIds: c.skillIds || [], mcpIds: Array.isArray(c.mcpIds) ? c.mcpIds : null, attente: (c.file || []).map(f => ({ id: f.id, texte: f.texte, ts: f.ts, fichiers: (f.pieces || []).map(p => ({ id: p.fichier.id, name: p.fichier.name, type: p.fichier.type })) })) });
+const convView = c => ({ horsLigne: machineAttendue(c), id: c.id, title: c.title, projectId: c.projectId, agentId: c.agentId || null, providerId: c.providerId || null, model: c.model || '', modelLabel: c.modelLabel || '', effort: c.effort || '', style: c.style || '', recherche: !!c.recherche, incognito: !!c.incognito, agentsOk: !!c.agentsOk, archived: !!c.archived, pinned: !!c.pinned, design: !!c.design, studio: !!c.studio, updatedAt: c.updatedAt, running: runs.has(c.id), ci: !!c.ci, titrage: !!c.titrage, skillIds: c.skillIds || [], mcpIds: Array.isArray(c.mcpIds) ? c.mcpIds : null, attente: (c.file || []).map(f => ({ id: f.id, texte: f.texte, ts: f.ts, fichiers: (f.pieces || []).map(p => ({ id: p.fichier.id, name: p.fichier.name, type: p.fichier.type })) })) });
 const visibleAgents = user => db.agents.filter(a => a.userId === user.id || a.shared).map(a => ({ ...a, mine: a.userId === user.id }));
 const deviceView = d => ({ id: d.id, name: d.name, info: d.info || {}, online: online(d), createdAt: d.createdAt });
 const mcpView = m => ({ ...m, env: envText(m.env), headers: headersText(m.headers) });
@@ -1643,7 +1643,26 @@ function startImageRun(conv, g, p) {
    A skill is a folder with a SKILL.md (Anthropic's format): installed from a GitHub link or a file (SKILL.md, .zip,
    .skill), kept sealed with MuxAI's data, and chosen per conversation. The chosen skills' text goes with the
    instructions of every reply (all connectors); only text files are kept. */
-const SKILL_FICHIERS = 80, SKILL_OCTETS = 600 * 1024, SKILLS_MAX = 40, SKILLS_PROMPT = 100 * 1024;
+const SKILL_FICHIERS = 80, SKILL_OCTETS = 600 * 1024, SKILLS_MAX = 1000, SKILLS_TOTAL = 150 * 1024 * 1024, SKILLS_PROMPT = 100 * 1024;
+/* The files of each skill live in a sealed file of their own (data/skills/<id>.json), out of the main base: it stays
+   small to write however many skills are installed. In memory, `files` is not enumerable, so JSON.stringify(db) skips it. */
+const SKILL_DIR = path.join(DATA, 'skills');
+function fichiersSkill(k, files, ecrire = true) {
+  Object.defineProperty(k, 'files', { value: files, writable: true, enumerable: false, configurable: true });
+  if (!ecrire) return;
+  fs.mkdirSync(SKILL_DIR, { recursive: true, mode: 0o700 });
+  writeAtomic(path.join(SKILL_DIR, k.id + '.json'), seal(JSON.stringify(files)));
+}
+const tailleSkill = k => (k.files || []).reduce((n, f) => n + f.contenu.length, 0);
+{
+  let deplaces = 0;
+  for (const k of db.skills) {
+    if (Array.isArray(k.files)) { fichiersSkill(k, k.files); deplaces++; continue; }   // installed before 0.38.0: moved out once
+    let files = []; try { files = JSON.parse(unseal(fs.readFileSync(path.join(SKILL_DIR, k.id + '.json'), 'utf8'))); } catch { files = []; }
+    fichiersSkill(k, Array.isArray(files) ? files : [], false);
+  }
+  if (deplaces) flush();
+}
 const TEXTE_SKILL = /\.(md|markdown|txt|json|ya?ml|toml|js|mjs|cjs|ts|py|sh|bash|rb|go|rs|java|kt|c|h|cpp|css|html?|xml|sql|csv|ini|cfg|conf)$/i;
 function cheminSkill(p) {
   p = String(p || '').replace(/\\/g, '/').replace(/^\/+/, '');
@@ -1692,7 +1711,10 @@ function enregistrerSkills(liste, user) {
   for (const k of liste) {
     const deja = db.skills.find(x => x.nom === k.nom);
     if (!deja && db.skills.length >= SKILLS_MAX) bad('Too many skills installed');
+    const poids = db.skills.reduce((n, x) => n + (x === deja ? 0 : tailleSkill(x)), 0) + tailleSkill(k);
+    if (poids > SKILLS_TOTAL) bad('The skills take too much space: remove some first');
     const sk = Object.assign(deja || { id: newId(), createdAt: Date.now() }, k, { updatedAt: Date.now(), par: user.id });
+    fichiersSkill(sk, k.files);
     if (!deja) db.skills.push(sk);
     if (!faits.includes(sk)) faits.push(sk);
   }
@@ -1721,14 +1743,14 @@ function installerSkillsIntegres() {
     for (const k of liste) {
       const deja = db.skills.find(x => x.nom === k.nom);
       if (deja) {
-        if (deja.source === SOURCE_INTEGREE && JSON.stringify(deja.files) !== JSON.stringify(k.files)) { Object.assign(deja, k, { updatedAt: Date.now() }); change = true; }
-      } else if (!vus.includes(k.nom) && db.skills.length < SKILLS_MAX) { db.skills.push({ id: newId(), createdAt: Date.now(), updatedAt: Date.now(), ...k }); change = true; }
+        if (deja.source === SOURCE_INTEGREE && JSON.stringify(deja.files) !== JSON.stringify(k.files)) { Object.assign(deja, k, { updatedAt: Date.now() }); fichiersSkill(deja, k.files); change = true; }
+      } else if (!vus.includes(k.nom) && db.skills.length < SKILLS_MAX) { const sk = { id: newId(), createdAt: Date.now(), updatedAt: Date.now(), ...k }; fichiersSkill(sk, k.files); db.skills.push(sk); change = true; }
       if (!vus.includes(k.nom)) { vus.push(k.nom); change = true; }
     }
   }
   if (change) save();
 }
-const skillView = k => ({ id: k.id, nom: k.nom, titre: k.titre, description: k.description, source: k.source, dossier: k.dossier || '', fichiers: k.files.map(f => f.path), taille: k.files.reduce((n, f) => n + f.contenu.length, 0), updatedAt: k.updatedAt });
+const skillView = k => ({ id: k.id, nom: k.nom, titre: k.titre, description: k.description, source: k.source, dossier: k.dossier || '', fichiers: k.files.map(f => f.path), taille: tailleSkill(k), updatedAt: k.updatedAt });
 /** A GitHub repository (or a folder of it): its archive in one download from codeload.github.com (no API call, so
    no 60-requests-an-hour limit), 30 MB at most, then the folders holding a SKILL.md, as for a .zip file. */
 const CODELOAD = process.env.MUXAI_CODELOAD || 'https://codeload.github.com', ARCHIVE_SKILLS = 30 * 1024 * 1024;
@@ -1843,13 +1865,14 @@ async function installerUrl(adresse, user) {
   return enregistrerSkills(await skillsDeLaPage(lien.href), user);
 }
 /* Folders: a skill may be put in a folder of its own choosing (by hand, or by an AI asked to sort them); without one, skills
-   installed together stay together. */
-const DOSSIER_SKILL = 40;
+   installed together stay together. A folder may sit in another one: « Design/Logos », 4 levels at most. */
+const DOSSIER_SKILL = 40, DOSSIER_NIVEAUX = 4;
+const cheminDossier = v => String(v ?? '').split(/[/\\]+/).map(x => x.replace(/[\r\n\t]+/g, ' ').trim().slice(0, DOSSIER_SKILL).trim()).filter(Boolean).slice(0, DOSSIER_NIVEAUX).join('/');
 function rangerSkills(dossiers) {
   const faits = [];
   for (const [cle, v] of Object.entries(dossiers && typeof dossiers === 'object' ? dossiers : {}).slice(0, SKILLS_MAX * 2)) {
     const k = db.skills.find(x => x.id === cle || x.nom === cle || x.nom === slug(cle) || x.titre === cle); if (!k) continue;
-    const d = str(v, DOSSIER_SKILL).replace(/[\r\n\t/\\]+/g, ' ').trim();
+    const d = cheminDossier(v);
     if ((k.dossier || '') === d) continue;
     if (d) k.dossier = d; else delete k.dossier;
     faits.push(k.nom);
@@ -1865,7 +1888,7 @@ function noteSkills(conv, dernier) {
   const liste = db.skills.map(k => `- ${k.nom} · ${k.dossier || '(no folder)'} · ${String(k.description || k.titre).replace(/\s+/g, ' ').slice(0, 110)}`).join('\n');
   return '# Skills\nMuxAI\'s skills (Settings → Skills) are managed from your reply: write ONE fenced code block whose language is `skills`, holding JSON. MuxAI applies it when your reply ends and shows the result under it. Format:\n```skills\n{"install": ["https://example.org/a-page-showing-a-skill"], "folders": {"skill-name": "Design"}}\n```\n'
     + '`install`: up to 5 links the user gave: a web page that shows a skill (skills.sh, a blog post, a site with « npx skills add … »), a GitHub repository or folder, a SKILL.md, a .zip or .skill file; MuxAI finds the skill there and installs it. Do not install it yourself on the machine. '
-    + '`folders`: skill name → folder (a short theme name in the user\'s language; "" takes it out of its folder). To sort the skills by theme, give every skill a folder, a handful of folders in all. Say what you asked for; never say it is done before MuxAI shows it. '
+    + '`folders`: skill name → folder (a short theme name in the user\'s language; "Design/Logos" puts it in a subfolder, 4 levels at most; "" takes it out of its folder). To sort the skills by theme, give every skill a folder, a handful of folders in all. Say what you asked for; never say it is done before MuxAI shows it. '
     + `Installed skills (name · folder · what it does):\n${liste || '(none)'}`;
 }
 async function blocsSkills(conv, texte) {
@@ -4109,6 +4132,7 @@ function projectFields(b, p, user) {
   if ('name' in b) p.name = str(b.name, 80) || bad('Name required');
   if ('providerId' in b) { const pr = db.providers.find(x => x.id === str(b.providerId, 40) && canUse(user, x) && !surServeur(x)); p.providerId = pr ? pr.id : ''; p.model = pr ? str(b.model, 160) : ''; }
   if ('effort' in b) p.effort = effortDe(b.effort);
+  if ('pinned' in b) { if (b.pinned) p.pinned = true; else delete p.pinned; }
   if ('skillIds' in b) p.skillIds = skillsValides(b.skillIds);
   if ('instructions' in b) p.instructions = str(b.instructions, 50000);
   if ('context' in b) p.context = str(b.context, 200000);
@@ -4130,8 +4154,8 @@ R('DELETE', '/api/projects/:id', c => {
 });
 
 /* Conversations */
-// Installed skills only, at most 20 (a conversation, or the skills a project turns on by default).
-const skillsValides = l => [...new Set((Array.isArray(l) ? l : []).map(String))].filter(id => db.skills.some(k => k.id === id)).slice(0, 20);
+// Installed skills only, at most 200 (a conversation, or the skills a project turns on by default).
+const skillsValides = l => [...new Set((Array.isArray(l) ? l : []).map(String))].filter(id => db.skills.some(k => k.id === id)).slice(0, 200);
 const ownProject = (c, id) => (db.projects.some(p => p.id === id && p.userId === c.user.id) ? id : null);
 R('GET', '/api/conversations', c => {
   const q = str(c.query.get('q'), 100).toLowerCase();
@@ -4162,6 +4186,7 @@ R('PATCH', '/api/conversations/:id', c => {
   if ('title' in c.body) { conv.title = str(c.body.title, 120); delete conv.titreAuto; }
   if ('projectId' in c.body) conv.projectId = ownProject(c, c.body.projectId);
   if ('archived' in c.body) conv.archived = !!c.body.archived;
+  if ('pinned' in c.body) { if (c.body.pinned) conv.pinned = true; else delete conv.pinned; }
   // Closed by the user: the AI no longer reopens the canvas by itself until the user turns design back on.
   if ('design' in c.body) { conv.design = !!c.body.design; if (conv.design) delete conv.designFerme; else conv.designFerme = true; }
   // Only taken back from here: « always » is given by answering a request to launch agents.
@@ -4591,10 +4616,11 @@ R('POST', '/api/skills', async c => {
 }, { admin: true, max: 15 * 1024 * 1024 });
 // Its folder (an empty one takes it out). Several at once: { dossiers: { id: folder } }.
 R('PATCH', '/api/skills/:id', c => { const k = any(db.skills, c); if ('dossier' in c.body) rangerSkills({ [k.id]: c.body.dossier }); return skillView(k); }, { admin: true, max: 4096 });
-R('POST', '/api/skills/dossiers', c => ({ ok: rangerSkills(c.body.dossiers) }), { admin: true, max: 64 * 1024 });
+R('POST', '/api/skills/dossiers', c => ({ ok: rangerSkills(c.body.dossiers) }), { admin: true, max: 256 * 1024 });
 R('DELETE', '/api/skills/:id', c => {
   const k = any(db.skills, c);
   db.skills = db.skills.filter(x => x !== k);
+  fs.rmSync(path.join(SKILL_DIR, k.id + '.json'), { force: true });
   for (const cv of [...db.convs, ...db.projects]) if (cv.skillIds) cv.skillIds = cv.skillIds.filter(id => id !== k.id);
   save(); audit('skill.retiré', { nom: k.nom }); return { ok: true };
 }, { admin: true });

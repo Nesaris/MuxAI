@@ -45,6 +45,7 @@ nav{padding:0 6px;display:grid;gap:2px}
 .sect{display:flex;align-items:center;justify-content:space-between;padding:22px 4px 8px 10px;color:var(--muted);font-size:14px;min-height:58px}
 .r{display:flex;align-items:center;gap:2px;border-radius:10px;padding-right:4px}
 .r:hover{background:var(--hover)}.r.on{background:var(--on)}
+.r>.pin{flex:none;display:grid;place-items:center;width:22px;color:var(--muted)}.r>.pin svg{width:13px;height:13px}.r.drop,.sect.drop{background:var(--on);box-shadow:inset 0 0 0 1.5px var(--muted)}.r[draggable=true]{cursor:grab}.sect.drop{border-radius:10px}
 .r>.t{flex:1;min-width:0;display:flex;align-items:center;gap:10px;height:38px;padding:0 0 0 10px;text-align:left}
 .r>.t span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .r>input{flex:1;min-width:0;height:30px;margin:4px 0 4px 6px;padding:0 6px;border:1px solid #555;border-radius:6px;background:#141414;outline:0}
@@ -683,7 +684,7 @@ const P = {
   git: 'M6 8v8M6 8a2 2 0 1 0 0-4a2 2 0 0 0 0 4zM6 20a2 2 0 1 0 0-4a2 2 0 0 0 0 4zM18 10a2 2 0 1 0 0-4a2 2 0 0 0 0 4zM18 10c0 4-12 2-12 6',
   plug: 'M9 7V3M15 7V3M7 7h10v5a5 5 0 0 1-10 0zM12 17v4', screen: 'M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM8 21h8M12 17v4',
   tool: 'M10.04 15.94L15.94 10.04A3.7 3.7 0 0 0 20.85 5.35L18.19 8L16 5.81L18.65 3.15A3.7 3.7 0 0 0 13.96 8.06L8.06 13.96A3.7 3.7 0 0 0 3.15 18.65L5.81 16L8 18.19L5.35 20.85A3.7 3.7 0 0 0 10.04 15.94Z', dots: 'M5 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM12 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM19 11a1 1 0 1 0 0 2 1 1 0 0 0 0-2z',
-  folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', out: 'M10 5H5v14h5M14 8l4 4-4 4M18 12H9',
+  folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', pin: 'M12 16v5M8 4h8M9 4v5l-3 4v3h12v-3l-3-4V4', out: 'M10 5H5v14h5M14 8l4 4-4 4M18 12H9',
   mic: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3', globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.4 2.5 3.5 5.5 3.5 9s-1.1 6.5-3.5 9c-2.4-2.5-3.5-5.5-3.5-9s1.1-6.5 3.5-9z', ghost: 'M3 3l18 18M10.6 6.1A10 10 0 0 1 12 6c5 0 9 6 9 6a16 16 0 0 1-2.6 3.2M6.6 6.6C4.3 8.1 3 12 3 12s4 6 9 6c1.6 0 3-.4 4.3-1.1', mark: 'M6 3h12v18l-6-4-6 4z', camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
   plus: 'M12 5v14M5 12h14', wave: 'M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4', clip: 'M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8', up: 'M12 19V5M6 11l6-6 6 6', stop: 'M7 7h10v10H7z', down: 'M6 9l6 6 6-6', right: 'M9 6l6 6-6 6', left: 'M15 6l-6 6 6 6', gauge: 'M4 16a8 8 0 1 1 16 0M12 16l4-5', check: 'M5 12l5 5 9-10',
   x: 'M6 6l12 12M18 6L6 18', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', pen: 'M4 20h4L19 9l-4-4L4 16z', copy: 'M9 9h11v11H9zM5 15V5a1 1 0 0 1 1-1h9',
@@ -872,7 +873,7 @@ function inline(s) {
     .replace(/\$(?=\S)([^$\n]*?[^\s\\$])\$(?!\d)/g, (_, m) => garder(formule(m, false)))
     .replace(/\\([\\`*_{}[\]()#+\-.!|~<>])/g, (_, c) => garder(esc(c)))
     .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, txt, u) => garder(`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${inline(txt)}</a>`))
-    .replace(/<(https?:\/\/[^\s>]+)>|https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"»]/g, (m, u) => { u = u || m; return garder(`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>`); });
+    .replace(/<(https?:\/\/[^\s>]+)>|https?:\/\/[^\s<>()*]+[^\s<>().,;:!?'"»*]/g, (m, u) => { u = u || m; return garder(`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>`); });
   s = esc(s)
     .replace(/\*\*\*(?=\S)([\s\S]*?\S)\*\*\*/g, '<strong><em>$1</em></strong>')
     .replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, '<strong>$1</strong>')
@@ -1651,15 +1652,33 @@ function go(view, edit) {
 async function skillsAJour() {
   try { const l = await api('GET', '/api/skills'); if (JSON.stringify(l) === JSON.stringify(S.skills)) return; S.skills = l; if (S.view === 'skills') renderMain(); } catch {}
 }
-/* Folders of skills: the ones chosen (by hand, or by the AI asked to sort them) first, by name; then skills installed
-   together (one GitHub repository, one archive): « emilkowalski/skills · 22 skills ». */
+/* Folders of skills: the ones chosen (by hand, or by the AI asked to sort them) first, by name, each with its
+   subfolders (« Design/Logos »); then skills installed together (one GitHub repository, one archive):
+   « emilkowalski/skills · 22 skills ». A folder: { cle, nom, chemin, choisi, sous: [folders], direct: [its own skills],
+   skills: [all of them, subfolders included] }; a skill alone: { skill }. */
 function groupesSkills() {
-  const cle = k => { if (k.dossier) return 'd:' + k.dossier; const m = /^https:\/\/github\.com\/([^/]+\/[^/]+)/.exec(k.source || ''); return m ? m[1] : k.source || ''; };
-  const par = new Map();
-  for (const k of S.skills) { const c = cle(k); if (!par.has(c)) par.set(c, []); par.get(c).push(k); }
-  const l = [...par].map(([cle2, skills]) => (cle2.startsWith('d:') ? { cle: cle2, nom: cle2.slice(2), skills, choisi: true } : skills.length > 1 && cle2 ? { cle: cle2, nom: cle2.replace(/\.(zip|skill)$/i, ''), skills } : null) || skills.map(k => ({ skill: k }))).flat();
-  return [...l.filter(g => g.choisi).sort((a, b) => a.nom.localeCompare(b.nom)), ...l.filter(g => !g.choisi)];
+  const src = k => { const m = /^https:\/\/github\.com\/([^/]+\/[^/]+)/.exec(k.source || ''); return m ? m[1] : k.source || ''; };
+  const racine = { enfants: new Map() }, auto = new Map();
+  const noeud = chemin => {
+    let n = racine, acc = '';
+    for (const seg of chemin.split('/')) {
+      acc = acc ? acc + '/' + seg : seg;
+      if (!n.enfants.has(seg)) n.enfants.set(seg, { cle: 'd:' + acc, nom: seg, chemin: acc, enfants: new Map(), direct: [] });
+      n = n.enfants.get(seg);
+    }
+    return n;
+  };
+  for (const k of S.skills) {
+    if (k.dossier) noeud(k.dossier).direct.push(k);
+    else { const c = src(k); if (!auto.has(c)) auto.set(c, []); auto.get(c).push(k); }
+  }
+  const parNom = (a, b) => a.nom.localeCompare(b.nom);
+  const fin = n => { const sous = [...n.enfants.values()].sort(parNom).map(fin); return { cle: n.cle, nom: n.nom, chemin: n.chemin, choisi: true, sous, direct: n.direct, skills: [...sous.flatMap(x => x.skills), ...n.direct] }; };
+  const autres = [...auto].map(([c, skills]) => (skills.length > 1 && c ? { cle: c, nom: c.replace(/\.(zip|skill)$/i, ''), chemin: '', skills, direct: skills, sous: [] } : skills.map(k => ({ skill: k })))).flat();
+  return [...[...racine.enfants.values()].sort(parNom).map(fin), ...autres];
 }
+/* Every folder, subfolders included, in order (the picker and the forms look one up by its key). */
+const tousDossiers = (l = groupesSkills()) => l.filter(g => !g.skill).flatMap(g => [g, ...tousDossiers(g.sous)]);
 /* Leaving an incognito chat erases it (the server erases forgotten ones after a day). */
 function quitterIncognito(versId) {
   const c = S.cur && S.cur.conv;
@@ -1680,6 +1699,26 @@ function newChat(agentId, design, incognito) {
 }
 
 let searchTimer;
+/* Drag and drop: a conversation of the list onto a project moves it there; onto « Récents », out of its project.
+   projet: a project, null for « no project », undefined: not a target. */
+const GLISSE = 'application/x-muxai-conv';
+function cibleDepot(el, projet) {
+  if (projet === undefined) return el;
+  const vise = e => [...(e.dataTransfer.types || [])].includes(GLISSE);
+  el.addEventListener('dragover', e => { if (!vise(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; el.classList.add('drop'); });
+  el.addEventListener('dragleave', e => { if (!el.contains(e.relatedTarget)) el.classList.remove('drop'); });
+  el.addEventListener('drop', async e => {
+    el.classList.remove('drop'); if (!vise(e)) return; e.preventDefault();
+    const id = e.dataTransfer.getData(GLISSE), c = S.convs.find(x => x.id === id);
+    if (!c || (c.projectId || null) === (projet ? projet.id : null)) return;
+    try {
+      const r = await api('PATCH', '/api/conversations/' + id, { projectId: projet ? projet.id : null });
+      if (S.cur && S.cur.conv.id === id) Object.assign(S.cur.conv, r);
+      await refreshConvs(); toast(projet ? `Déplacée dans « ${projet.name} »` : 'Sortie du projet');
+    } catch (ex) { toast(ex.message); }
+  });
+  return el;
+}
 function renderSide() {
   const side = $('#side'); if (!side) return;
   // Redrawn by the 5-second refresh too: the list keeps its scroll, the search field its text and cursor.
@@ -1693,16 +1732,22 @@ function renderSide() {
       setTimeout(() => { inp.focus(); inp.select(); });
       return h('div', { class: 'r on' }, inp);
     }
-    return h('div', { class: 'r' + (c.archived ? ' arch' : '') + (S.view === 'chat' && S.cur && S.cur.conv.id === c.id ? ' on' : ''), oncontextmenu: e => { e.preventDefault(); convMenu(c, e.clientX, e.clientY); } },
+    // Dragged onto a project (or onto « Récents » to take it out of its project).
+    return h('div', { class: 'r' + (c.archived ? ' arch' : '') + (S.view === 'chat' && S.cur && S.cur.conv.id === c.id ? ' on' : ''), draggable: 'true', oncontextmenu: e => { e.preventDefault(); convMenu(c, e.clientX, e.clientY); },
+      ondragstart: e => { e.dataTransfer.setData(GLISSE, c.id); e.dataTransfer.effectAllowed = 'move'; } },
       h('button', { class: 't', type: 'button', onclick: () => openConv(c.id) }, c.design && icon('design'), h('span', {}, c.title || (c.design ? 'Nouveau design' : 'Nouveau chat'))),
+      c.pinned && h('span', { class: 'pin', title: 'Épinglée' }, icon('pin')),
       attendAction(c.id) ? h('span', { class: 'attend', title: 'Attend ta validation' }) : c.running && h('span', { class: 'run', title: 'Réponse en cours' }),
       ib('dots', 'Actions sur la conversation', e => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); convMenu(c, r.left, r.bottom + 4); }, 'sm'));
   };
   const drawRecents = () => {
     const l = (S.results || S.convs).filter(c => !c.studio && (S.results || !S.project || c.projectId === S.project));
-    const live = S.results ? l : l.filter(c => !c.archived), arch = S.results ? [] : l.filter(c => c.archived);
-    put($('#recents'), h('div', { class: 'sect' }, S.results ? `${l.length} résultat${l.length > 1 ? 's' : ''}` : S.project ? 'Conversations du projet' : 'Récents'),
-      live.length ? live.map(convRow) : h('div', { class: 'note' }, S.results ? 'Aucune conversation ne correspond.' : 'Aucune conversation pour l’instant.'),
+    const live = S.results ? l : l.filter(c => !c.archived && !c.pinned), arch = S.results ? [] : l.filter(c => c.archived);
+    const epingles = S.results ? [] : l.filter(c => c.pinned && !c.archived);
+    // « Récents » takes a conversation dropped on it out of its project.
+    const tete = cibleDepot(h('div', { class: 'sect' }, S.results ? `${l.length} résultat${l.length > 1 ? 's' : ''}` : S.project ? 'Conversations du projet' : 'Récents'), S.results || S.project ? undefined : null);
+    put($('#recents'), epingles.length > 0 && [h('div', { class: 'sect' }, 'Épinglées'), epingles.map(convRow)], tete,
+      live.length ? live.map(convRow) : h('div', { class: 'note' }, S.results ? 'Aucune conversation ne correspond.' : epingles.length ? 'Les autres conversations s’afficheront ici.' : 'Aucune conversation pour l’instant.'),
       arch.length > 0 && h('div', { class: 'r', style: 'margin-top:10px' }, h('button', { class: 't', type: 'button', 'aria-expanded': String(!!S.showArchived), onclick: () => { S.showArchived = !S.showArchived; drawRecents(); } }, icon('box'), h('span', {}, `Archives (${arch.length})`))),
       S.showArchived && arch.map(convRow));
   };
@@ -1726,9 +1771,10 @@ function renderSide() {
       isAdmin() && navItem('git', 'GitHub', 'github', S.view === 'github'),
       navItem('dots', 'Réglages', 'settings', S.view === 'settings')),
       h('div', { class: 'sect' }, 'Projets', ib('plus', 'Nouveau projet', () => go('project', {}), 'sm')),
-      S.projects.length ? S.projects.map(p => h('div', { class: 'r' + (S.project === p.id ? ' on' : '') },
+      S.projects.length ? [...S.projects.filter(p => p.pinned), ...S.projects.filter(p => !p.pinned)].map(p => cibleDepot(h('div', { class: 'r' + (S.project === p.id ? ' on' : ''), oncontextmenu: e => { e.preventDefault(); projetMenu(p, e.clientX, e.clientY); } },
         h('button', { class: 't', type: 'button', 'aria-pressed': String(S.project === p.id), onclick: () => { S.project = S.project === p.id ? null : p.id; newChat(); } }, icon('folder'), h('span', {}, p.name)),
-        ib('pen', 'Modifier le projet', e => { e.stopPropagation(); go('project', p); }, 'sm')))
+        p.pinned && h('span', { class: 'pin', title: 'Épinglé' }, icon('pin')),
+        ib('dots', 'Actions sur le projet', e => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); projetMenu(p, r.left, r.bottom + 4); }, 'sm')), p))
         : h('div', { class: 'note' }, 'Un projet donne des instructions et un contexte communs à ses conversations.'),
       h('div', { id: 'recents' })),
     h('div', { class: 'foot' }, h('span', { class: 'av' }, S.me.name.slice(0, 2)), h('span', { class: 'n' }, S.me.name, h('small', {}, isAdmin() ? 'Administrateur' : 'Utilisateur')),
@@ -2034,12 +2080,15 @@ function plusPage(vue) {
   }
   if (vue && vue.startsWith('pack:')) {
     // One folder of skills: each one, or all of them at once.
-    const sk = skillsDuFil(), g = groupesSkills().find(x => x.cle === vue.slice(5));
+    const sk = skillsDuFil(), g = tousDossiers().find(x => x.cle === vue.slice(5));
     if (!g) return plusPage('skills');
     const ids = g.skills.map(x => x.id), tous = ids.every(i => sk.includes(i));
-    return [h('div', { class: 'phead' }, h('button', { class: 'pback', type: 'button', 'aria-label': 'Retour', onclick: e => { e.stopPropagation(); openAgentMenu($('[data-plus]'), true, 'skills'); } }, icon('left')), h('b', {}, g.nom)),
+    const parent = g.choisi && g.chemin.includes('/') ? 'pack:d:' + g.chemin.replace(/\/[^/]*$/, '') : 'skills';
+    return [h('div', { class: 'phead' }, h('button', { class: 'pback', type: 'button', 'aria-label': 'Retour', onclick: e => { e.stopPropagation(); openAgentMenu($('[data-plus]'), true, parent); } }, icon('left')), h('b', {}, g.nom)),
       coche(tous, null, tous ? 'Tout désactiver' : 'Tout activer', `${g.skills.length} skills`, () => regler('skillIds', tous ? sk.filter(i => !ids.includes(i)) : [...sk, ...ids.filter(i => !sk.includes(i))])),
-      h('hr'), ...g.skills.map(x => coche(sk.includes(x.id), null, x.titre, '', () => regler('skillIds', sk.includes(x.id) ? sk.filter(i => i !== x.id) : [...sk, x.id])))];
+      h('hr'), ...g.sous.map(d => h('button', { class: 'item', type: 'button', onclick: e => { e.stopPropagation(); openAgentMenu($('[data-plus]'), true, 'pack:' + d.cle); } }, icon('folder'),
+        h('span', {}, d.nom, h('small', {}, `${d.skills.filter(x => sk.includes(x.id)).length} / ${d.skills.length} activés`)), icon('right'))),
+      ...g.direct.map(x => coche(sk.includes(x.id), null, x.titre, '', () => regler('skillIds', sk.includes(x.id) ? sk.filter(i => i !== x.id) : [...sk, x.id])))];
   }
   if (vue === 'mcp') {
     // Connectors (MCP tools): the ones of this AI ticked per conversation; the others of the catalogue one tap away (admins).
@@ -2113,6 +2162,17 @@ function popMenu(x, y, items) {
   m.style.top = Math.max(8, Math.min(y, innerHeight - m.offsetHeight - 8)) + 'px';
 }
 /* Menu contextuel d'une conversation (clic droit, ou bouton « … »). */
+/* A project: pinned at the top of the list, or edited. */
+function projetMenu(p, x, y) {
+  closeCtx(); closeMenu();
+  const item = (ic, label, onclick) => h('button', { class: 'item', type: 'button', role: 'menuitem', onclick }, icon(ic), h('span', {}, label));
+  const m = h('div', { class: 'menu show', id: 'ctx', role: 'menu' },
+    item('pin', p.pinned ? 'Désépingler' : 'Épingler', async () => { closeCtx(); try { await api('PATCH', '/api/projects/' + p.id, { pinned: !p.pinned }); await reload(); renderSide(); } catch (e) { toast(e.message); } }),
+    item('pen', 'Modifier le projet', () => { closeCtx(); go('project', p); }));
+  document.body.append(m);
+  m.style.left = Math.max(8, Math.min(x, innerWidth - 258)) + 'px';
+  m.style.top = Math.max(8, Math.min(y, innerHeight - m.offsetHeight - 8)) + 'px';
+}
 function closeCtx() { const m = $('#ctx'); if (m) m.remove(); }
 function convMenu(c, x, y) {
   closeCtx(); closeMenu();
@@ -2136,6 +2196,7 @@ function convMenu(c, x, y) {
     S.projects.length > 0 && sub(icon('folder'), h('span', {}, 'Déplacer vers…'), h('div', { class: 'fly leaf' },
       S.projects.map(p => h('button', { class: 'item', type: 'button', onclick: patch({ projectId: p.id }) }, h('span', {}, p.name), c.projectId === p.id && icon('check', 'check'))),
       h('button', { class: 'item', type: 'button', onclick: patch({ projectId: null }) }, h('span', {}, 'Sans projet'), !c.projectId && icon('check', 'check'))), false, 'ctx-move'),
+    item('pin', c.pinned ? 'Désépingler' : 'Épingler', patch({ pinned: !c.pinned })),
     item('box', c.archived ? 'Désarchiver' : 'Archiver', patch({ archived: !c.archived })),
     item('save', 'Exporter en Markdown', run(() => exportConv(c.id))),
     h('hr'), del);
@@ -3917,13 +3978,17 @@ const pages = {
       document.body.append(i); i.click(); } }, 'Depuis un fichier');
     const retirer = async ids => { try { for (const id of ids) await api('DELETE', '/api/skills/' + id); } catch (e) { toast(e.message); } S.packRetrait = null; await reload(); renderMain(); };
     // Its folder: typed, or one of the folders already made.
-    const ranger = async (ids, dossier) => { try { await api('POST', '/api/skills/dossiers', { dossiers: Object.fromEntries(ids.map(id => [id, dossier])) }); } catch (e) { toast(e.message); } S.rangeSkill = null; await reload(); renderMain(); };
-    const choixDossier = (ids, actuel) => {
-      const champ = h('input', { type: 'text', value: actuel || '', list: 'skdossiers', maxlength: '40', placeholder: 'Nom du dossier (vide : aucun)', 'aria-label': 'Dossier', style: 'flex:1;min-width:0',
-        onkeydown: e => { if (e.key === 'Enter') ranger(ids, champ.value.trim()); else if (e.key === 'Escape') { S.rangeSkill = null; renderMain(); } } });
+    // ids: the skills to put in the folder typed; or a folder renamed or moved (« Design/Logos »), its subfolders with it.
+    const ranger = async (ids, dossier, g) => {
+      const vers = g && g.choisi ? Object.fromEntries(g.skills.map(k => [k.id, dossier ? dossier + k.dossier.slice(g.chemin.length) : k.dossier.slice(g.chemin.length + 1)])) : Object.fromEntries(ids.map(id => [id, dossier]));
+      try { await api('POST', '/api/skills/dossiers', { dossiers: vers }); } catch (e) { toast(e.message); } S.rangeSkill = null; await reload(); renderMain();
+    };
+    const choixDossier = (ids, actuel, g) => {
+      const champ = h('input', { type: 'text', value: actuel || '', list: 'skdossiers', maxlength: '170', placeholder: 'Dossier (Design/Logos : un sous-dossier ; vide : aucun)', 'aria-label': 'Dossier', style: 'flex:1;min-width:0',
+        onkeydown: e => { if (e.key === 'Enter') ranger(ids, champ.value.trim(), g); else if (e.key === 'Escape') { S.rangeSkill = null; renderMain(); } } });
       setTimeout(() => champ.focus(), 0);
       return h('div', { class: 'row', style: 'gap:8px' }, h('span', { class: 'ficon pk' }, icon('folder')), champ,
-        h('button', { class: 'btn sm', type: 'button', onclick: () => ranger(ids, champ.value.trim()) }, 'Ranger'),
+        h('button', { class: 'btn sm', type: 'button', onclick: () => ranger(ids, champ.value.trim(), g) }, 'Ranger'),
         h('button', { class: 'btn sm', type: 'button', onclick: () => { S.rangeSkill = null; renderMain(); } }, 'Annuler'));
     };
     const ligne = k => S.rangeSkill === k.id ? choixDossier([k.id], k.dossier) : row(h('span', { class: 'ficon' }, 'SKILL'), k.titre, k.description || k.source,
@@ -3933,19 +3998,19 @@ const pages = {
     const dossier = g => {
       const ouvert = S.packsOuverts.has(g.cle), confirme = S.packRetrait === g.cle;
       const tete = h('div', { class: 'row pack', role: 'button', tabindex: '0', 'aria-expanded': String(ouvert), onclick: e => { if (e.target.closest('.ib,.btn')) return; ouvert ? S.packsOuverts.delete(g.cle) : S.packsOuverts.add(g.cle); renderMain(); } },
-        h('span', { class: 'ficon pk' }, icon('folder')), h('span', { class: 'n' }, h('div', {}, g.nom), h('small', {}, `${g.skills.length} skills`)),
+        h('span', { class: 'ficon pk' }, icon('folder')), h('span', { class: 'n' }, h('div', {}, g.nom), h('small', {}, g.sous.length ? `${g.sous.length} dossier${g.sous.length > 1 ? 's' : ''} · ${g.skills.length} skills` : `${g.skills.length} skills`)),
         isAdmin() && !confirme && ib('pen', (g.choisi ? 'Renommer ' : 'Ranger dans un dossier : ') + g.nom, () => { S.rangeSkill = g.cle; renderMain(); }, 'sm'),
         isAdmin() && (confirme ? h('button', { class: 'btn sm danger', type: 'button', onclick: () => retirer(g.skills.map(k => k.id)) }, `Retirer les ${g.skills.length} ?`)
           : ib('trash', 'Retirer ' + g.nom, () => { S.packRetrait = g.cle; renderMain(); }, 'sm')),
         icon(ouvert ? 'down' : 'right'));
-      if (S.rangeSkill === g.cle) return choixDossier(g.skills.map(k => k.id), g.choisi ? g.nom : g.nom.split('/').pop());
-      return [tete, ouvert && h('div', { class: 'packin' }, g.skills.map(k => ligne(k)))];
+      if (S.rangeSkill === g.cle) return choixDossier(g.skills.map(k => k.id), g.choisi ? g.chemin : g.nom.split('/').pop(), g);
+      return [tete, ouvert && h('div', { class: 'packin' }, g.sous.map(dossier), g.direct.map(k => ligne(k)))];
     };
     return [
-      h('p', {}, 'Un skill apprend à l’IA une façon de faire (audit, rédaction, procédure…). Installe-le depuis le lien de n’importe quelle page qui le présente (skills.sh, un article, un dépôt GitHub, un SKILL.md, un .zip), la commande « npx skills add … » ou un fichier, puis choisis-le dans une conversation avec le bouton +. Range-les dans des dossiers avec l’icône dossier.'),
+      h('p', {}, 'Un skill apprend à l’IA une façon de faire (audit, rédaction, procédure…). Installe-le depuis le lien de n’importe quelle page qui le présente (skills.sh, un article, un dépôt GitHub, un SKILL.md, un .zip), la commande « npx skills add … » ou un fichier, puis choisis-le dans une conversation avec le bouton +. Range-les dans des dossiers avec l’icône dossier ; « Design/Logos » crée un sous-dossier.'),
       h('p', { class: 'muted' }, 'Tu peux aussi le demander à l’IA dans le chat : « installe ce skill : <lien> », « range mes skills par thème ».'),
       isAdmin() && h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 22px' }, lien, ok, fic),
-      h('datalist', { id: 'skdossiers' }, [...new Set(S.skills.map(k => k.dossier).filter(Boolean))].sort().map(d => h('option', { value: d }))),
+      h('datalist', { id: 'skdossiers' }, tousDossiers().filter(g => g.choisi).map(g => h('option', { value: g.chemin }))),
       S.skills.length ? groupesSkills().map(g => g.skill ? ligne(g.skill) : dossier(g))
         : h('p', { class: 'muted' }, 'Aucun skill installé.'),
     ];
@@ -4102,7 +4167,7 @@ const pages = {
       { k: 'name', label: 'Nom', ph: 'ex. HomeLab' },
       { k: 'instructions', label: 'Instructions', type: 'textarea', rows: 5, ph: 'Comment l’IA doit travailler dans ce projet.' },
       { k: 'context', label: 'Contexte', type: 'textarea', rows: 9, ph: 'Notes, documentation, décisions, extraits de code…' },
-      { k: 'skillIds', label: 'Skills activés par défaut', type: 'checks', options: S.skills.map(k => [k.id, k.titre]), groups: groupesSkills().filter(g => !g.skill).map(g => ({ nom: g.nom, ids: g.skills.map(k => k.id) })), empty: 'Aucun skill installé : ajoute-en dans Skills.' },
+      { k: 'skillIds', label: 'Skills activés par défaut', type: 'checks', options: S.skills.map(k => [k.id, k.titre]), groups: tousDossiers().filter(g => g.direct.length).map(g => ({ nom: (g.chemin || g.nom).replace(/\//g, ' › '), ids: g.direct.map(k => k.id) })), empty: 'Aucun skill installé : ajoute-en dans Skills.' },
       ...(ghOn && S.ghAllowed && S.ghAllowed.length ? [{ k: 'repo', label: 'Dépôt GitHub', type: 'select', options: [['', 'Aucun'], ...S.ghAllowed.map(r => [r, r])], hint: 'Les IA du projet publient vers ce dépôt avec muxai-push, après ta validation. Le travail se fait dans le dossier de travail, sur la machine reliée.' }] : []),
       ...(isAdmin() ? [{ k: 'cwd', label: 'Dossier de travail', ph: '/chemin/absolu/du/projet', hint: 'Dossier dans lequel Claude Code et Codex s’exécutent pour ce projet, sur la machine reliée.' }] : []),
     ], edit, { submit: edit.id ? 'Enregistrer' : 'Créer le projet', onCancel: back('chat'),

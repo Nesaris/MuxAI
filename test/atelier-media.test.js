@@ -34,6 +34,10 @@ test('the media workshop skill ships with MuxAI, and stays removed once an admin
   assert.ok(k, 'installed at start');
   assert.equal(k.source, 'MuxAI (built in)');
   assert.deepEqual(k.fichiers, ['SKILL.md', 'blender.md', 'images.md', 'video.md']);
+  const motion = liste.find(x => x.nom === 'motion-design');
+  assert.ok(motion, 'the motion design skill ships too');
+  assert.equal(motion.source, 'MuxAI (built in)');
+  assert.deepEqual(motion.fichiers, ['SKILL.md', 'api.md', 'craft.md', 'example.mjs', 'motion.mjs']);
   const md = fs.readFileSync(path.join(racine, 'skills', 'media-workshop', 'SKILL.md'), 'utf8');
   assert.match(md, /without a screen/i);
   assert.match(md, /ask the user before installing/i);
