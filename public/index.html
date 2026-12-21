@@ -1974,6 +1974,33 @@ function listeModeles(p, k) {
   }
   return { noeuds: [avertir, auto, h('hr'), ...rest], familles };
 }
+function quotaVue(p) {
+  const w = (p?.windows || []).filter(x=>x.until>Date.now()).sort((a,b)=>Number(b.blocked)-Number(a.blocked) || (a.blocked ? b.until-a.until : b.percent-a.percent))[0];
+  const n = Math.ceil(((w?.until || 0)-Date.now())/60000);
+  const time = n>=60 ? Math.floor(n/60)+'h'+(n%60 ? ' '+n%60+'min':'') : n+'min';
+  const tokens = p?.meter?.day===new Date().toISOString().slice(0,10) ? p.meter.tokens.toLocaleString()+' tokens · UTC' : '';
+  return {blocked:w?.blocked, percent:w?.percent, label:[tokens,w?.percent!=null?w.percent+'%':'',w?'◷ '+time:''].filter(Boolean).join(' · ')};
+}
+function majQuota() {
+  const b = $('[data-clock]');
+  if (b) { const q = quotaVue(providerById(pick()?.providerId)); b.textContent = q.blocked ? q.label.split(' · ').pop() : ''; b.parentElement.style.opacity = q.blocked ? '.65':''; }
+  const m = $('#menu');
+  if (m?.classList.contains('show') && m.dataset.kind==='model' && (!S.iaPage || quotaVue(providerById(S.iaPage)).blocked)) {
+    if (S.iaPage) S.iaPage=null;
+    drawModelMenu();
+  }
+}
+async function lireQuotas() {
+  if (!S.me) return;
+  try {
+    for (const q of await api('GET','/api/meters')) {
+      const p=providerById(q.id);
+      if (p) { p.windows=q.windows; p.meter=q.meter; }
+    }
+    majQuota();
+  } catch {}
+}
+setInterval(()=>{ if (!document.hidden && S.me && $('[data-clock]')) majQuota(); },15000);
 function drawModelMenu() {
   const k = pick() || {}, ias = iasDeLaMachine();
   if (!ias.length) return put($('#menu'), h('div', { class: 'wait' }, isAdmin() ? 'Aucun connecteur configuré.' : 'Aucun connecteur disponible pour ton compte.'));
@@ -1988,6 +2015,10 @@ function drawModelMenu() {
   put($('#menu'), h('div', { class: 'wait tit' }, 'IA · ' + machineLabel()), ...ias.map((p, i) => {
     const detail = p.aCreer ? 'à ajouter sur cette machine' : doublon(i) ? p.name : !surMachine(p) ? machineNom(p) : p.machineOn === false ? 'hors ligne' : '';
     const tete = [dot(TYPEC[p.ollama ? 'ollama' : p.type]), h('span', {}, iaNom(p), detail && h('small', {}, detail))];
+    const q = quotaVue(p);
+    if (q.label) tete[1].append(h('small',{ style:'font-variant-numeric:tabular-nums;white-space:normal' },q.label));
+    if (q.percent!=null) tete[1].append(h('progress',{value:q.percent,max:100,style:'width:100%;height:4px;display:block;margin-top:5px;accent-color:'+(q.percent>=90?'#ef9469':'#9484ff')}));
+    if (q.blocked) return h('button',{class:'item',disabled:true,style:'opacity:.58;filter:grayscale(1);cursor:not-allowed'},...tete);
     if (p.aCreer) return h('button', { class: 'item', type: 'button', onclick: async () => { try { const n = await creerSiBesoin(p); closeMenu(); await choisirIA(n.id, '', ''); renderMain(); loadModels(n.id).then(() => renderMain()); } catch (e) { toast(e.message); } } }, ...tete);
     const ici = k.providerId === p.id;
     return h('button', { class: 'item', type: 'button', onclick: e => { e.stopPropagation(); S.iaPage = p.id; openKeys.clear(); drawModelMenu(); loadModels(p.id); } }, ...tete, ici && h('span', { class: 'ondot' }), icon('right', 'chev'));
@@ -1997,6 +2028,7 @@ function openModelMenu(anchor, above) {
   const m = $('#menu'); if (m.classList.contains('show') && m.dataset.kind === 'model' && m.anchor === anchor) return closeMenu();
   if (!pick()) return;
   m.dataset.kind = 'model'; m.anchor = anchor; openKeys.clear(); S.iaPage = null; drawModelMenu(); m.classList.add('show'); placeMenu(anchor, above, 270 + 230);
+  lireQuotas();
   // The model families open their versions on the left (the button sits at the right of the input): on the right only when there is no room.
   m.classList.toggle('left', m.getBoundingClientRect().left - 240 >= 8);
   iasDeLaMachine().filter(p => !p.aCreer).forEach(p => loadModels(p.id));
@@ -3330,13 +3362,13 @@ function renderMain() {
     onblur: () => setTimeout(() => { if (document.activeElement === $('#input')) return; const b = $('#slash'); if (b) b.classList.remove('show'); slashList = []; }, 120),
     onpaste: e => { const f = [...(e.clipboardData && e.clipboardData.files || [])]; if (f.length) { e.preventDefault(); joindre(f); } },
     onkeydown: e => { if (slashKey(e, e.target)) return; if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } } });
-  const submit = () => { if (dictee) dictee.stop(); const t = input.value.trim(), pj = S.pj; if (!t && !pj.length) return; clearTimeout(noterT); noterBrouillon(cleFil(), '');
+  const submit = () => { if (dictee) dictee.stop(); const t = input.value.trim(), pj = S.pj; if (!t && !pj.length) return; const q=quotaVue(providerById(pick()?.providerId)); if (!S.live && q.blocked && !/^\/image\s/.test(t)) return toast(q.label); clearTimeout(noterT); noterBrouillon(cleFil(), '');
     if (/^\d{6}$/.test(t) && !pj.length && vIci().some(v => v.sensible)) { input.value = ''; S.codeProp = { texte: t }; return renderMain(); } if (S.live && !(S.cur && S.live.convId === S.cur.conv.id)) return; const im = S.imagers.length && /^\/image\s+([\s\S]+)/.exec(t); if (im && !pj.length && !S.live) { input.value = ''; input.style.height = ''; return imageChat(im[1].trim()); } input.value = ''; input.style.height = ''; S.pj = []; if (S.live) enFile(t, pj); else send(t, false, pj); };
   const barreEffort = !conv && prov && avecEffort() ? curseurEffort(true) : null;
   // With the effort slider (new chat), the field gets its own line and the buttons sit at the right of the slider's line.
   const actions = [
     Dictee && prov && h('button', { class: 'rb mic' + (dictee ? ' on' : ''), type: 'button', 'data-mic': true, title: 'Dicter', 'aria-label': 'Dicter le message', onclick: e => dicter(e.currentTarget) }, icon('mic')),
-    prov && h('button', { class: 'agent', type: 'button', 'data-pick': true, title: 'Choisir le modèle', onclick: e => openModelMenu(e.currentTarget, true) }, h('span', { 'data-mlogo': true, style: 'display:contents' }, logoModele()), h('span', { 'data-label': true }, modelBtnLabel()), h('span', { 'data-effort': true, style: 'display:contents' }, badgeEffort()), icon('down', 'chev')),
+    prov && h('button', { class: 'agent', type: 'button', 'data-pick': true, title: 'Choisir le modèle', onclick: e => openModelMenu(e.currentTarget, true) }, h('span', { 'data-mlogo': true, style: 'display:contents' }, logoModele()), h('span', { 'data-label': true }, modelBtnLabel()), h('span', { 'data-effort': true, style: 'display:contents' }, badgeEffort()), h('span',{'data-clock':true},quotaVue(prov).blocked ? quotaVue(prov).label.split(' · ').pop():''), icon('down', 'chev')),
     busy && h('button', { class: 'rb send', type: 'button', title: 'Arrêter la réponse', 'aria-label': 'Arrêter la réponse', onclick: () => api('POST', `/api/conversations/${S.live.convId}/stop`).catch(e => toast(e.message)) }, icon('stop')),
     h('button', { class: 'rb send', type: 'button', 'data-send': true, title: busy ? 'Envoyer (en attente)' : 'Envoyer', 'aria-label': 'Envoyer', disabled: !prov, onclick: () => (vocalPossible() ? vxOuvrir() : submit()) }, icon('up'))];
   const pill = h('div', { class: 'pill' + (conv ? ' up' : '') + (barreEffort ? ' deux' : '') },
@@ -3501,6 +3533,7 @@ function navPeindre() {
 }
 /* ───────── Conversations et flux ───────── */
 async function refreshConvs() {
+  lireQuotas();
   S.convs = await api('GET', '/api/conversations'); renderSide();
   if (S.view === 'chat' && !S.cur && S.project && document.activeElement !== $('#input')) renderMain();
   if (S.cur) { const c = S.convs.find(x => x.id === S.cur.conv.id); if (c) S.cur.conv.title = c.title; }

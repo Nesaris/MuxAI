@@ -1,5 +1,12 @@
 [
   {
+    "version": "0.41.0",
+    "date": "2026-12-21",
+    "points": [
+      "The AI picker shows reported daily token usage per connector and available quota data. When a provider reports a temporary block with a reset time, its entry dims and shows a countdown."
+    ]
+  },
+  {
     "version": "0.40.1",
     "date": "2026-12-21",
     "points": [

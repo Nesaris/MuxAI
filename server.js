@@ -204,8 +204,53 @@ const ENV_IA = /^(PATH|HOME|USER|LOGNAME|SHELL|LANG|LANGUAGE|LC_[A-Z_]+|TZ|TERM|
 function envIa(extra = {}) { const env = {}; for (const [k, v] of Object.entries(process.env)) if (ENV_IA.test(k)) env[k] = v; return { ...env, GIT_TERMINAL_PROMPT: '0', ...extra }; }
 // The machine a connector runs on (a linked device, or this server): shown to everyone who may use the connector.
 function machineDe(p) { const dv = p.deviceId && db.devices.find(x => x.id === p.deviceId); return dv ? { machine: dv.name, machineOn: online(dv) } : { machine: '', machineOn: true }; }
+// Connector totals and time windows reported by the provider. Never store raw errors.
+function usageIA(p, u) {
+  if (!u) return;
+  const n = [u.input_tokens ?? u.prompt_tokens, u.output_tokens ?? u.completion_tokens].filter(Number.isSafeInteger).reduce((a,b)=>a+b,0) || u.total_tokens;
+  if (!Number.isSafeInteger(n) || n <= 0) return;
+  const day = new Date().toISOString().slice(0,10);
+  p.meter = { day, tokens: n + (p.meter?.day === day ? p.meter.tokens : 0) };
+  save();
+}
+function limiteIA(p, key, until, percent, blocked) {
+  const now = Date.now();
+  if (!Number.isFinite(until) || until <= now || until > now + 366*86400000) return;
+  const windows = (p.windows || []).filter(w => w.until > now && w.key !== key);
+  windows.push({key, until, percent: Number.isFinite(percent) ? Math.min(100,Math.max(0,Math.round(percent))) : null, blocked: !!blocked});
+  p.windows = windows.slice(-12); save();
+}
+function delaiIA(raw) {
+  const s = String(raw || '').trim();
+  if (/^\d+(\.\d+)?$/.test(s)) return Date.now()+Number(s)*1000;
+  if (!/^(?:\d+(?:\.\d+)?(?:ms|s|m|h|d)\s*)+$/i.test(s)) return Date.parse(s);
+  return Date.now()+Array.from(s.toLowerCase().matchAll(/([\d.]+)(ms|s|m|h|d)/g), m=>Number(m[1])*({ms:1,s:1000,m:60000,h:3600000,d:86400000})[m[2]]).reduce((a,b)=>a+b,0);
+}
+function quotaHTTP(p,r) {
+  const get = k=>r.headers.get(k);
+  if (r.status === 429) limiteIA(p,'retry',delaiIA(get('retry-after')),null,true);
+  for (const k of ['tokens','requests']) {
+    const max = Number(get('x-ratelimit-limit-'+k)), left = get('x-ratelimit-remaining-'+k);
+    if (max>0 && left!=null) limiteIA(p,k,delaiIA(get('x-ratelimit-reset-'+k)),100*(1-Number(left)/max),Number(left)===0);
+  }
+}
+function quotaCLI(p,j) {
+  if (j.type==='result' || j.type==='turn.completed') usageIA(p,j.usage);
+  const a = j.rate_limit_info || j.rateLimitInfo;
+  if (j.type==='rate_limit_event' && a) limiteIA(p,String(a.rateLimitType||'session').slice(0,40),Number(a.resetsAt)*1000,a.utilization*100,a.status==='rejected' && a.overageStatus!=='allowed');
+  for (const k of ['primary','secondary']) {
+    const w = j.rateLimits?.[k];
+    if (w) limiteIA(p,k,w.resetsAt*1000,w.usedPercent,w.usedPercent>=100);
+  }
+  if (j.type==='turn.failed' || j.type==='error') {
+    const msg = j.error?.message || j.message || '';
+    const m = /(?:usage limit|rate limit|quota).*?(?:try again|retry) in ((?:\d+(?:\.\d+)?\s*(?:hours?|minutes?|seconds?|h|m|s)\s*)+)/i.exec(msg);
+    if (m) limiteIA(p,'retry',delaiIA(m[1].replace(/\s/g,'').replace(/hours?/gi,'h').replace(/minutes?/gi,'m').replace(/seconds?/gi,'s')),null,true);
+  }
+}
 function providerView(p, user) {
   const interne = surServeur(p) ? { interne: true } : {};
+  Object.assign(interne, {meter:p.meter, windows:p.windows});
   if (!isAdmin(user)) return { id: p.id, type: p.type, name: p.name, slash: p.slash || [], ...machineDe(p), ...(p.hub ? { hub: true } : {}), ...(p.ollama ? { ollama: true } : {}), ...interne };
   const { apiKey, env, seen, ...rest } = p;
   if (p.hub) rest.baseUrl = 'passerelle du Hub';
@@ -998,6 +1043,7 @@ const drivers = {
     for (let tour = 0; ; tour++) {
       const avec = outils.length > 0 && tour < OUTILS_TOURS, ctx = contexteOllama(messages);
       const r = await fetch(baseUrl(job.provider) + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders(job.provider) }, body: JSON.stringify({ model: job.model, messages, stream: true, ...(avec ? { tools: outils.map(o => o.schema) } : {}), ...(ctx ? { options: { num_ctx: ctx } } : {}) }), signal: job.signal });
+      quotaHTTP(job.provider,r);
       if (!r.ok) {
         const e = await failText(r, 'Ollama');
         // A model without tool support: asked again without them, and remembered.
@@ -1009,6 +1055,7 @@ const drivers = {
       for await (const l of lines(r.body)) {
         let j; try { j = JSON.parse(l); } catch { continue; }
         if (j.error) throw new Error(j.error);
+        if (j.done) usageIA(job.provider,{input_tokens:j.prompt_eval_count,output_tokens:j.eval_count});
         const m = j.message || {};
         if (m.content) { if (coupure) { job.onText('\n\n'); coupure = false; } texte += m.content; ecrit = true; job.onText(m.content); }
         if (Array.isArray(m.tool_calls)) appels.push(...m.tool_calls);
@@ -1030,6 +1077,7 @@ const drivers = {
     for (let tour = 0; ; tour++) {
       const avec = outils.length > 0 && tour < OUTILS_TOURS;
       const r = await fetch(baseUrl(job.provider) + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders(job.provider) }, body: JSON.stringify({ model: job.model, messages, stream: true, ...(avec ? { tools: outils.map(o => o.schema) } : {}) }), signal: job.signal });
+      quotaHTTP(job.provider,r);
       if (!r.ok) {
         const e = await failText(r, job.provider.name);
         if (avec && [400, 404, 422].includes(r.status) && refuseOutils(e.message)) { sansOutils.add(outilsCle(job)); outils = []; messages = preparer(false); if (messages[0] && messages[0].role === 'system') messages[0] = { ...messages[0], content: messages[0].content + NOTE_SANS_OUTILS }; tour--; continue; }
@@ -1043,6 +1091,7 @@ const drivers = {
         if (d === '[DONE]') break;
         let j; try { j = JSON.parse(d); } catch { continue; }
         if (j.error) throw new Error(j.error.message || JSON.stringify(j.error));
+        usageIA(job.provider,j.usage);
         const delta = (j.choices && j.choices[0] && j.choices[0].delta) || {};
         if (delta.content) { if (coupure) { job.onText('\n\n'); coupure = false; } texte += delta.content; ecrit = true; job.onText(delta.content); }
         // Tool calls come in pieces, by index: the id and name first, the arguments a bit at a time.
@@ -1085,6 +1134,7 @@ const drivers = {
       let session = null, result = null, sawDelta = false, any = false;
       const lus = new Map();   // tool_use id → the file it reads, to name the image it returns
       const { code, err } = await runCli(job, args, cliPrompt(job, !!resume), j => {
+        quotaCLI(p,j);
         if (j.session_id && j.session_id !== session) { session = j.session_id; if (job.onSession) job.onSession(session); }
         if (j.type === 'system' && j.model && job.onModel) job.onModel(String(j.model));
         if (j.type === 'system' && Array.isArray(j.slash_commands) && job.onCommands) job.onCommands(j.slash_commands);
@@ -1129,6 +1179,7 @@ const drivers = {
       if (job.system && !resume) prompt = `${job.system}\n\n---\n\n${prompt}`;
       let session = null, fail = null, any = false;
       const { code, err } = await runCli(job, args, prompt, j => {
+        quotaCLI(p,j);
         if (j.type === 'thread.started') { session = j.thread_id; if (job.onSession && session) job.onSession(session); }
         else if (j.type === 'turn.failed') fail = (j.error && j.error.message) || 'Le tour a échoué';
         else if (j.type === 'error') fail = j.message || 'Erreur Codex';
@@ -3083,6 +3134,7 @@ R('DELETE', '/api/providers/:id', c => {
   for (const a of db.agents) if (a.providerId === c.p.id) { a.providerId = ''; a.model = ''; }
   save(); return { ok: true };
 }, { admin: true });
+R('GET', '/api/meters', c => db.providers.filter(p=>canUse(c.user,p)).map(({id,meter,windows})=>({id,meter,windows})));
 R('GET', '/api/providers/:id/models', async c => {
   const p = any(db.providers, c);
   if (!canUse(c.user, p)) bad('Not found', 404);

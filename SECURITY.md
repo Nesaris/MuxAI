@@ -1,5 +1,9 @@
 # Security — MuxAI
 
+## Follow-up 0.41.0
+
+Only users allowed to use a connector can read its aggregate token count for the UTC day and quota windows. Counts include other users of a shared connector. The meter stores no prompts or raw errors. The countdown is advisory and does not replace provider-side limits.
+
 ## Follow-up 0.40.1
 
 Draft text is stored in browser local storage in plain text, keyed by account and conversation. Anyone with access to the browser profile could read it. Attachments stay in memory. Reads ignore drafts older than 30 days and writes prune old entries and retain up to 50 drafts per account.
