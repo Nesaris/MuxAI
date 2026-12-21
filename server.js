@@ -3674,34 +3674,59 @@ R('POST', '/api/login/input', async c => {
 }, { admin: true });
 R('POST', '/api/login/cancel', c => { const l = myLogin(c, c.body.id); endLogin(l, 'error', 'Cancelled'); logins.delete(l.id); return { ok: true }; }, { admin: true });
 
-/* Codex on a linked machine signs in with a one-time code (codex login --device-auth): the machine shows the link and the
-   code, the user opens the link wherever he is and types the code. Nothing of the account passes through this server. */
+/* Codex on a linked machine signs in two ways. With a one-time code (codex login --device-auth): the machine shows the
+   link and the code, the user opens the link wherever they are and types the code. In the browser (codex login), for work
+   accounts where one-time codes are off: the user signs in, the browser then lands on 127.0.0.1:1455/auth/callback,
+   which is the linked machine and not theirs; they paste that address and the agent opens it on the machine.
+   The account itself never passes through this server. */
 const codexLogins = new Map();   // provider id → { status, url, code, error, output, ac, userId }
-const CODEX_URL = /https:\/\/auth\.openai\.com\/[\w\/.\-?=&%]*/;
+const CODEX_URL = /https:\/\/auth\.openai\.com\/[\w\/.\-?=&%+]*/;
 const CODEX_CODE = /\b[A-Z0-9]{4}-[A-Z0-9]{4,6}\b/;
-const vueCodexLogin = l => ({ status: l.status, url: l.url, code: l.code, error: l.error, output: l.output.slice(-3000) });
+const vueCodexLogin = l => ({ mode: l.mode, status: l.status, url: l.url, code: l.code, port: l.port, error: l.error, output: l.output.slice(-3000) });
+const CODEX_AGENT_NAVIGATEUR = 12;   // agents from this version open the sign-in return address on their machine
 const codexDuMenu = c => { const p = any(db.providers, c); if (p.type !== 'codex' || !p.deviceId) bad('Only for Codex on a linked device'); return p; };
 R('POST', '/api/providers/:id/codex-login', async c => {
-  const p = codexDuMenu(c), avant = codexLogins.get(p.id);
+  const p = codexDuMenu(c), avant = codexLogins.get(p.id), navigateur = (c.body || {}).mode === 'navigateur';
+  const device = db.devices.find(d => d.id === p.deviceId);
+  if (navigateur && device && Number((device.info || {}).version) < CODEX_AGENT_NAVIGATEUR) bad('Update the MuxAI agent on "{name}" to sign in through the browser: run the install command of Devices again on it', 409, { name: device.name });
   if (avant && avant.status === 'running') avant.ac.abort();
-  const l = { status: 'running', url: '', code: '', error: '', output: '', ac: new AbortController(), userId: c.user.id };
+  const l = { mode: navigateur ? 'navigateur' : 'code', status: 'running', url: '', code: '', state: '', port: '', error: '', output: '', ac: new AbortController(), userId: c.user.id };
   codexLogins.set(p.id, l);
   const signal = AbortSignal.any([l.ac.signal, AbortSignal.timeout(16 * 60000)]);
-  exec(p, { cmd: cliCmd(p), args: ['login', '--device-auth'] }, signal, chunk => {
+  exec(p, navigateur ? { cmd: cliCmd(p), args: ['login'], stderr: true } : { cmd: cliCmd(p), args: ['login', '--device-auth'] }, signal, chunk => {
     if (l.output.length > 20000) return;
     l.output += String(chunk).replace(ANSI, '');
     if (!l.url) { const m = CODEX_URL.exec(l.output); if (m) l.url = m[0]; }
-    if (!l.code) { const m = CODEX_CODE.exec(l.output); if (m) l.code = m[0]; }
+    if (navigateur && l.url && !l.state) {
+      // The return address the browser will land on: its port and the state it must carry.
+      try { const u = new URL(l.url), r = new URL(u.searchParams.get('redirect_uri')); l.state = u.searchParams.get('state') || ''; l.port = r.port || '1455'; } catch {}
+    }
+    if (!navigateur && !l.code) { const m = CODEX_CODE.exec(l.output); if (m) l.code = m[0]; }
   }).then(({ code, err }) => {
     if (l.status !== 'running') return;
     if (code === 0) { l.status = 'done'; modelCache.delete(p.id); audit('connecteur.codex_connecte', { par: c.user.name, appareil: nomAppareil(p) }); }
     else { l.status = 'error'; l.error = String(err || l.output.trim().split('\n').filter(Boolean).slice(-1)[0] || `code ${code}`).slice(0, 300); }
   }, e => { if (l.status === 'running') { l.status = 'error'; l.error = signal.aborted ? 'Cancelled or expired' : String(e.message).slice(0, 300); } });
   // The link and the code come within seconds: the answer waits for them (at most 20 s).
-  for (let t = 0; t < 80 && l.status === 'running' && !(l.url && l.code); t++) await new Promise(r => setTimeout(r, 250));
+  for (let t = 0; t < 80 && l.status === 'running' && !(l.url && (l.code || l.state)); t++) await new Promise(r => setTimeout(r, 250));
   return vueCodexLogin(l);
 }, { admin: true });
 R('GET', '/api/providers/:id/codex-login', c => { const p = codexDuMenu(c), l = codexLogins.get(p.id); return l ? vueCodexLogin(l) : { status: 'none' }; }, { admin: true });
+// Browser sign-in: the address the browser landed on (http://127.0.0.1:1455/auth/callback?code=…&state=…) is opened by the
+// agent on the linked machine, only if it is the return address of the sign-in in progress (same port, same state).
+R('POST', '/api/providers/:id/codex-login/callback', async c => {
+  const p = codexDuMenu(c), l = codexLogins.get(p.id);
+  if (!l || l.mode !== 'navigateur' || l.status !== 'running' || !l.state) bad('No browser sign-in in progress: start it again');
+  let u = null;
+  try { u = new URL(String((c.body || {}).url || '').trim()); } catch {}
+  if (!u || u.protocol !== 'http:' || !/^(localhost|127\.0\.0\.1)$/.test(u.hostname) || (u.port || '80') !== l.port || u.pathname !== '/auth/callback') bad('Paste the full page address: it starts with http://127.0.0.1:{port}/auth/callback', 400, { port: l.port });
+  if (u.searchParams.get('state') !== l.state) bad('This address belongs to another sign-in: use the link of this page');
+  if (!u.searchParams.get('code')) bad('This address carries no sign-in code: sign in again from the link');
+  const device = db.devices.find(d => d.id === p.deviceId) || bad('The device of this connector no longer exists');
+  const r = await runRemote(device, { rappel: `http://127.0.0.1:${l.port}/auth/callback${u.search}` }, AbortSignal.timeout(30000), () => {});
+  if (r.code) bad('Codex did not accept this address ({err}): start the sign-in again', 400, { err: r.err || r.code });
+  return { ok: true };
+}, { admin: true, max: 8192 });
 R('POST', '/api/providers/:id/codex-login/cancel', c => {
   const p = codexDuMenu(c), l = codexLogins.get(p.id);
   if (l && l.status === 'running') { l.status = 'error'; l.error = 'Cancelled'; l.ac.abort(); }

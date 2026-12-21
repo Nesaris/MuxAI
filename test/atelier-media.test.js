@@ -76,6 +76,6 @@ test('the page lets MuxAI play its own media, and the agent knows the 50 MB limi
   const page = await fetch(base + '/');
   assert.match(page.headers.get('content-security-policy'), /media-src 'self'/);
   const agent = fs.readFileSync(path.join(racine, 'agent', 'muxai-agent.js'), 'utf8');
-  assert.match(agent, /version: '11'/);
+  assert.match(agent, /version: '(1[1-9]|[2-9]\d)'/);
   assert.match(agent, /MEDIA = 50 \* 1024 \* 1024/);
 });

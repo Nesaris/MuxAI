@@ -528,3 +528,47 @@ test('connexion guidée : une adresse de retour localhost n’est rejouée que v
   assert.match(src, /\(u\.port \|\| '80'\) !== port/);
   assert.match(src, /\/\^\\\/\(auth\\\/\)\?callback\//);
 });
+
+test('Codex browser sign-in on a linked device: the real agent streams the link from stderr and opens only the return address', async () => {
+  const s = await lancer(); const a = await admin(s);
+  const poste = fs.mkdtempSync(path.join(os.tmpdir(), 'muxai-poste-'));
+  const faux = path.join(poste, 'faux-codex.js');
+  // Like `codex login`: a local server waits for the return address, the link is printed on stderr.
+  fs.writeFileSync(faux, `#!${process.execPath}
+const http = require('http');
+if (process.argv[2] !== 'login') process.exit(0);
+const srv = http.createServer((req, res) => {
+  const u = new URL(req.url, 'http://x');
+  const ok = u.pathname === '/auth/callback' && u.searchParams.get('state') === 'st4te' && u.searchParams.get('code') === 'abc';
+  res.writeHead(ok ? 200 : 400); res.end(ok ? 'Signed in' : 'no');
+  if (ok) setTimeout(() => process.exit(0), 50);
+}).listen(0, '127.0.0.1', () => {
+  const r = encodeURIComponent('http://127.0.0.1:' + srv.address().port + '/auth/callback');
+  process.stderr.write('Starting local login server.\\nhttps://auth.openai.com/oauth/authorize?response_type=code&redirect_uri=' + r + '&state=st4te&scope=openid+profile\\n');
+});
+setTimeout(() => process.exit(3), 20000);
+`, { mode: 0o755 });
+  const d = (await req(s, 'POST', '/api/devices', { cookie: a, corps: { name: 'Poste' } })).json;
+  const travail = path.join(poste, 'travail'); fs.mkdirSync(travail);
+  const agent = spawn(process.execPath, [path.join(racine, 'agent', 'muxai-agent.js'), '--server', 'http://127.0.0.1:' + s.port, '--token', d.token, '--dir', travail, '--allow', 'faux-codex.js'], { stdio: 'ignore', env: { ...process.env, HOME: poste } });
+  lances.push(agent);
+  for (let i = 0; i < 80 && !(await req(s, 'GET', '/api/devices', { cookie: a })).json.find(x => x.id === d.id && x.online); i++) await new Promise(r => setTimeout(r, 100));
+  const p = (await req(s, 'POST', '/api/providers', { cookie: a, corps: { type: 'codex', name: 'Codex', command: faux, deviceId: d.id } })).json;
+  const l = (await req(s, 'POST', `/api/providers/${p.id}/codex-login`, { cookie: a, corps: { mode: 'navigateur' } })).json;
+  assert.match(String(l.url), /^https:\/\/auth\.openai\.com\/oauth\/authorize\?/, 'the link printed on stderr reaches MuxAI while Codex runs');
+  assert.ok(Number(l.port) > 1023);
+  assert.equal((await req(s, 'POST', `/api/providers/${p.id}/codex-login/callback`, { cookie: a, corps: { url: `http://127.0.0.1:${l.port}/auth/callback?code=abc&state=other` } })).code, 400);
+  assert.equal((await req(s, 'POST', `/api/providers/${p.id}/codex-login/callback`, { cookie: a, corps: { url: `http://127.0.0.1:${l.port}/auth/callback?code=abc&state=st4te` } })).code, 200);
+  let st = null;
+  for (let i = 0; i < 80 && st !== 'done'; i++) { await new Promise(r => setTimeout(r, 100)); st = (await req(s, 'GET', `/api/providers/${p.id}/codex-login`, { cookie: a })).json.status; }
+  assert.equal(st, 'done');
+  const membreC = await membre(s, a);
+  assert.equal((await req(s, 'POST', `/api/providers/${p.id}/codex-login/callback`, { cookie: membreC, corps: { url: 'http://127.0.0.1:1455/auth/callback' } })).code, 403, 'admins only');
+});
+
+test('the agent opens only the sign-in return address of its own machine', () => {
+  const src = fs.readFileSync(path.join(racine, 'agent', 'muxai-agent.js'), 'utf8');
+  assert.match(src, /u\.protocol !== 'http:' \|\| !\['127\.0\.0\.1', 'localhost'\]\.includes\(u\.hostname\)/);
+  assert.match(src, /u\.pathname !== '\/auth\/callback'/);
+  assert.match(src, /fetch\(`http:\/\/127\.0\.0\.1:\$\{port\}\/auth\/callback\$\{u\.search\}`/);
+});

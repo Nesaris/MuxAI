@@ -50,7 +50,7 @@ function version(cmd) {
 // A shell given with --allow (bash, sh, zsh, pwsh, powershell or cmd) is offered to Ollama and API connectors as a
 // terminal: MuxAI asks the owner before each command it sends.
 const SHELL = ['bash', 'zsh', 'sh', 'pwsh', 'powershell', 'cmd'].find(x => ALLOW.has(x)) || '';
-const info = { hostname: os.hostname(), platform: `${os.platform()} ${os.arch()}`, version: '11', clis: [], navigateur: '', shell: SHELL };
+const info = { hostname: os.hostname(), platform: `${os.platform()} ${os.arch()}`, version: '12', clis: [], navigateur: '', shell: SHELL };
 
 /* muxai-push: fetched from the server and put first in the CLIs' PATH. With it an AI can only ASK to publish (with a
    ticket that lives as long as its run); the owner approves in MuxAI and the server pushes. No GitHub token here. */
@@ -367,8 +367,24 @@ async function navJob(job) {
   } catch (e) { return fin({ error: 'Browser: ' + String(e.message || e).slice(0, 300) }); }
 }
 
+/* Codex sign-in in the browser (work accounts, where one-time codes are off): after signing in, the user's browser lands on
+   http://127.0.0.1:1455/auth/callback?… of THIS machine, where `codex login` waits. The user pastes that address in MuxAI and
+   the agent opens it here. Only that page of a local port: nothing else can be reached this way. */
+async function rappel(job) {
+  const fin = body => post('/api/device/done', { id: job.id, ...body }, 60000).catch(e => log('envoi impossible :', e.message));
+  let u;
+  try { u = new URL(String(job.rappel || '')); } catch { return fin({ error: 'Not a valid address' }); }
+  const port = Number(u.port);
+  if (u.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(u.hostname) || port < 1024 || port > 65535 || u.pathname !== '/auth/callback' || u.username || u.password) return fin({ error: 'Only the sign-in return address of this machine is accepted' });
+  try {
+    const r = await fetch(`http://127.0.0.1:${port}/auth/callback${u.search}`, { redirect: 'manual', signal: AbortSignal.timeout(20000) });
+    return fin({ code: r.status < 400 ? 0 : r.status, err: r.status < 400 ? '' : `HTTP ${r.status}` });
+  } catch (e) { return fin({ error: 'Codex no longer waits for this sign-in: start it again (' + String(e.message || e).slice(0, 120) + ')' }); }
+}
+
 const running = new Map();
 function run(job) {
+  if (job.rappel) return rappel(job);
   if (job.lire) return lire(job);
   if (job.ecrire) return ecrire(job);
   if (job.skill) return skill(job);
@@ -397,9 +413,9 @@ function run(job) {
   catch (e) { return finish({ error: e.message }); }
   running.set(job.id, child);
   log('▶', job.cmd, (job.args || []).slice(0, 3).join(' '), '…', 'dans', cwd);
-  child.stdout.setEncoding('utf8');
+  child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8');
   child.stdout.on('data', d => { buf += d; if (buf.length > 65536) flushOut(); else if (!timer) timer = setTimeout(flushOut, 120); });
-  child.stderr.on('data', d => { err = (err + d).slice(-2000); });
+  child.stderr.on('data', d => { err = (err + d).slice(-2000); if (job.stderr) { buf += d; if (!timer) timer = setTimeout(flushOut, 120); } });   // stderr: a CLI that prints its sign-in link there
   child.on('error', e => finish({ error: e.code === 'ENOENT' ? `Commande introuvable sur l'appareil : ${job.cmd}` : e.code === 'EINVAL' ? `Impossible de lancer ${job.cmd} : indique le chemin complet du .exe dans le connecteur` : e.message }));
   child.on('close', code => { if (running.has(job.id)) { log('■ terminé, code', code); finish({ code, err: err.trim() }); } });
   child.stdin.on('error', () => {});

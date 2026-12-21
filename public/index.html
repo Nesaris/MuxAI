@@ -3674,33 +3674,58 @@ function wizard(w) {
    the user opens the link here or on any other device, signs in to ChatGPT and types the code. */
 function codexLoginPage(w) {
   const p = providerById(w.codexLogin); if (!p) return [head('Connexion de Codex')];
-  const machine = (S.devices.find(x => x.id === p.deviceId) || {}).name || 'la machine';
-  const status = h('p', { class: 'wstat' }, `Demande d’un code à Codex sur ${machine}…`), body = h('div'), out = h('pre', {}, '');
-  const retour = h('div', { class: 'form', style: 'margin-top:16px' }, h('div', { class: 'actions' }, h('button', { class: 'btn', type: 'button', onclick: () => { if (enCours) api('POST', `/api/providers/${p.id}/codex-login/cancel`).catch(() => {}); go('connectors'); } }, 'Retour')));
-  let enCours = true, dessine = '', timer = null;
+  const dev = S.devices.find(x => x.id === p.deviceId) || {}, machine = dev.name || 'la machine';
+  const retourBtn = () => h('button', { class: 'btn', type: 'button', onclick: () => { if (enCours) api('POST', `/api/providers/${p.id}/codex-login/cancel`).catch(() => {}); go('connectors'); } }, 'Retour');
+  const status = h('p', { class: 'wstat' }, ''), body = h('div'), out = h('pre', {}, '');
+  const retour = () => h('div', { class: 'form', style: 'margin-top:16px' }, h('div', { class: 'actions' }, retourBtn()));
+  const titre = [h('div', { class: 'wh' }, logo(brandOf(p), ''), h('h2', {}, 'Connexion de Codex')), status, body];
+  let enCours = false, dessine = '', timer = null;
   const fin = () => { enCours = false; clearInterval(timer); };
+  // First: the two ways to sign in.
+  if (!w.mode) {
+    const vieil = Number((dev.info || {}).version) < 12;
+    const choix = (mode, nom, texte, note) => h('li', {}, h('span', {}, h('b', {}, nom), ' — ', texte), note ? h('div', { class: 'muted', style: 'font-size:13px' }, note) : null,
+      h('div', { class: 'line' }, h('button', { class: mode === 'code' ? 'btn go' : 'btn', type: 'button', onclick: () => go('connectors', { codexLogin: p.id, mode, n: Date.now() }) }, mode === 'code' ? 'Avec un code' : 'Avec le navigateur')));
+    status.textContent = `Relie Codex sur ${machine} à ton compte ChatGPT. Le compte reste sur ${machine} : il ne passe pas par MuxAI.`;
+    put(body, h('ol', { class: 'steps' },
+      choix('code', 'Avec un code', 'tu ouvres un lien OpenAI et tu tapes un code. Le plus simple pour un compte personnel.', 'Compte d’entreprise (Business, Enterprise, Edu) : l’administrateur de l’espace de travail doit d’abord activer les codes d’appareil dans les autorisations de l’espace ChatGPT.'),
+      choix('navigateur', 'Avec le navigateur', 'tu te connectes sur la page OpenAI, puis tu colles ici l’adresse de la page où tu arrives. Marche aussi avec les comptes d’entreprise.', vieil ? `Il faut d’abord mettre à jour l’agent MuxAI sur ${machine} : relance sa commande d’installation (Appareils).` : '')),
+      retour());
+    return titre;
+  }
+  const nav = w.mode === 'navigateur';
+  enCours = true;
+  status.textContent = `Demande ${nav ? 'du lien' : 'd’un code'} à Codex sur ${machine}…`;
+  const coller = h('input', { placeholder: 'http://127.0.0.1:1455/auth/callback?code=…', 'aria-label': 'Adresse de la page de retour', autocomplete: 'off', spellcheck: 'false' });
+  const envoyer = h('button', { class: 'btn go', type: 'button', onclick: async () => {
+    envoyer.disabled = true;
+    try { await api('POST', `/api/providers/${p.id}/codex-login/callback`, { url: coller.value }); status.className = 'wstat'; status.textContent = 'Adresse transmise, Codex termine la connexion…'; }
+    catch (e) { toast(e.message); }
+    envoyer.disabled = false;
+  } }, 'Valider');
   const draw = j => {
     out.textContent = j.output || '';
-    if (j.status === 'done') { fin(); delete S.models[p.id]; status.className = 'wstat ok'; status.textContent = `Codex est connecté sur ${machine}. Tu peux l’utiliser dans tes conversations.`; put(body, retour); return; }
-    if (j.status === 'error' || j.status === 'none') { fin(); status.className = 'wstat ko'; status.textContent = 'La connexion a échoué : ' + (j.error || 'aucune connexion en cours'); put(body, h('div', { class: 'form' }, h('div', { class: 'actions' }, h('button', { class: 'btn go', type: 'button', onclick: () => go('connectors', { codexLogin: p.id, n: Date.now() }) }, 'Réessayer'))), retour); return; }
-    if (!j.url || !j.code || dessine === j.code) return;
-    dessine = j.code;
-    status.className = 'wstat'; status.textContent = 'En attente de ta connexion… (le code expire au bout de 15 minutes)';
-    put(body, h('ol', { class: 'steps' },
-      h('li', {}, h('span', {}, 'Ouvre la page de connexion d’OpenAI et connecte-toi à ton compte ChatGPT.'), h('div', { class: 'line' }, h('a', { class: 'btn go', href: j.url, target: '_blank', rel: 'noopener noreferrer' }, 'Ouvrir la page de connexion'))),
-      h('li', {}, h('span', {}, 'Saisis ce code sur la page :'), h('div', { class: 'line' }, h('code', { class: 'codeun', 'aria-label': 'Code à usage unique' }, j.code), h('button', { class: 'btn', type: 'button', onclick: async () => { await copyText(j.code); toast('Code copié'); } }, 'Copier'))),
+    if (j.status === 'done') { fin(); delete S.models[p.id]; status.className = 'wstat ok'; status.textContent = `Codex est connecté sur ${machine}. Tu peux l’utiliser dans tes conversations.`; put(body, retour()); return; }
+    if (j.status === 'error' || j.status === 'none') { fin(); status.className = 'wstat ko'; status.textContent = 'La connexion a échoué : ' + (j.error || 'aucune connexion en cours'); put(body, h('div', { class: 'form' }, h('div', { class: 'actions' }, h('button', { class: 'btn go', type: 'button', onclick: () => go('connectors', { codexLogin: p.id, mode: w.mode, n: Date.now() }) }, 'Réessayer'), h('button', { class: 'btn', type: 'button', onclick: () => go('connectors', { codexLogin: p.id, n: Date.now() }) }, 'Autre méthode'), retourBtn()))); return; }
+    if (!j.url || (!nav && !j.code) || dessine === j.url + j.code) return;
+    dessine = j.url + j.code;
+    status.className = 'wstat'; status.textContent = nav ? 'En attente de ta connexion…' : 'En attente de ta connexion… (le code expire au bout de 15 minutes)';
+    const ouvrir = h('li', {}, h('span', {}, 'Ouvre la page de connexion d’OpenAI et connecte-toi à ton compte ChatGPT.'), h('div', { class: 'line' }, h('a', { class: 'btn go', href: j.url, target: '_blank', rel: 'noopener noreferrer' }, 'Ouvrir la page de connexion')));
+    put(body, h('ol', { class: 'steps' }, ouvrir,
+      nav ? h('li', {}, h('span', {}, `Une fois connecté, ton navigateur affiche une page qui ne s’ouvre pas (adresse 127.0.0.1:${j.port || '1455'}) : c’est normal, elle est sur ${machine}. Copie l’adresse complète de cette page et colle-la ici :`), h('div', { class: 'line' }, coller, envoyer))
+        : h('li', {}, h('span', {}, 'Saisis ce code sur la page :'), h('div', { class: 'line' }, h('code', { class: 'codeun', 'aria-label': 'Code à usage unique' }, j.code), h('button', { class: 'btn', type: 'button', onclick: async () => { await copyText(j.code); toast('Code copié'); } }, 'Copier'))),
       h('li', {}, h('span', {}, `MuxAI détecte la fin de la connexion tout seul. Le compte reste sur ${machine} : il ne passe pas par MuxAI.`))),
-      h('details', { class: 'out' }, h('summary', {}, 'Voir ce que répond Codex'), out), retour);
+      h('details', { class: 'out' }, h('summary', {}, 'Voir ce que répond Codex'), out), retour());
   };
-  put(body, retour);
+  put(body, retour());
   (async () => {
-    try { draw(await api('POST', `/api/providers/${p.id}/codex-login`)); } catch (e) { fin(); status.className = 'wstat ko'; status.textContent = e.message; return; }
+    try { draw(await api('POST', `/api/providers/${p.id}/codex-login`, { mode: w.mode })); } catch (e) { fin(); status.className = 'wstat ko'; status.textContent = e.message; put(body, h('div', { class: 'form' }, h('div', { class: 'actions' }, h('button', { class: 'btn', type: 'button', onclick: () => go('connectors', { codexLogin: p.id, n: Date.now() }) }, 'Autre méthode'), retourBtn()))); return; }
     timer = setInterval(async () => {
       if (!document.body.contains(body)) { if (enCours) api('POST', `/api/providers/${p.id}/codex-login/cancel`).catch(() => {}); return fin(); }
       try { draw(await api('GET', `/api/providers/${p.id}/codex-login`)); } catch {}
     }, 2000);
   })();
-  return [h('div', { class: 'wh' }, logo(brandOf(p), ''), h('h2', {}, 'Connexion de Codex')), status, body];
+  return titre;
 }
 function remotePage(w) {
   const p = providerById(w.remote); if (!p) return [head('Contrôle à distance')];
