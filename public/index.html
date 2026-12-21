@@ -147,6 +147,20 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 .apercu .ab pre,.apercu .ab .md{width:100%;height:100%;overflow:auto;margin:0;background:var(--bg,#111);color:var(--ink,#eee);border-radius:10px;padding:16px;font:13px/1.5 var(--mono);white-space:pre-wrap}
 .apercu .ab .md{font:15px/1.6 inherit;white-space:normal}
 .apercu .ab p{color:#fff}
+.chip .chimg{padding:0;border:0;background:none;border-radius:8px;cursor:pointer;display:block;line-height:0}.chip .chimg:hover img{outline:2px solid var(--accent,#a78bfa);outline-offset:1px}
+.apercu.annot{background:rgba(8,8,10,.94)}.annot .ab{position:relative}.anzone{position:relative;max-width:100%;max-height:100%;display:flex;line-height:0}
+.antoile{max-width:100%;max-height:calc(100vh - 170px);border-radius:8px;touch-action:none;background:#fff1;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+.antexte{position:absolute;z-index:2;min-width:140px;font:600 18px system-ui,-apple-system,sans-serif;background:rgba(0,0,0,.55);border:1px dashed rgba(255,255,255,.6);border-radius:6px;padding:4px 8px;outline:0;line-height:1.3}
+.anbar{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:12px auto 0;max-width:100%}
+.ang{display:flex;align-items:center;gap:2px;background:rgba(30,30,32,.92);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:4px}
+.anb,.anc,.ane{width:36px;height:36px;border:0;border-radius:10px;background:none;color:#ddd;display:grid;place-items:center;cursor:pointer;padding:0}
+.anb svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.anb:hover:not(:disabled),.ane:hover{background:rgba(255,255,255,.08)}.anb.on,.ane.on{background:rgba(255,255,255,.16);color:#fff}.anb:disabled{opacity:.3;cursor:default}
+.anc::before{content:'';width:18px;height:18px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);transition:transform .15s}.anc.on::before{transform:scale(1.18);box-shadow:0 0 0 2px #1e1e20,0 0 0 4px var(--c)}
+.ane i{display:block;border-radius:50%;background:#ddd}.ane.on i{background:#fff}
+.apercu .ah .anok{background:#fff;color:#000;font-weight:600}.apercu .ah .anok:disabled{opacity:.4;cursor:default}
+@media (max-width:520px){.apercu.annot{padding:12px 8px}.anb,.anc,.ane{width:32px;height:32px}.anbar{gap:6px}.antoile{max-height:calc(100vh - 230px)}}
+
 .files{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0}.file{display:flex;align-items:center;gap:8px;max-width:100%;border:1px solid var(--line);border-radius:10px;padding:6px 10px;color:inherit;text-decoration:none;font-size:13px}.file:hover{background:var(--hover,rgba(127,127,127,.08))}.file img{width:44px;height:44px;object-fit:cover;border-radius:6px}.captures{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0;max-height:240px;overflow:auto}.captures .cap,.selimg .cap{display:block;flex:none;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--side);line-height:0}.captures img{display:block;height:64px;width:auto;max-width:120px;object-fit:cover}.captures .cap:hover,.selimg .cap:hover{border-color:var(--muted)}.selimg{display:flex;flex-wrap:nowrap;gap:8px;margin:10px 0 0;overflow-x:auto;scrollbar-width:thin;padding-bottom:2px}.selimg img{display:block;height:110px;width:auto;max-width:180px;object-fit:cover}@media (max-width:640px){.selimg img{height:84px;max-width:140px}}.row.pack{cursor:pointer}.row.pack>svg{width:16px;height:16px;color:var(--muted);flex:none}.ficon.pk{display:grid;place-items:center;width:44px;padding:5px 0}.ficon.pk svg{width:18px;height:18px}.packin{padding-left:28px;border-left:1px solid var(--line);margin-left:22px}.ficon{font:600 10px var(--mono);border:1px solid var(--line);border-radius:6px;padding:8px 6px;color:var(--muted)}.fname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px}.fsize{color:var(--muted);font-size:11.5px}.ftile{flex:none;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;color:#6aa3f5;background:rgba(106,163,245,.14)}.ftile svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.file{gap:12px;padding:10px 14px;border-radius:14px}.file .fname{font-weight:600;font-size:14px}
 .tools summary{cursor:pointer;width:fit-content;max-width:100%;border:1px solid var(--line);border-radius:10px;padding:5px 10px;list-style:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tools summary::-webkit-details-marker{display:none}
@@ -215,7 +229,9 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 .effz.max .efc{box-shadow:inset 0 0 0 1px rgba(192,132,252,.55),inset 0 2px 10px rgba(0,0,0,.6),0 0 28px -4px rgba(192,132,252,.5)}
 .efc canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .efd{color:var(--muted);font-size:12px;margin:8px 3px 0;min-height:1.3em}
-.effz.barre{order:9;flex:0 0 100%;display:flex;align-items:center;gap:12px;padding:8px 4px 2px 8px;margin-top:4px;border-top:1px solid rgba(255,255,255,.06)}.effz.barre .efhd{display:flex;flex-direction:row;align-items:baseline;gap:6px;margin:0;width:auto;font-size:12px;line-height:1.2;white-space:nowrap}.effz.barre .efv{font-size:13px;min-width:58px}.effz.barre .efc{flex:0 1 200px;min-width:120px;height:26px;border-radius:13px}
+.pill .pied{flex:0 0 100%;display:flex;align-items:center;gap:6px;margin-top:4px;padding-top:6px;border-top:1px solid rgba(255,255,255,.06)}.pill .pied .sp{flex:1}.pill.deux textarea{padding-left:6px}
+@media (max-width:520px){.pill .effz.barre{gap:8px;padding-left:4px}.pill .effz.barre .efhd>span:first-child{display:none}.pill .effz.barre .efv{min-width:34px}.pill .effz.barre .efc{min-width:48px;flex:1 1 auto}.pill .pied .effz.barre{flex:1 1 0}.pill .pied .sp{display:none}.pill .pied .agent{padding-left:6px;padding-right:6px}.annot .ah b{display:none}.annot .ah{justify-content:flex-end}}
+.effz.barre{display:flex;align-items:center;gap:12px;padding:0 4px 0 8px;min-width:0}.effz.barre .efhd{display:flex;flex-direction:row;align-items:baseline;gap:6px;margin:0;width:auto;font-size:12px;line-height:1.2;white-space:nowrap}.effz.barre .efv{font-size:13px;min-width:58px}.effz.barre .efc{flex:0 1 200px;min-width:120px;height:26px;border-radius:13px}
 @media (min-width:821px){.menu:has(.effz){width:300px}}
 .logo.mlogo{width:18px;height:18px;border-radius:5px;margin-right:2px}.logo.mlogo img{padding:2px}
 .logo.marque{background:none;color:var(--text)}.logo.marque svg{width:78%;height:78%;display:block;stroke:none}
@@ -2344,6 +2360,96 @@ function filesNode(m) {
 const LECTURE = /^(video\/(mp4|webm|quicktime)|audio\/(mpeg|mp4|wav|ogg|flac))$/;
 const lecteur = (f, src) => /^video\//.test(f.type) ? h('video', { class: 'lect', src, controls: true, preload: 'metadata', playsinline: true, title: f.name })
   : h('audio', { class: 'lect son', src, controls: true, preload: 'metadata', title: f.name });
+/* Draw on a picture (pen, highlighter, arrow, box, text) right in MuxAI; the result joins the message being written as a PNG. */
+function annoter(src, nom, fini) {
+  const COUL = ['#ff453a', '#ffd60a', '#30d158', '#0a84ff', '#ffffff', '#111111'];
+  const OUTILS = [['stylo', 'Stylo', 'M4 20l4-1L19 8l-3-3L5 16zM14 6l3 3'], ['surligneur', 'Surligneur', 'M9 15l-4 5h6l1.5-2M9 15l7-11 4 3-7 11zM9 15l4 3'], ['fleche', 'Flèche', 'M5 19L19 5M10 5h9v9'], ['cadre', 'Cadre', 'M4.5 6.5h15v11h-15z'], ['texte', 'Texte', 'M5 6h14M12 6v13M9 19h6']];
+  const st = { outil: 'stylo', coul: COUL[0], ep: 1 }, traits = [], defaits = [];
+  let cours = null, img = null, ech = 1;
+  const cv = h('canvas', { class: 'antoile', 'aria-label': 'Zone de dessin' }), ctx = cv.getContext('2d');
+  const ecr = h('input', { class: 'antexte', type: 'text', 'aria-label': 'Texte à poser', hidden: true });
+  const fermer = () => { boite.remove(); document.removeEventListener('keydown', clav); };
+  const base = () => Math.max(img.naturalWidth, img.naturalHeight) / 260;
+  const lg = t => base() * (t.outil === 'surligneur' ? 5 : 1.2) * t.ep;
+  function dessiner(t) {
+    ctx.save(); ctx.strokeStyle = ctx.fillStyle = t.coul; ctx.lineCap = ctx.lineJoin = 'round'; ctx.lineWidth = lg(t);
+    if (t.outil === 'surligneur') { ctx.globalAlpha = .38; ctx.globalCompositeOperation = 'multiply'; ctx.lineCap = 'square'; }
+    const p = t.pts, [a, b] = [p[0], p[p.length - 1]];
+    if (t.outil === 'stylo' || t.outil === 'surligneur') {
+      ctx.beginPath(); ctx.moveTo(a.x, a.y);
+      for (let i = 1; i < p.length - 1; i++) ctx.quadraticCurveTo(p[i].x, p[i].y, (p[i].x + p[i + 1].x) / 2, (p[i].y + p[i + 1].y) / 2);
+      ctx.lineTo(b.x + (p.length === 1 ? .01 : 0), b.y); ctx.stroke();
+    } else if (t.outil === 'fleche') {
+      const an = Math.atan2(b.y - a.y, b.x - a.x), tl = Math.max(lg(t) * 4, 12);
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+      ctx.moveTo(b.x - tl * Math.cos(an - .45), b.y - tl * Math.sin(an - .45)); ctx.lineTo(b.x, b.y); ctx.lineTo(b.x - tl * Math.cos(an + .45), b.y - tl * Math.sin(an + .45)); ctx.stroke();
+    } else if (t.outil === 'cadre') { const r = [Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y)]; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(...r, lg(t)) : ctx.rect(...r); ctx.stroke(); }
+    else if (t.outil === 'texte') {
+      const fs = base() * 9 * t.ep; ctx.font = `600 ${fs}px system-ui,-apple-system,sans-serif`; ctx.textBaseline = 'top';
+      ctx.lineWidth = fs / 6; ctx.strokeStyle = t.coul === '#111111' ? '#fff' : '#000'; ctx.globalAlpha = .55; ctx.strokeText(t.txt, a.x, a.y); ctx.globalAlpha = 1; ctx.fillText(t.txt, a.x, a.y);
+    }
+    ctx.restore();
+  }
+  const tout = () => { ctx.clearRect(0, 0, cv.width, cv.height); ctx.drawImage(img, 0, 0); traits.forEach(dessiner); if (cours) dessiner(cours); majBoutons(); };
+  const pos = e => { const r = cv.getBoundingClientRect(); ech = cv.width / r.width; return { x: (e.clientX - r.left) * ech, y: (e.clientY - r.top) * ech }; };
+  function poserTexte(p, ev) {
+    const r = cv.getBoundingClientRect(), z = zone.getBoundingClientRect();
+    Object.assign(ecr.style, { left: (ev.clientX - z.left) + 'px', top: (ev.clientY - z.top) + 'px', color: st.coul }); ecr.hidden = false; ecr.value = ''; ecr.focus();
+    const valider = () => { ecr.onblur = ecr.onkeydown = null; const v = ecr.value.trim(); ecr.hidden = true; if (v) { traits.push({ ...st, pts: [p], txt: v.slice(0, 200) }); defaits.length = 0; tout(); } };
+    ecr.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); valider(); } if (e.key === 'Escape') { ecr.value = ''; valider(); } };
+    ecr.onblur = valider; void r;
+  }
+  cv.addEventListener('pointerdown', e => {
+    if (!img || e.button > 0) return; e.preventDefault();
+    if (!ecr.hidden) { ecr.blur(); return; }
+    const p = pos(e); if (st.outil === 'texte') return poserTexte(p, e);
+    cv.setPointerCapture(e.pointerId); cours = { ...st, pts: [p] }; tout();
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!cours) return; const p = pos(e);
+    if (cours.outil === 'stylo' || cours.outil === 'surligneur') { const d = cours.pts[cours.pts.length - 1]; if (Math.hypot(p.x - d.x, p.y - d.y) < 1.5 * ech) return; cours.pts.push(p); }
+    else cours.pts[1] = p;
+    tout();
+  });
+  const lacher = () => { if (!cours) return; if (cours.outil === 'stylo' || cours.outil === 'surligneur' || cours.pts.length > 1) { traits.push(cours); defaits.length = 0; } cours = null; tout(); };
+  cv.addEventListener('pointerup', lacher); cv.addEventListener('pointercancel', lacher);
+  const annuler = () => { if (traits.length) { defaits.push(traits.pop()); tout(); } };
+  const refaire = () => { if (defaits.length) { traits.push(defaits.pop()); tout(); } };
+  const clav = e => {
+    if (!ecr.hidden) return;
+    if (e.key === 'Escape') fermer();
+    else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? refaire() : annuler(); }
+  };
+  const bt = (titre, d, run, cls) => h('button', { type: 'button', class: 'anb' + (cls ? ' ' + cls : ''), title: titre, 'aria-label': titre, onclick: run, html: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>` });
+  const bOutils = OUTILS.map(([k, t, d]) => { const b = bt(t, d, () => { st.outil = k; majBoutons(); }); b.dataset.o = k; return b; });
+  const bCoul = COUL.map(c => { const b = h('button', { type: 'button', class: 'anc', title: 'Couleur', 'aria-label': 'Couleur ' + c, style: `--c:${c}`, onclick: () => { st.coul = c; majBoutons(); } }); b.dataset.c = c; return b; });
+  const bEp = [[.6, 'Fin'], [1, 'Moyen'], [1.8, 'Épais']].map(([v, t]) => { const b = h('button', { type: 'button', class: 'ane', title: t, 'aria-label': 'Trait ' + t.toLowerCase(), onclick: () => { st.ep = v; majBoutons(); } }, h('i', { style: `width:${4 + v * 5}px;height:${4 + v * 5}px` })); b.dataset.e = v; return b; });
+  const bAnn = bt('Annuler (Ctrl+Z)', 'M9 7L4 12l5 5M4 12h11a5 5 0 0 1 0 10h-3', annuler), bRef = bt('Rétablir', 'M15 7l5 5-5 5M20 12H9a5 5 0 0 0 0 10h3', refaire);
+  const bEff = bt('Tout effacer', 'M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13', () => { if (!traits.length) return; defaits.push(...traits.splice(0).reverse()); tout(); });
+  const bOk = h('button', { type: 'button', class: 'anok', disabled: true, onclick: () => {
+    cv.toBlob(b => { if (!b) return toast('Image impossible à créer'); const n = String(nom || 'image').replace(/\.[a-z0-9]+$/i, '') + '-annotee.png'; fermer(); fini(new File([b], n, { type: 'image/png' })); }, 'image/png');
+  } }, 'Joindre au message');
+  function majBoutons() {
+    bOutils.forEach(b => b.classList.toggle('on', b.dataset.o === st.outil)); bCoul.forEach(b => b.classList.toggle('on', b.dataset.c === st.coul)); bEp.forEach(b => b.classList.toggle('on', Number(b.dataset.e) === st.ep));
+    bAnn.disabled = bEff.disabled = !traits.length; bRef.disabled = !defaits.length; bOk.disabled = !traits.length; cv.style.cursor = st.outil === 'texte' ? 'text' : 'crosshair';
+  }
+  const zone = h('div', { class: 'anzone' }, cv, ecr);
+  const boite = h('div', { class: 'apercu annot', role: 'dialog', 'aria-label': 'Dessiner sur ' + (nom || 'l’image') },
+    h('div', { class: 'ah' }, h('b', {}, 'Dessiner sur l’image'), h('button', { type: 'button', onclick: fermer }, 'Annuler'), bOk),
+    h('div', { class: 'ab' }, zone),
+    h('div', { class: 'anbar', role: 'toolbar', 'aria-label': 'Outils de dessin' }, h('div', { class: 'ang' }, bOutils), h('div', { class: 'ang' }, bCoul), h('div', { class: 'ang' }, bEp), h('div', { class: 'ang' }, bAnn, bRef, bEff)));
+  document.body.append(boite); document.addEventListener('keydown', clav);
+  const im = new Image();
+  im.onload = () => {
+    // very large photos are brought down to 2560 px, enough to read and light to send
+    const k = Math.min(1, 2560 / Math.max(im.naturalWidth, im.naturalHeight));
+    if (k < 1) { const c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); const r = new Image(); r.onload = () => { img = r; pret(); }; r.src = c.toDataURL('image/png'); }
+    else { img = im; pret(); }
+  };
+  const pret = () => { cv.width = img.naturalWidth; cv.height = img.naturalHeight; tout(); };
+  im.onerror = () => { fermer(); toast('Impossible d’ouvrir cette image'); };
+  im.src = src; majBoutons();
+}
 /* Preview of a conversation file (like Claude): images shown, HTML pages run in a sandboxed frame, text and code
    displayed; download from the preview. */
 async function apercu(f, url) {
@@ -2351,7 +2457,9 @@ async function apercu(f, url) {
   const echap = e => { if (e.key === 'Escape') fermer(); };
   const corps = h('div', { class: 'ab' }, h('p', {}, 'Chargement…'));
   const boite = h('div', { class: 'apercu', role: 'dialog', 'aria-label': 'Aperçu de ' + f.name, onclick: e => { if (e.target === boite) fermer(); } },
-    h('div', { class: 'ah' }, h('b', {}, f.name), h('a', { href: url(f), download: f.name }, 'Télécharger'), h('button', { type: 'button', onclick: fermer, 'aria-label': 'Fermer' }, 'Fermer')),
+    h('div', { class: 'ah' }, h('b', {}, f.name),
+      /^image\/(png|jpeg|gif|webp)$/.test(f.type || '') && $('#input') && h('button', { type: 'button', title: 'Dessiner sur l’image puis la joindre au message', onclick: () => { fermer(); annoter(url(f, true), f.name, n => joindre([n])); } }, 'Dessiner'),
+      h('a', { href: url(f), download: f.name }, 'Télécharger'), h('button', { type: 'button', onclick: fermer, 'aria-label': 'Fermer' }, 'Fermer')),
     corps);
   document.body.append(boite); document.addEventListener('keydown', echap);
   const type = f.type || '', ext = (f.name.split('.').pop() || '').toLowerCase();
@@ -3138,16 +3246,18 @@ function renderMain() {
     onkeydown: e => { if (slashKey(e, e.target)) return; if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } } });
   const submit = () => { if (dictee) dictee.stop(); const t = input.value.trim(), pj = S.pj; if (!t && !pj.length) return;
     if (/^\d{6}$/.test(t) && !pj.length && vIci().some(v => v.sensible)) { input.value = ''; S.codeProp = { texte: t }; return renderMain(); } if (S.live && !(S.cur && S.live.convId === S.cur.conv.id)) return; const im = S.imagers.length && /^\/image\s+([\s\S]+)/.exec(t); if (im && !pj.length && !S.live) { input.value = ''; input.style.height = ''; return imageChat(im[1].trim()); } input.value = ''; input.style.height = ''; S.pj = []; if (S.live) enFile(t, pj); else send(t, false, pj); };
-  const pill = h('div', { class: 'pill' + (conv ? ' up' : '') },
-    h('div', { class: 'slash', id: 'slash', role: 'listbox', 'aria-label': 'Commandes' }),
-    S.pj.length > 0 && h('div', { class: 'chips' }, S.pj.map(f => chipNode(f))),
-    h('button', { class: 'rb', type: 'button', 'data-plus': true, title: 'Joindre un fichier, choisir un agent', 'aria-label': 'Joindre un fichier ou choisir un agent', onclick: e => openAgentMenu(e.currentTarget) }, icon('plus')),
-    input,
+  const barreEffort = !conv && prov && avecEffort() ? curseurEffort(true) : null;
+  // With the effort slider (new chat), the field gets its own line and the buttons sit at the right of the slider's line.
+  const actions = [
     Dictee && prov && h('button', { class: 'rb mic' + (dictee ? ' on' : ''), type: 'button', 'data-mic': true, title: 'Dicter', 'aria-label': 'Dicter le message', onclick: e => dicter(e.currentTarget) }, icon('mic')),
     prov && h('button', { class: 'agent', type: 'button', 'data-pick': true, title: 'Choisir le modèle', onclick: e => openModelMenu(e.currentTarget, true) }, h('span', { 'data-mlogo': true, style: 'display:contents' }, logoModele()), h('span', { 'data-label': true }, modelBtnLabel()), icon('down', 'chev')),
     busy && h('button', { class: 'rb send', type: 'button', title: 'Arrêter la réponse', 'aria-label': 'Arrêter la réponse', onclick: () => api('POST', `/api/conversations/${S.live.convId}/stop`).catch(e => toast(e.message)) }, icon('stop')),
-    !conv && prov && avecEffort() && curseurEffort(true),
-    h('button', { class: 'rb send', type: 'button', 'data-send': true, title: busy ? 'Envoyer (en attente)' : 'Envoyer', 'aria-label': 'Envoyer', disabled: !prov, onclick: () => (vocalPossible() ? vxOuvrir() : submit()) }, icon('up')));
+    h('button', { class: 'rb send', type: 'button', 'data-send': true, title: busy ? 'Envoyer (en attente)' : 'Envoyer', 'aria-label': 'Envoyer', disabled: !prov, onclick: () => (vocalPossible() ? vxOuvrir() : submit()) }, icon('up'))];
+  const pill = h('div', { class: 'pill' + (conv ? ' up' : '') + (barreEffort ? ' deux' : '') },
+    h('div', { class: 'slash', id: 'slash', role: 'listbox', 'aria-label': 'Commandes' }),
+    S.pj.length > 0 && h('div', { class: 'chips' }, S.pj.map(f => chipNode(f))),
+    h('button', { class: 'rb', type: 'button', 'data-plus': true, title: 'Joindre un fichier, choisir un agent', 'aria-label': 'Joindre un fichier ou choisir un agent', onclick: e => openAgentMenu(e.currentTarget) }, icon('plus')),
+    input, ...(barreEffort ? [h('div', { class: 'pied' }, barreEffort, h('span', { class: 'sp' }), ...actions)] : actions));
   const chatNode = () => h('div', { class: 'chat', id: 'chat', onscroll: e => { const sc = e.target, d = sc.scrollHeight - sc.scrollTop - sc.clientHeight; if (d < 8) S.colle = true; else if (d > 60 || Date.now() - (S.geste || 0) < 700) S.colle = false; },
     // The reader scrolling up stops the follow at once (wheel, finger, keys, scroll bar), before the next words pull the chat down.
     onwheel: e => { S.geste = Date.now(); if (e.deltaY < 0) S.colle = false; }, ontouchmove: () => { S.geste = Date.now(); }, onpointerdown: () => { S.geste = Date.now(); },
@@ -3547,7 +3657,11 @@ function chipNode(f) {
   const taille = n => n < 1024 ? n + ' o' : n < 1048576 ? Math.round(n / 1024) + ' Ko' : (n / 1048576).toFixed(1) + ' Mo';
   const im = img ? h('img', { alt: '', ...(f.vue ? { src: f.vue } : {}) }) : null;
   if (img && !f.vue) enBase64(f).then(b => { f.vue = `data:${f.type};base64,${b}`; im.src = f.vue; }).catch(() => {});
-  return h('div', { class: 'chip' }, img ? im : h('span', { class: 'ftile' }, icon('doc')),
+  const vignette = img ? h('button', { type: 'button', class: 'chimg', title: 'Dessiner sur l’image', 'aria-label': 'Dessiner sur ' + f.name, onclick: async () => {
+    const src = f.vue || `data:${f.type};base64,${await enBase64(f)}`;
+    annoter(src, f.name, n => { const i = S.pj.indexOf(f); if (i < 0) return; S.pj[i] = n; renderMain(); });
+  } }, im) : null;
+  return h('div', { class: 'chip' }, img ? vignette : h('span', { class: 'ftile' }, icon('doc')),
     h('span', { class: 'cn' }, h('span', { class: 'fname' }, f.name), h('span', { class: 'fsize' }, genreFichier(f) + ' · ' + taille(f.size))),
     h('button', { type: 'button', class: 'cx', title: 'Retirer le fichier', 'aria-label': 'Retirer ' + f.name, onclick: () => { S.pj = S.pj.filter(x => x !== f); renderMain(); } }, icon('x')));
 }

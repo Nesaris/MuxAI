@@ -396,6 +396,12 @@ No control changes status. A new built-in skill, `skills/motion-design/` (Markdo
 
 Same release: the files of each skill now live in a sealed file of their own (`data/skills/<id>.json`, AES-256-GCM with the same key as the base, mode 600), so the main base stays small with many skills; skills installed earlier are moved there once at start. The limit of installed skills goes from 40 to 1,000, bounded by 150 MB of skill text in all (an install over it is refused); a conversation or a project turns on 200 skills at most (was 20). Skill folders may be nested, 4 levels of 40 characters at most, cleaned on the server. Pinning (`pinned` on a conversation or a project) and drag and drop use the existing owner-checked routes (`PATCH /api/conversations/:id`, `PATCH /api/projects/:id`): a conversation can only go into a project of its owner. The bare-link pattern of the Markdown renderer no longer takes `*` into a URL; links are still escaped and limited to http(s).
 
+## Follow-up 2026-12-21 (0.39.0): drawing on pictures, two-line input bar
+
+No control changes status. Interface only: no route, permission, storage or CSP change.
+- The drawing editor works on a canvas in the page. It reads the attached file in the browser or the conversation file from MuxAI itself (same origin, already allowed by `img-src 'self' data:`), makes no request and loads nothing external. Very large photos are reduced to 2,560 px before drawing.
+- The result is a new PNG File joined to the message being written, through the same `joindre` path as any attachment (10 files, 10 MB each, server checks unchanged). Nothing is sent until the user sends the message; the original file is never modified on the server.
+
 ## Follow-up 2026-12-21 (0.38.1): effort slider
 
 No control changes status. Layout and drawing of the effort slider only (interface): no route, permission, storage or CSP change.

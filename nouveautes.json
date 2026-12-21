@@ -1,5 +1,13 @@
 [
   {
+    "version": "0.39.0",
+    "date": "2026-12-21",
+    "points": [
+      "Draw on a picture before sending it: tap an attached image (or « Draw » in the preview of a picture already in the conversation) for a pen, highlighter, arrow, box and text in six colours, with undo. The drawing joins your message as a PNG.",
+      "New chat: the message field has its own line; the effort slider, microphone, model and send button share the line below."
+    ]
+  },
+  {
     "version": "0.38.1",
     "date": "2026-12-21",
     "points": [
