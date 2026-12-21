@@ -375,3 +375,7 @@ No control changes status. The gitleaks check of 0.24.0 stopped on `test/publica
 - Folder names are plain text (40 characters, no line breaks or slashes), drawn as text in the interface. New routes PATCH /api/skills/:id and POST /api/skills/dossiers are administrator-only, with small body limits.
 - Fix: the public-address check of web fetches refused every IPv4 site, because Node's BlockList also matches IPv4 addresses against the IPv4-mapped IPv6 range (::ffff:0:0/96) listed as private. IPv4 and IPv6 ranges are now kept in two lists, each address checked against its own family, and an IPv4-mapped IPv6 address is still refused. Nothing private became reachable: the change only lets public IPv4 sites through again (test added for the mapped form).
 - Interface only: the effort slider is drawn on a canvas inside the page (no outside resource, CSP unchanged) and animates only while the model menu is open (it stops by itself when the menu closes); with reduced motion it is drawn still. The Claude and ChatGPT marks next to the model are inline SVG paths in the page (no request); other makers reuse the server-side logo proxy (/api/logo, fixed list of brands).
+
+## Follow-up 2026-12-21 (0.37.1): maker marks in the connector logos
+
+- Interface only. The Claude and ChatGPT marks are the same inline SVG paths as next to the model name, built with DOM calls (no innerHTML); the page makes no request for them. Other makers keep the server-side logo proxy. No route, permission or CSP change.

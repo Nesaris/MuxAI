@@ -216,6 +216,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 .efd{color:var(--muted);font-size:12px;margin:8px 3px 0;min-height:1.3em}
 @media (min-width:821px){.menu:has(.effz){width:300px}}
 .logo.mlogo{width:18px;height:18px;border-radius:5px;margin-right:2px}.logo.mlogo img{padding:2px}
+.logo.marque{background:none;color:var(--text)}.logo.marque svg{width:78%;height:78%;display:block}
 .mmarque{display:inline-grid;place-items:center;width:18px;height:18px;flex:none;margin-right:2px;color:var(--text)}.mmarque svg{width:17px;height:17px;display:block}
 .pill{position:relative}
 .slash{position:absolute;left:0;right:0;top:calc(100% + 8px);z-index:4;display:none;max-height:300px;overflow:auto;background:#1f1f1f;border:1px solid #303030;border-radius:14px;padding:6px;box-shadow:0 12px 32px rgba(0,0,0,.6)}
@@ -3540,6 +3541,7 @@ const brandOf = p => BRANDS.find(b => b.k === (p.brand || (isCli(p.type) || p.ty
 function logo(b, cls = '') {
   const box = h('span', { class: 'logo ' + cls });
   if (!b) { box.textContent = '+'; return box; }
+  if (MARQUES[b.k]) { box.classList.add('marque'); box.append(marque(b.k).firstChild); return box; }
   box.append(h('img', { src: '/api/logo?k=' + b.k, alt: '', loading: 'lazy', onerror: () => { box.textContent = b.n[0]; } }));
   return box;
 }
