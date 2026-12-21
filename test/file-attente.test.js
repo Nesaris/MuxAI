@@ -38,8 +38,8 @@ function appareil(jeton) {
     while (!a.stop) {
       try {
         const j = await (await poster('/api/device/poll', { info: { hostname: 'essai', platform: 'linux x64', version: '7', clis: ['claude 2.0'] } })).json();
-        for (const id of j.cancel || []) poster('/api/device/done', { id, code: 143 });
-        for (const job of j.jobs || []) { a.jobs.push(job); if (job.cmd) poster('/api/device/out', { id: job.id, data: JSON.stringify({ type: 'system', subtype: 'init', session_id: 'session-' + job.id }) + '\n' }); }
+        for (const id of j.cancel || []) poster('/api/device/done', { id, code: 143 }).catch(() => {});   // the server may be gone once the tests end
+        for (const job of j.jobs || []) { a.jobs.push(job); if (job.cmd) poster('/api/device/out', { id: job.id, data: JSON.stringify({ type: 'system', subtype: 'init', session_id: 'session-' + job.id }) + '\n' }).catch(() => {}); }
       } catch { await new Promise(r => setTimeout(r, 100)); }
     }
   })();

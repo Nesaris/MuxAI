@@ -32,11 +32,11 @@ function appareil(jeton, version) {
         const r = await poster('/api/device/poll', { info: { hostname: 'essai', platform: 'linux x64', version, clis: ['claude 2.0'], navigateur: 'chrome' } });
         for (const job of (await r.json()).jobs || []) {
           a.jobs.push(job);
-          if (job.cmd) poster('/api/device/out', { id: job.id, data: '' });
+          if (job.cmd) poster('/api/device/out', { id: job.id, data: '' }).catch(() => {});
           if (job.nav) {
             a.nav.push(job.nav);
             if (job.nav.action === 'ouvrir') a.page = { url: job.nav.url, titre: 'Page ' + job.nav.url };
-            poster('/api/device/done', { id: job.id, nav: { ...a.page, image: IMAGE, taille: 'desktop', ...(job.nav.action === 'lire' ? { texte: 'Bonjour', elements: '[1] a "Suite"', defilement: '0/0' } : {}), ...(job.nav.action === 'capture' ? { png: Buffer.from('png').toString('base64') } : {}) } });
+            poster('/api/device/done', { id: job.id, nav: { ...a.page, image: IMAGE, taille: 'desktop', ...(job.nav.action === 'lire' ? { texte: 'Bonjour', elements: '[1] a "Suite"', defilement: '0/0' } : {}), ...(job.nav.action === 'capture' ? { png: Buffer.from('png').toString('base64') } : {}) } }).catch(() => {});
           }
         }
       } catch { await new Promise(r => setTimeout(r, 100)); }
