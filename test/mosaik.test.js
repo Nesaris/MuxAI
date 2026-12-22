@@ -11,7 +11,11 @@ test('Agents uses the MuxAI session and creates only blank canvases', async t =>
   const child = spawn(process.execPath,[path.resolve(__dirname,'../server.js')], {
     env:{...process.env, HOST:'127.0.0.1', PORT:'0', MUXAI_DATA:dir, MUXAI_HUB_IA_URL:''}
   });
-  t.after(() => { child.kill(); fs.rmSync(dir,{recursive:true,force:true}); });
+  // The server still writes while it stops: its folder goes once it is gone.
+  t.after(async () => {
+    if (child.exitCode === null && child.signalCode === null) { const gone = new Promise(r => child.once('exit',r)); child.kill('SIGKILL'); await gone; }
+    fs.rmSync(dir,{recursive:true,force:true});
+  });
   const base = await new Promise((resolve,reject) => {
     child.stdout.on('data', data => {
       const match = String(data).match(/http:\/\/127\.0\.0\.1:\d+/);
