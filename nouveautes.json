@@ -1,5 +1,10 @@
 [
   {
+    "version": "0.42.1",
+    "date": "2026-12-22",
+    "points": ["A scheduled message goes at its time: the reply in progress stops for it, then the AI resumes its work. It no longer waits in the queue.", "In a new conversation the model menu opens downwards, and every menu stays whole inside the window.", "A click in the model menu is no longer lost while the list is loading."]
+  },
+  {
     "version": "0.42.0",
     "date": "2026-12-21",
     "points": ["Accept scheduled tasks once and for all: hold « Always accept » on a request (or tap it on Telegram) and the next tasks an AI asks for are scheduled at once. Turn it off in Scheduled tasks."]

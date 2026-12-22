@@ -1,5 +1,9 @@
 # Security — MuxAI
 
+## Follow-up 0.42.1
+
+A scheduled task now interrupts the reply in progress in its own conversation, as « Send now » does; the AI is told to resume its work after it. Tasks are created and approved as before, still run at least 15 minutes apart, and hold one place at most in the queue. A scheduled message is never taken as the user's answer to a question the AI is waiting on. The menu changes are display only.
+
 ## Follow-up 0.42.0
 
 An account can accept in advance the tasks its AIs ask for. This relaxes the approval described in 0.32.0 and 0.41.4, by the account owner's own choice and for that account only:
