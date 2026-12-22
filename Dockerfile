@@ -30,6 +30,7 @@ RUN node -e "const fs=require('fs'),path=require('path');for(const p of ['@anthr
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=8787 MUXAI_DATA=/data
 WORKDIR /app
 COPY server.js i18n.js package.json ./
+COPY mosaik ./mosaik
 COPY public ./public
 COPY agent ./agent
 COPY skills ./skills

@@ -1374,7 +1374,10 @@ async function lireModeles(p) {
   if (p.type === 'ollama') {
     const r = await fetch(baseUrl(p) + '/api/tags', { headers: authHeaders(p), signal });
     if (!r.ok) throw await failText(r, 'Ollama');
-    models = ((await r.json()).models || []).map(m => ({ id: m.name }));
+    models = ((await r.json()).models || []).map(m => ({ id: m.name, ...(p.hub && m.details?.connexion ? {
+      connection: String(m.details.connexion).slice(0,60),
+      family: ({locale:'local', abonnement:'subscription'})[m.details.family] || 'cloud'
+    } : {}) }));
     info = `${models.length} modèle(s) installé(s)`;
     retenirModeles(p, models);
   } else if (p.ollama) {
@@ -5331,6 +5334,7 @@ function sendJson(res, code, obj) {
   res.end(JSON.stringify(obj));
 }
 
+let mosaik;
 const server = http.createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
@@ -5375,6 +5379,7 @@ const server = http.createServer(async (req, res) => {
     }
     let route = null, m = null;
     for (const r of routes) if (r.method === req.method && (m = r.re.exec(url.pathname))) { route = r; break; }
+    if (url.pathname.startsWith('/mosaik/')) route = { canvas: true, keys: [] };
     if (!route) bad('Not found', 404);
     let user = null, device = null, ticket = null;
     if (route.hub) {
@@ -5409,6 +5414,17 @@ const server = http.createServer(async (req, res) => {
     const p = {}; route.keys.forEach((k, i) => { p[k] = m[i + 1]; });
     const hasBody = req.method !== 'GET' && (Number(req.headers['content-length']) > 0 || req.headers['transfer-encoding'] !== undefined);
     if (hasBody && !/^application\/json\b/i.test(req.headers['content-type'] || '')) bad('Expected content type: application/json', 415);
+    if (route.canvas) {
+      if (req.method !== 'GET' && !hasBody && req.method !== 'DELETE') bad('Expected JSON', 415);
+      mosaik ??= import('./mosaik/index.js').then(m => m.init({ DATA, seal, unseal, db, canUse, probe, baseUrl, audit }));
+      const key = sha(getToken(req));
+      const check = () => {
+        const s = db.sessions[key], now = Date.now();
+        return s && s.u === user.id && s.exp > now && now - (s.seen || now) <= SESSION_IDLE;
+      };
+      try { return await (await mosaik)({ req, res, url, user, check, ip: clientIp(req) }); }
+      catch (e) { if (e.status >= 400 && e.status < 500) bad(e.message, e.status); throw e; }
+    }
     const body = hasBody ? await readBody(req, route.max) : {};
     const out = await route.fn({ req, res, user, device, ticket, p, body, query: url.searchParams });
     if (out !== RAW) sendJson(res, 200, out);

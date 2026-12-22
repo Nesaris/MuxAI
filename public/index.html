@@ -1876,7 +1876,28 @@ function aVenir(t) {
   return ecart === 0 ? `aujourd’hui ${hm}` : ecart === 1 ? `demain ${hm}` : `${d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })} ${hm}`;
 }
 const fuseauIci = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; } };
+function openMosaik() {
+  const layer = document.createElement('dialog'), frame = document.createElement('iframe');
+  layer.style.cssText = 'padding:0;border:0;width:100vw;height:100dvh;max-width:none;max-height:none;background:#171728;overflow:hidden';
+  frame.style.cssText = 'border:0;width:100%;height:100%;display:block';
+  frame.title = 'Mosaik';
+  frame.src = '/mosaik/';
+  layer.append(frame);
+  document.body.append(layer);
+  layer.showModal();
+  const leave = e => {
+    if (e.source !== frame.contentWindow || e.origin !== location.origin || e.data !== 'mosaik:exit') return;
+    layer.close();
+  };
+  window.addEventListener('message', leave);
+  layer.onclose = () => { window.removeEventListener('message', leave); layer.remove(); };
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    layer.animate([{clipPath:'circle(0% at 12% 42%)'}, {clipPath:'circle(130% at 12% 42%)'}], {duration:640,easing:'cubic-bezier(.22,1,.36,1)'});
+    frame.animate([{opacity:0,transform:'scale(.88)'},{opacity:1,transform:'scale(1)'}], {duration:830,easing:'ease-out'});
+  }
+}
 function go(view, edit) {
+  if (view === 'mosaik') return openMosaik();
   if (view !== 'chat' && S.view === 'chat' && $('#input')) S.texte = $('#input').value;
   S.view = view; S.edit = edit || null; S.newDevice = null; S.mcpSetup = null;
   if (mobile() && S.folded) { S.folded = false; $('#app').classList.remove('closed'); }
@@ -2005,7 +2026,7 @@ function renderSide() {
     } })),
     h('nav', {},
       navItem('edit', 'Nouveau chat', 'new', S.view === 'chat' && !S.cur),
-      navItem('user', 'Agents', 'agents', S.view === 'agents'),
+      navItem('user', 'Agents', 'mosaik', false),
       isAdmin() && navItem('plug', 'Connecteurs', 'connectors', S.view === 'connectors'),
       isAdmin() && navItem('screen', 'Appareils', 'devices', S.view === 'devices'),
       isAdmin() && navItem('tool', 'Outils MCP', 'mcp', S.view === 'mcp'),
@@ -2601,7 +2622,7 @@ function slashCommands() {
     conv && { n: 'exporter', d: 'Télécharger cette conversation en Markdown', run: () => exportConv() },
     S.imagers.length > 0 && { n: 'image', d: 'Générer une image : /image et la description' },
     { n: 'design', d: 'Mode design : la page à côté de la discussion', run: () => basculerDesign(true) },
-    { n: 'agents', d: 'Ouvrir la page Agents', run: () => go('agents') },
+    { n: 'agents', d: 'Ouvrir la page Agents', run: () => go('mosaik') },
     isAdmin() && { n: 'connecteurs', d: 'Ouvrir la page Connecteurs', run: () => go('connectors') },
     isAdmin() && { n: 'appareils', d: 'Ouvrir la page Appareils', run: () => go('devices') },
     isAdmin() && { n: 'mcp', d: 'Ouvrir la page Outils MCP', run: () => go('mcp') },
