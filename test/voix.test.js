@@ -49,7 +49,7 @@ const faux = http.createServer((req, res) => {
     const multipart = /multipart\/form-data/.test(req.headers['content-type'] || '');
     const corps = multipart ? { brut: b.toString('latin1') } : b.length ? JSON.parse(b) : {};
     tg.appels.push({ methode: m[1], corps });
-    const r = { getMe: { id: 1, is_bot: true, username: 'essai_bot' }, getUpdates: tg.file.splice(0), sendMessage: { message_id: ++idMsg }, sendVoice: { message_id: ++idMsg }, getFile: { file_id: corps.file_id, file_path: `voice/${corps.file_id}.oga` } }[m[1]] ?? true;
+    const r = { getMe: { id: 1, is_bot: true, username: 'essai_bot' }, getUpdates: m[1] === 'getUpdates' ? tg.file.splice(0) : [], sendMessage: { message_id: ++idMsg }, sendVoice: { message_id: ++idMsg }, getFile: { file_id: corps.file_id, file_path: `voice/${corps.file_id}.oga` } }[m[1]] ?? true;
     res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true, result: r }));
   });
 });

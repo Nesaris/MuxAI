@@ -37,7 +37,7 @@ const faux = http.createServer((req, res) => {
     const corps = b ? JSON.parse(b) : {};
     if (!m) { res.writeHead(404); return res.end('{"ok":false}'); }
     appels.push({ methode: m[1], corps });
-    const r = { getMe: { id: 1, is_bot: true, username: 'essai_bot' }, getUpdates: file.splice(0), sendMessage: { message_id: ++idMsg }, getFile: { file_id: corps.file_id, file_path: `documents/${corps.file_id}` } }[m[1]] ?? true;
+    const r = { getMe: { id: 1, is_bot: true, username: 'essai_bot' }, getUpdates: m[1] === 'getUpdates' ? file.splice(0) : [], sendMessage: { message_id: ++idMsg }, getFile: { file_id: corps.file_id, file_path: `documents/${corps.file_id}` } }[m[1]] ?? true;
     res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true, result: r }));
   });
 });
