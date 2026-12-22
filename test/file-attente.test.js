@@ -102,6 +102,41 @@ test('« Envoyer maintenant » : la réponse en cours s’arrête et ce message-
   assert.equal((await req('POST', `/api/conversations/${conv.id}/attente/0123456789abcdef/maintenant`)).code, 404);
 });
 
+test('a scheduled task does not wait: the reply in progress stops for it, ahead of the queue, and is resumed after', async () => {
+  const jobsDe = texte => poste.jobs.filter(j => j.cmd === 'claude' && (j.input || '').includes(texte));
+  const tache = async titre => (await req('POST', '/api/taches', { titre, prompt: 'consigne ' + titre, tz: 'UTC', providerId: prov.id, quand: { every: 'hours', n: 1 } })).corps;
+  const lancer = async t => (await req('POST', `/api/taches/${t.id}/lancer`)).corps;
+  const t1 = await tache('T1'), conv = (await lancer(t1)).convId;
+  assert.ok(await attendre(() => jobDe('consigne T1')));
+  await req('POST', `/api/conversations/${conv}/stop`);
+  assert.ok(await attendre(async () => !(await req('GET', `/api/conversations/${conv}`)).corps.conv.running));
+  // Work asked by the person runs in the task's conversation, with a message waiting behind it.
+  fetch(base + `/api/conversations/${conv}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json', cookie }, body: JSON.stringify({ content: 'long travail', providerId: prov.id }) }).catch(() => {});
+  const travail = await attendre(() => jobDe('long travail')); assert.ok(travail);
+  assert.equal((await req('POST', `/api/conversations/${conv}/messages`, { content: 'derrière', providerId: prov.id })).code, 200);
+  await lancer(t1);
+  const force = await attendre(() => jobsDe('consigne T1')[1]);
+  assert.ok(force, 'the task starts at once');
+  assert.match(force.input, /^\[MuxAI: the user sent this while you were working[^\]]*\]\n\n⏰ T1\n\nconsigne T1$/);
+  assert.equal(force.args[force.args.indexOf('--resume') + 1], 'session-' + travail.id, 'the interrupted session goes on');
+  assert.ok(!jobDe('derrière'));
+  const v = (await req('GET', `/api/conversations/${conv}`)).corps;
+  assert.deepEqual(v.conv.attente.map(q => q.texte), ['derrière'], 'the waiting message is kept');
+  assert.equal(v.messages.at(-1).tache, true);
+  // That run also carries the interrupted work: the next time is forced through too. A plain task's run is left to finish.
+  await lancer(t1);
+  assert.ok(await attendre(() => jobsDe('consigne T1')[2]));
+  await req('POST', `/api/conversations/${conv}/stop`);
+  assert.ok(await attendre(() => jobDe('derrière')));
+  await req('POST', `/api/conversations/${conv}/stop`);
+  assert.ok(await attendre(async () => !(await req('GET', `/api/conversations/${conv}`)).corps.conv.running));
+  await lancer(t1); assert.ok(await attendre(() => jobsDe('consigne T1')[3]));
+  await lancer(t1); await lancer(t1); await new Promise(r => setTimeout(r, 400));
+  assert.equal(jobsDe('consigne T1').length, 4, 'a task does not cut its own run');
+  assert.equal((await req('GET', `/api/conversations/${conv}`)).corps.conv.attente.length, 1, 'one place in the queue');
+  await req('DELETE', '/api/taches/' + t1.id);
+});
+
 test('code à 6 chiffres pendant une demande sensible : jamais transmis à l’IA (site et Telegram)', async () => {
   const conv = (await req('POST', '/api/conversations', {})).corps;
   // Without a request waiting for a code, six digits are an ordinary message.
@@ -179,6 +214,23 @@ test('l’IA attend la réponse dans son message : le formulaire ou un message t
   const m = await attendre(async () => (await req('GET', `/api/conversations/${conv.id}`)).corps.messages.find(x => x.role === 'assistant'));
   assert.match(m.content, /```questions[\s\S]*```reponse\nMes réponses : A\n```[\s\S]*Option A retenue/);
   assert.equal(m.attente, undefined);
+});
+
+test('a scheduled task is never taken as the answer the AI waits for: that reply stops, the task goes', async () => {
+  const t = (await req('POST', '/api/taches', { titre: 'T2', prompt: 'consigne T2', tz: 'UTC', providerId: prov.id, quand: { every: 'hours', n: 1 } })).corps;
+  const conv = (await req('POST', `/api/taches/${t.id}/lancer`)).corps.convId;
+  assert.ok(await attendre(() => jobDe('consigne T2')));
+  await req('POST', `/api/conversations/${conv}/stop`);
+  assert.ok(await attendre(async () => !(await etat({ id: conv }).catch(() => null))));
+  fetch(base + `/api/conversations/${conv}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json', cookie }, body: JSON.stringify({ content: 'demande-moi', providerId: prov.id }) }).catch(() => {});
+  const job = await attendre(() => jobDe('demande-moi'));
+  await ecrit(job, 'Option A ou B ?');
+  const w = attendreUser(job);
+  assert.ok(await attendre(async () => (await etat({ id: conv })).head.attente));
+  await req('POST', `/api/taches/${t.id}/lancer`);
+  const rep = await w; assert.equal(rep.stopped, true); assert.equal(rep.answer, undefined);
+  assert.ok(await attendre(() => poste.jobs.filter(j => (j.input || '').includes('consigne T2'))[1]));
+  await req('DELETE', '/api/taches/' + t.id);
 });
 
 test('interface : au retour sur la page, la conversation se recharge et reprend la réponse en cours', () => {

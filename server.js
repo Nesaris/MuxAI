@@ -2037,7 +2037,7 @@ async function attendreReponse(conv, run) {
   // above it. Give that text a few seconds to land before deciding the reply asks nothing.
   for (let i = 0; i < ATTENTE_TEXTE_MS / 200 && !aQuelqueChoseADemander(conv, run) && runs.get(conv.id) === run; i++) await new Promise(r => setTimeout(r, 200));
   // Something typed while the AI was still writing its question: it is the answer.
-  const i = (conv.file || []).findIndex(f => !(f.pieces || []).length && f.source !== 'telegram');
+  const i = (conv.file || []).findIndex(f => !(f.pieces || []).length && f.source !== 'telegram' && !f.tache);
   if (i >= 0) { const [f] = conv.file.splice(i, 1); save(); const bloc = blocReponse(f.texte); run.text += bloc; envoiRun(run, { t: 'delta', text: bloc }); return Promise.resolve({ answer: f.texte, note: 'This is the user\'s answer. Go on with your task in this same reply.' }); }
   if (!aQuelqueChoseADemander(conv, run)) return Promise.resolve({ stopped: true, note: 'Your reply asks the user nothing (no questions form, no question, no pending request), so there is nothing to wait for: end your reply now, saying plainly what is done and what is left. If you do need an answer, write the question (or the questions form) first, then run the wait command again.' });
   return new Promise(ok => {
@@ -2067,7 +2067,7 @@ function suivant(conv) {
     Object.assign(conv, { agentId: agent ? agent.id : null, providerId: provider.id, model, modelLabel: modelLabel(provider, model), updatedAt: Date.now() });
     saveMsgs(conv.id, msgs); save();
     const run = startRun(conv, msgs, agent, provider, model, false, !!f.reprise);
-    if (f.tache) run.tache = f.tache;
+    if (f.tache) Object.assign(run, { tache: f.tache, reprise: !!f.reprise });
   } catch (e) { console.log('[file]', e.message); }
 }
 /* Titles found by an AI from the first exchange. A light connector the account may use answers first (the
@@ -2987,7 +2987,9 @@ function tacheDepuis(user, b, base = {}) {
   return t;
 }
 const PREFIXE_TACHE = '⏰ ';
-// Sends the task's prompt in its conversation (made the first time, in its project, on its AI), like a typed message.
+/* Sends the task's prompt in its conversation (made the first time, in its project, on its AI), like a message sent
+   with « Send now »: at its time it goes ahead of the waiting messages, the reply in progress stops for it and the AI
+   resumes its work after it. Only another task's own run is left to finish: tasks due together follow one another. */
 function lancerTache(t, manuel = false) {
   const user = db.users.find(u => u.id === t.userId); if (!user) return null;
   let conv = t.convId && db.convs.find(c => c.id === t.convId && c.userId === user.id);
@@ -3000,14 +3002,19 @@ function lancerTache(t, manuel = false) {
       providerId: provider.id, model: t.model || '', modelLabel: modelLabel(provider, t.model || ''), ...(projet && projet.effort ? { effort: projet.effort } : {}), ...(projet && (projet.skillIds || []).length ? { skillIds: skillsValides(projet.skillIds) } : {}) };
     db.convs.push(conv); saveMsgs(conv.id, []); t.convId = conv.id;
   }
+  // A task's run that also resumed the work it interrupted counts as that work, not as the task.
+  const run = runs.get(conv.id), autre = run && run.tache && !run.reprise ? run.tache : '';
   // The previous run still waits or runs: this one is skipped rather than piled up.
-  if (!manuel && ((conv.file || []).some(f => f.tache === t.id) || (runs.get(conv.id) || {}).tache === t.id)) { t.dernier = { ts: Date.now(), statut: 'saute', convId: conv.id }; save(); return conv; }
-  conv.file = conv.file || [];
-  if (conv.file.length >= FILE_MAX) { t.dernier = { ts: Date.now(), statut: 'erreur', erreur: 'Too many messages waiting in this conversation', convId: conv.id }; save(); return conv; }
-  conv.file.push({ id: newId(), ts: Date.now(), source: 'web', texte: PREFIXE_TACHE + t.titre + '\n\n' + t.prompt, providerId: provider.id, model: t.providerId ? t.model || '' : conv.model || '', tache: t.id });
+  if (!manuel && ((conv.file || []).some(f => f.tache === t.id) || autre === t.id)) { t.dernier = { ts: Date.now(), statut: 'saute', convId: conv.id }; save(); return conv; }
+  // No limit on the queue here: a task holds one place in it at most.
+  const file = (conv.file || []).filter(f => f.tache !== t.id), place = file.findIndex(f => !f.tache);
+  const couper = !!run && !autre && !horsLigne(provider);   // an offline machine cannot take the message: nothing to stop for it
+  file.splice(place < 0 ? file.length : place, 0, { id: newId(), ts: Date.now(), source: 'web', texte: PREFIXE_TACHE + t.titre + '\n\n' + t.prompt, providerId: provider.id, model: t.providerId ? t.model || '' : conv.model || '', tache: t.id,
+    ...(couper && !run.ac.signal.aborted ? { reprise: true } : {}) });
+  conv.file = file;
   t.dernier = { ts: Date.now(), statut: 'lancee', convId: conv.id };
   save(); audit('tache.lancee', { titre: t.titre.slice(0, 80), manuel });
-  suivant(conv);
+  if (couper) run.ac.abort(); else suivant(conv);
   return conv;
 }
 // The reply of a run is there: marked on the task, and sent on Telegram (the person did not watch it come).
