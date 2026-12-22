@@ -234,6 +234,13 @@ function quotaHTTP(p,r) {
     if (max>0 && left!=null) limiteIA(p,k,delaiIA(get('x-ratelimit-reset-'+k)),100*(1-Number(left)/max),Number(left)===0);
   }
 }
+// A successful Claude request invalidates earlier blocks. Keep any window updated
+// by this run or by a concurrent request, and keep the usage meters.
+function clearClaudeBlocks(p, before, result) {
+  if (result?.subtype !== 'success' || result.is_error || !Object.values(result.usage || {}).some(n => Number.isSafeInteger(n) && n > 0)) return;
+  const windows = (p.windows || []).filter(w => !before.includes(w));
+  if (windows.length !== (p.windows || []).length) { p.windows = windows; save(); }
+}
 function quotaCLI(p,j) {
   if (j.type==='result' || j.type==='turn.completed') usageIA(p,j.usage);
   const a = j.rate_limit_info || j.rateLimitInfo;
@@ -1153,6 +1160,7 @@ const drivers = {
         args.push(...claudeMcpArgs(p, job.conv), ...(p.extraArgs || []));
       }
       let session = null, result = null, sawDelta = false, any = false;
+      const oldBlocks = job.interne || p.ollama ? [] : (p.windows || []).filter(w => w.blocked);
       const lus = new Map();   // tool_use id → the file it reads and its action, to name the image it returns and link the two
       const { code, err } = await runCli(job, args, cliPrompt(job, !!resume), j => {
         quotaCLI(p,j);
@@ -1181,6 +1189,7 @@ const drivers = {
       });
       if (result && result.is_error) throw Object.assign(new Error(String(result.result || result.subtype || 'Erreur Claude Code')), { noOutput: !any });
       if (!result && code !== 0) throw Object.assign(new Error(err || `claude s'est arrêté avec le code ${code}`), { noOutput: !any });
+      if (oldBlocks.length) clearClaudeBlocks(p, oldBlocks, result);
       return { session };
     });
   },

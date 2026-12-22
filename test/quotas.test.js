@@ -29,3 +29,23 @@ test('Codex usage and retry, HTTP retry without an invented deadline',()=>{
   ctx.quotaHTTP(p,{status:429,headers:new Headers({'retry-after':'7200'})});
   assert.match(ctx.quotaVue(p).label,/2h/);
 });
+test('a successful Claude retry clears only the earlier blocks', () => {
+  const p = {};
+  const event = (rateLimitType, status) => ctx.quotaCLI(p, {
+    type: 'rate_limit_event', rate_limit_info: {
+      rateLimitType, status, resetsAt: Date.now() / 1000 + 7200,
+    },
+  });
+  event('session', 'rejected');
+  event('weekly', 'rejected');
+  event('other', 'allowed');
+  const before = p.windows.filter(w => w.blocked);
+  ctx.clearClaudeBlocks(p, before, { subtype: 'error_during_execution', is_error: true });
+  assert.equal(p.windows.filter(w => w.blocked).length, 2);
+  event('weekly', 'rejected');
+  ctx.clearClaudeBlocks(p, before, { subtype: 'success', usage: { output_tokens: 10 } });
+  assert.equal(p.windows.map(w => w.key).join(','), 'other,weekly');
+  assert.equal(ctx.quotaVue(p).blocked, true);
+  ctx.clearClaudeBlocks(p, p.windows.filter(w => w.blocked), { subtype: 'success', usage: { output_tokens: 10 } });
+  assert.equal(ctx.quotaVue(p).blocked, false);
+});

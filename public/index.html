@@ -2185,11 +2185,27 @@ function quotaVue(p) {
   const tokens = p?.meter?.day===new Date().toISOString().slice(0,10) ? p.meter.tokens.toLocaleString()+' tokens · UTC' : '';
   return {blocked:w?.blocked, percent:w?.percent, label:[tokens,w?.percent!=null?w.percent+'%':'',w?'◷ '+time:''].filter(Boolean).join(' · ')};
 }
+const quotaClaude = p => p?.type === 'claude-code' && !p.ollama;
+function confirmerQuota(p) {
+  const q = quotaVue(p);
+  if (!q.blocked) return true;
+  if (!quotaClaude(p)) { toast(q.label); return false; }
+  const texts = {
+    en: 'MuxAI still shows the previous Claude limit. Try sending to Claude now?',
+    fr: 'MuxAI affiche encore la dernière limite de Claude. Réessayer l’envoi maintenant ?',
+    es: 'MuxAI aún muestra el límite anterior de Claude. ¿Reintentar el envío ahora?',
+    de: 'MuxAI zeigt noch das letzte Claude-Limit an. Jetzt erneut senden?',
+    pt: 'O MuxAI ainda mostra o limite anterior do Claude. Tentar enviar agora?',
+    it: 'MuxAI mostra ancora il limite precedente di Claude. Riprovare a inviare ora?',
+  };
+  return window.confirm(texts[document.documentElement.lang.split('-')[0]] || texts.en);
+}
 function majQuota() {
   const b = $('[data-clock]');
   if (b) { const q = quotaVue(providerById(pick()?.providerId)); b.textContent = q.blocked ? q.label.split(' · ').pop() : ''; b.parentElement.style.opacity = q.blocked ? '.65':''; }
   const m = $('#menu');
-  if (m?.classList.contains('show') && m.dataset.kind==='model' && (!S.iaPage || quotaVue(providerById(S.iaPage)).blocked)) {
+  const p = providerById(S.iaPage);
+  if (m?.classList.contains('show') && m.dataset.kind==='model' && (!S.iaPage || (!quotaClaude(p) && quotaVue(p).blocked))) {
     if (S.iaPage) S.iaPage=null;
     drawModelMenu();
   }
@@ -2222,10 +2238,10 @@ function pageModeles() {
     const q = quotaVue(p);
     if (q.label) tete[1].append(h('small',{ style:'font-variant-numeric:tabular-nums;white-space:normal' },q.label));
     if (q.percent!=null) tete[1].append(h('progress',{value:q.percent,max:100,style:'width:100%;height:4px;display:block;margin-top:5px;accent-color:'+(q.percent>=90?'#ef9469':'#9484ff')}));
-    if (q.blocked) return h('button',{class:'item',disabled:true,style:'opacity:.58;filter:grayscale(1);cursor:not-allowed'},...tete);
+    if (q.blocked && !quotaClaude(p)) return h('button',{class:'item',disabled:true,style:'opacity:.58;filter:grayscale(1);cursor:not-allowed'},...tete);
     if (p.aCreer) return h('button', { class: 'item', type: 'button', onclick: async () => { try { const n = await creerSiBesoin(p); closeMenu(); await choisirIA(n.id, '', ''); renderMain(); loadModels(n.id).then(() => renderMain()); } catch (e) { toast(e.message); } } }, ...tete);
     const ici = k.providerId === p.id;
-    return h('button', { class: 'item', type: 'button', onclick: e => { e.stopPropagation(); S.iaPage = p.id; openKeys.clear(); drawModelMenu(); loadModels(p.id); } }, ...tete, ici && h('span', { class: 'ondot' }), icon('right', 'chev'));
+    return h('button', { class: 'item', type: 'button', style: q.blocked ? 'opacity:.65' : '', onclick: e => { e.stopPropagation(); S.iaPage = p.id; openKeys.clear(); drawModelMenu(); loadModels(p.id); } }, ...tete, ici && h('span', { class: 'ondot' }), icon('right', 'chev'));
   }), ...effort];
 }
 /* Called again each time models or usage arrive. The same rows are left in place: replacing the one under a pressed
@@ -3601,7 +3617,7 @@ function renderMain() {
     onblur: () => setTimeout(() => { if (document.activeElement === $('#input')) return; const b = $('#slash'); if (b) b.classList.remove('show'); slashList = []; }, 120),
     onpaste: e => { const f = [...(e.clipboardData && e.clipboardData.files || [])]; if (f.length) { e.preventDefault(); joindre(f); } },
     onkeydown: e => { if (slashKey(e, e.target)) return; if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } } });
-  const submit = () => { if (dictee) dictee.stop(); const t = input.value.trim(), pj = S.pj; if (!t && !pj.length) return; const q=quotaVue(providerById(pick()?.providerId)); if (!S.live && q.blocked && !/^\/image\s/.test(t)) return toast(q.label); clearTimeout(noterT); noterBrouillon(cleFil(), '');
+  const submit = () => { if (dictee) dictee.stop(); const t = input.value.trim(), pj = S.pj; if (!t && !pj.length) return; if (!S.live && !/^\/image\s/.test(t) && !confirmerQuota(providerById(pick()?.providerId))) return; clearTimeout(noterT); noterBrouillon(cleFil(), '');
     if (/^\d{6}$/.test(t) && !pj.length && vIci().some(v => v.sensible)) { input.value = ''; S.codeProp = { texte: t }; return renderMain(); } if (S.live && !(S.cur && S.live.convId === S.cur.conv.id)) return; const im = S.imagers.length && /^\/image\s+([\s\S]+)/.exec(t); if (im && !pj.length && !S.live) { input.value = ''; input.style.height = ''; return imageChat(im[1].trim()); } input.value = ''; input.style.height = ''; S.pj = []; if (S.live) enFile(t, pj); else send(t, false, pj); };
   const barreEffort = !conv && prov && avecEffort() ? curseurEffort(true) : null;
   // With the effort slider (new chat), the field gets its own line and the buttons sit at the right of the slider's line.
