@@ -118,6 +118,35 @@ test('modifier un message : nouvelle branche, l’ancienne reste à un clic ; l�
   assert.equal((await envoyer(conv, { editId: 'ffffffffffffffff', content: 'x' }).catch(() => null)), null, 'message inconnu');
 });
 
+test('modifier un message avec des fichiers : ils restent, sauf ceux retirés ; l’ancienne version garde les siens', async () => {
+  const conv = (await req('POST', '/api/conversations', {})).corps, b64 = x => Buffer.from(x).toString('base64');
+  const lire = async () => (await req('GET', '/api/conversations/' + conv.id)).corps.messages;
+  await envoyer(conv, { content: 'regarde', files: [{ name: 'a.txt', data: b64('contenu-a') }, { name: 'vue.png', data: PNG.toString('base64') }, { name: 'c.txt', data: b64('contenu-c') }] });
+  let u = (await lire())[0];
+  assert.deepEqual(u.files.map(f => f.name), ['a.txt', 'vue.png', 'c.txt']);
+  // Text only: every file stays (an older page does not send the list).
+  await envoyer(conv, { editId: u.id, content: 'regarde bien' });
+  u = (await lire())[0];
+  assert.deepEqual(u.files.map(f => f.name), ['a.txt', 'vue.png', 'c.txt']);
+  assert.match(u.content, /^regarde bien\n\n\[Attached file: a\.txt\]/); assert.match(u.content, /contenu-c/);
+  // The first one taken off: neither the file nor its content goes to the AI; an unknown id adds nothing.
+  await envoyer(conv, { editId: u.id, content: 'sans a', garder: [u.files[1].id, u.files[2].id, 'inconnu'] });
+  u = (await lire())[0];
+  assert.deepEqual(u.files.map(f => f.name), ['vue.png', 'c.txt']);
+  assert.doesNotMatch(u.content, /a\.txt|contenu-a/); assert.match(u.content, /vue\.png/); assert.match(u.content, /contenu-c/);
+  assert.doesNotMatch(echanges.at(-1).content, /contenu-a/);
+  // No text left: a file is enough; nothing at all is refused.
+  await envoyer(conv, { editId: u.id, content: '', garder: [u.files[1].id] });
+  u = (await lire())[0];
+  assert.deepEqual(u.files.map(f => f.name), ['c.txt']); assert.match(u.content, /^\(see the attached files\)\n\n\[Attached file: c\.txt\]/);
+  assert.equal((await req('POST', `/api/conversations/${conv.id}/messages`, { editId: u.id, content: '', garder: [], providerId: prov.id, model: 'essai' })).code, 400);
+  await envoyer(conv, { editId: u.id, content: 'sans rien', garder: [] });
+  u = (await lire())[0];
+  assert.equal(u.content, 'sans rien'); assert.ok(!u.files);
+  const r = (await req('POST', `/api/conversations/${conv.id}/branche`, { mid: u.id, idx: 0 })).corps;
+  assert.deepEqual(r.messages[0].files.map(f => f.name), ['a.txt', 'vue.png', 'c.txt']);
+});
+
 test('partage d’une conversation : lecture seule, échappée, sans script, figée à la date du lien, révocable', async () => {
   const conv = (await req('POST', '/api/conversations', {})).corps;
   reponse = 'Réponse <script>alert(1)</script>'; await message(conv, 'Question <b>gras</b>');

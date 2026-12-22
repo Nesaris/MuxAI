@@ -459,6 +459,19 @@ function ajouterPieces(m, pieces) {
   m.files = [...(m.files || []), ...pieces.map(p => p.fichier)];
   return m;
 }
+/** The note of each file of a message (what the AI reads of it), cut out of the text in the order the files were joined. */
+function notesDesPieces(m) {
+  const t = String(m.content || ''), debuts = [];
+  let i = 0;
+  for (const f of m.files || []) {
+    const cle = `[Attached file: ${f.name}`;
+    let d = t.indexOf(cle, i);
+    while (d > 0 && t.slice(d - 2, d) !== '\n\n') d = t.indexOf(cle, d + 1);
+    debuts.push({ f, d }); if (d >= 0) i = d + cle.length;
+  }
+  const vus = debuts.filter(x => x.d >= 0);
+  return debuts.map(x => ({ fichier: x.f, note: x.d < 0 ? '' : t.slice(x.d, (vus[vus.indexOf(x) + 1] || { d: t.length }).d).trimEnd() }));
+}
 /** The owner's new message: it completes a message that only carried files (sent from Telegram), else it is a new one. */
 function messageUtilisateur(msgs, texte) {
   const dernier = msgs.at(-1);
@@ -4605,11 +4618,13 @@ R('POST', '/api/conversations/:id/messages', async c => {
     const i = msgs.findIndex(m => m.id === b.editId && m.role === 'user');
     if (i < 0) bad('Not found', 404);
     const ancien = msgs[i], liste = ancien.branches || [null];
-    const pj = String(ancien.content).match(/\n\n\[Attached file: [\s\S]*$/);
-    const content = (str(b.content, 400000) || bad('Empty message')) + (pj ? pj[0] : '');
+    // Its files stay, except the ones taken off in the edit box (`garder`: the ids left; absent, they all stay).
+    const garder = Array.isArray(b.garder) ? new Set(b.garder.slice(0, 200).map(String)) : null;
+    const pieces = notesDesPieces(ancien).filter(p => !garder || garder.has(p.fichier.id));
+    const texte = str(b.content, 400000) || (pieces.length ? '(see the attached files)' : bad('Empty message'));
     if (liste.length >= BRANCHES_MAX) bad('Too many versions of this message');
     liste[ancien.bi || 0] = sansBranches(msgs.slice(i));
-    const nouveau = { id: newId(), role: 'user', content, ts: Date.now(), ...(ancien.files ? { files: ancien.files } : {}), branches: [...liste, null], bi: liste.length };
+    const nouveau = { id: newId(), role: 'user', content: texte + pieces.filter(p => p.note).map(p => `\n\n${p.note}`).join(''), ts: Date.now(), ...(pieces.length ? { files: pieces.map(p => p.fichier) } : {}), branches: [...liste, null], bi: liste.length };
     msgs = [...msgs.slice(0, i), nouveau];
     regenerate = true;
     delete conv.cli;

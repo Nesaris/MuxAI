@@ -105,7 +105,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 .a .acts{display:flex;gap:2px;margin:4px 0 0 -6px}
 .uw{margin:18px 0}.uw>.u{margin:0 0 0 auto}.uacts{display:flex;justify-content:flex-end;align-items:center;gap:2px;margin-top:4px;opacity:0;transition:opacity .15s}.uw:hover .uacts,.uw:focus-within .uacts{opacity:1}
 @media (hover:none){.uacts{opacity:1}}.bnav{display:inline-flex;align-items:center;gap:2px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}.bnav .ib.off{opacity:.3;pointer-events:none}.uw:has(.bnav) .uacts{opacity:1}
-.uedit{margin:18px 0 18px auto;width:min(620px,100%);background:var(--pill);border-radius:20px;padding:10px 14px}.uedit textarea{width:100%;background:none;border:0;outline:0;resize:none;color:inherit;font:inherit;line-height:1.5;max-height:50vh}.uedit .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
+.uedit{margin:18px 0 18px auto;width:min(620px,100%);background:var(--pill);border-radius:20px;padding:10px 14px}.uedit textarea{width:100%;background:none;border:0;outline:0;resize:none;color:inherit;font:inherit;line-height:1.5;max-height:50vh}.uedit .chips{padding:2px 0 10px}.uedit .chip .fname{overflow:hidden;text-overflow:ellipsis}.uedit .btn:disabled{opacity:.45;cursor:default}.uedit .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
 .rb.send.vocal{background:#fff;color:#000}
 .vx{position:fixed;inset:0;z-index:40;background:var(--main);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:calc(14px + env(safe-area-inset-top)) 18px calc(26px + env(safe-area-inset-bottom))}
 .vx .vtop{width:100%;max-width:680px;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:40px}
@@ -2903,7 +2903,7 @@ function messageNode(m, last) {
       libre && h('div', { class: 'acts uacts' },
         n > 1 && h('span', { class: 'bnav' }, ib('left', 'Version précédente', () => branche(m, i - 1), 'sm' + (i ? '' : ' off')), h('span', {}, `${i + 1}/${n}`), ib('right', 'Version suivante', () => branche(m, i + 1), 'sm' + (i < n - 1 ? '' : ' off'))),
         ib('copy', 'Copier le message', () => { copyText(texte); toast('Message copié'); }, 'sm'),
-        ib('pen', 'Modifier le message', () => { S.editMsg = m.id; renderMain(); const t = $('.uedit textarea'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } }, 'sm')));
+        ib('pen', 'Modifier le message', () => { S.editMsg = m.id; S.editEtat = null; renderMain(); const t = $('.uedit textarea'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } }, 'sm')));
   }
   return h('div', { class: 'a', 'data-mid': m.id || null }, who(m), planNode(m.plan, { duree: m.duree }), toolsNode(m.tools, (m.files || []).filter(f => f.capture)),
     m.content && h('div', { class: 'md', html: mdSources(lisible(m.content, S.cur && S.cur.conv.design)) }),
@@ -2921,23 +2921,40 @@ function messageNode(m, last) {
 }
 /* Editing a sent message: the new text starts another branch from there; the old one stays (‹ 1/2 ›). */
 function editionNode(m, texte) {
-  const ta = h('textarea', { rows: 2, value: texte, autocomplete: 'off', 'aria-label': 'Modifier le message', oninput: e => { e.target.style.height = 'auto'; e.target.style.height = e.target.scrollHeight + 'px'; },
+  // Kept outside the page nodes: a redraw during the edit loses neither the text nor the files taken off.
+  const e0 = S.editEtat && S.editEtat.id === m.id ? S.editEtat : (S.editEtat = { id: m.id, texte, files: [...(m.files || [])] });
+  const ta = h('textarea', { rows: 2, value: e0.texte, autocomplete: 'off', 'aria-label': 'Modifier le message', oninput: e => { e0.texte = e.target.value; maj(); e.target.style.height = 'auto'; e.target.style.height = e.target.scrollHeight + 'px'; },
     onkeydown: e => { if (e.key === 'Escape') annuler(); else if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); valider(); } } });
-  const annuler = () => { S.editMsg = null; renderMain(); };
-  const valider = () => { const t = ta.value.trim(); if (!t) return; S.editMsg = null; if (t === String(texte).trim()) return renderMain(); envoyerEdition(m, t); };
-  setTimeout(() => { ta.style.height = ta.scrollHeight + 'px'; });
-  return h('div', { class: 'uedit' }, ta, h('div', { class: 'acts' }, h('button', { class: 'btn', type: 'button', onclick: annuler }, 'Annuler'), h('button', { class: 'btn go', type: 'button', onclick: valider }, 'Envoyer')));
+  const ok = h('button', { class: 'btn go', type: 'button', onclick: () => valider() }, 'Envoyer');
+  const maj = () => { ok.disabled = !ta.value.trim() && !e0.files.length; };
+  const fermer = () => { S.editMsg = null; S.editEtat = null; };
+  const annuler = () => { fermer(); renderMain(); };
+  const valider = () => {
+    const t = ta.value.trim(); if (!t && !e0.files.length) return;
+    fermer();
+    if (t === String(texte).trim() && e0.files.length === (m.files || []).length) return renderMain();
+    envoyerEdition(m, t, e0.files);
+  };
+  const jetons = e0.files.length ? h('div', { class: 'chips' }, e0.files.map(f => {
+    const img = /^image\/(png|jpeg|gif|webp)$/.test(f.type || '');
+    const c = h('div', { class: 'chip' }, img ? h('img', { alt: '', src: `/api/conversations/${encodeURIComponent(S.cur.conv.id)}/fichiers/${encodeURIComponent(f.id)}?voir=1` }) : h('span', { class: 'ftile' }, icon('doc')),
+      h('span', { class: 'cn' }, h('span', { class: 'fname' }, f.name), h('span', { class: 'fsize' }, genreFichier(f))),
+      h('button', { type: 'button', class: 'cx', title: 'Retirer le fichier', 'aria-label': 'Retirer ' + f.name, onclick: () => { e0.files = e0.files.filter(x => x !== f); c.remove(); if (!e0.files.length) jetons.remove(); maj(); ta.focus(); } }, icon('x')));
+    return c;
+  })) : null;
+  setTimeout(() => { ta.style.height = ta.scrollHeight + 'px'; }); maj();
+  return h('div', { class: 'uedit' }, jetons, ta, h('div', { class: 'acts' }, h('button', { class: 'btn', type: 'button', onclick: annuler }, 'Annuler'), ok));
 }
-async function envoyerEdition(m, texte) {
+async function envoyerEdition(m, texte, files) {
   if (S.live) return;
   const k = pick(); if (!k) return toast('Ajoute d’abord un connecteur');
   const prov = providerById(k.providerId), agent = currentAgent(), id = S.cur.conv.id;
   const i = S.cur.messages.findIndex(x => x.id === m.id); if (i < 0) return;
-  S.cur.messages = [...S.cur.messages.slice(0, i), { role: 'user', content: texte, ts: Date.now() }];
+  S.cur.messages = [...S.cur.messages.slice(0, i), { role: 'user', content: texte || SANS_TEXTE, ts: Date.now(), ...(files.length ? { files } : {}) }];
   S.live = { convId: id, text: '', tools: [], debut: Date.now(), head: { agentName: agent ? agent.name : '', providerType: prov.type, providerName: prov.name, modelLabel: k.model ? pickLabel() : '' } };
   renderSide(); renderMain(); stopListening();
   listen(fetch(`/api/conversations/${id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ editId: m.id, content: texte, ...baseDesign(), providerId: k.providerId, model: effModel(k), agentId: agent ? agent.id : null }), signal: (S.ac = new AbortController()).signal }), id);
+    body: JSON.stringify({ editId: m.id, content: texte, garder: files.map(f => f.id), ...baseDesign(), providerId: k.providerId, model: effModel(k), agentId: agent ? agent.id : null }), signal: (S.ac = new AbortController()).signal }), id);
 }
 async function branche(m, idx) {
   if (S.live || idx < 0 || idx >= (m.branches || []).length || idx === (m.bi || 0)) return;

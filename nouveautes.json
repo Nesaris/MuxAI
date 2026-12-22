@@ -1,5 +1,10 @@
 [
   {
+    "version": "0.42.2",
+    "date": "2026-12-22",
+    "points": ["Editing a message keeps its images and files: they show in the edit box, each with a cross to take it off, and the ones left go with the new version."]
+  },
+  {
     "version": "0.42.1",
     "date": "2026-12-22",
     "points": ["A scheduled message goes at its time: the reply in progress stops for it, then the AI resumes its work. It no longer waits in the queue.", "In a new conversation the model menu opens downwards, and every menu stays whole inside the window.", "A click in the model menu is no longer lost while the list is loading."]

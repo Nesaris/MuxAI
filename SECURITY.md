@@ -1,5 +1,9 @@
 # Security — MuxAI
 
+## Follow-up 0.42.2
+
+An edited message can keep or drop the files of the original. The page sends the ids to keep (`garder`); the server only filters the files already attached to that message, in a conversation of the same account, so an unknown id adds nothing. No new route, permission or stored data; the earlier version of the message keeps its own files.
+
 ## Follow-up 0.42.1
 
 A scheduled task now interrupts the reply in progress in its own conversation, as « Send now » does; the AI is told to resume its work after it. Tasks are created and approved as before, still run at least 15 minutes apart, and hold one place at most in the queue. A scheduled message is never taken as the user's answer to a question the AI is waiting on. The menu changes are display only.
