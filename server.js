@@ -2011,11 +2011,11 @@ function texteSkills(conv) {
    Stopping a reply keeps the queue; it goes on with the next reply or the next message. */
 const FILE_MAX = 10;
 function mettreEnFile(conv, item) {
-  if (livrerAttente(conv, item)) return { livre: true };
+  if (livrerAttente(conv, item)) { conv.updatedAt = Date.now(); save(); return { livre: true }; }
   conv.file = conv.file || [];
   if (conv.file.length >= FILE_MAX) bad('Too many messages waiting in this conversation', 429);
   const f = { id: newId(), ts: Date.now(), ...item, texte: str(item.texte, 400000) };
-  conv.file.push(f); save(); return f;
+  conv.file.push(f); conv.updatedAt = Date.now(); save(); return f;
 }
 /* The AI waits inside its reply (POST /api/run/wait with its run ticket): after a questions form, before a publish
    decision. Its reply shows « waiting for your answer », and the next message of the conversation (the form's answers,
@@ -4317,7 +4317,11 @@ R('GET', '/api/conversations', c => {
   const q = str(c.query.get('q'), 100).toLowerCase();
   let list = db.convs.filter(x => x.userId === c.user.id && !x.incognito);
   if (q) list = list.filter(x => (x.title || '').toLowerCase().includes(q) || loadMsgs(x.id).some(m => (m.content || '').toLowerCase().includes(q)));
-  return list.sort((a, b) => b.updatedAt - a.updatedAt).map(convView);
+  list = list.sort((a, b) => b.updatedAt - a.updatedAt).map(convView);
+  // Followed by the page (`vu`: the version it has): the list only travels when something in it changed.
+  if (q || !c.query.has('vu')) return list;
+  const v = crypto.createHash('sha256').update(JSON.stringify(list)).digest('base64url').slice(0, 22);
+  return c.query.get('vu') === v ? { v } : { v, convs: list };
 });
 R('POST', '/api/conversations', c => {
   const conv = { id: newId(), userId: c.user.id, title: '', createdAt: Date.now(), updatedAt: Date.now(), projectId: ownProject(c, c.body.projectId), agentId: null, ...(c.body.design ? { design: true } : {}), ...(c.body.incognito ? { incognito: true } : {}) };

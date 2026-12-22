@@ -249,3 +249,18 @@ test('interface : une connexion coupée ne cache pas la demande et ne montre pas
   assert.match(index, /const reseau = estReseau\(e\); if \(!reseau\) toast\(e\.message\)/, 'un flux coupé par le réseau reprend sans message');
   assert.match(index, /if \(estReseau\(e\)\) \{ await majValidations\(\); if \(!S\.vlist\.some\(x => x\.id === v\.id\)\)/, 'Valider pendant une coupure : la liste dit si la décision est passée');
 });
+
+test('the list follows the latest message: a conversation goes back on top when one is sent, queued or received', async () => {
+  const { conv: a } = await enCours(), { conv: b } = await enCours();
+  const liste = async (vu = '') => (await req('GET', '/api/conversations?vu=' + vu)).corps, premier = l => l.convs[0].id;
+  const l1 = await liste();
+  assert.equal(premier(l1), b.id);
+  assert.deepEqual(await liste(l1.v), { v: l1.v }, 'nothing changed: the list does not travel again');
+  await req('POST', `/api/conversations/${a.id}/messages`, { content: 'en attente', providerId: prov.id });
+  const l2 = await liste(l1.v);
+  assert.notEqual(l2.v, l1.v); assert.equal(premier(l2), a.id, 'a message put in the queue moves it up too');
+  assert.equal((await req('POST', `/api/conversations/${b.id}/stop`)).code, 200);
+  const l3 = await attendre(async () => { const l = await liste(l2.v); return l.convs && premier(l) === b.id && l; });
+  assert.ok(l3, 'the reply received moves it up'); assert.equal(l3.convs[0].running, false);
+  assert.ok(Array.isArray((await req('GET', '/api/conversations')).corps), 'without `vu`, the plain list as before');
+});

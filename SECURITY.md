@@ -1,5 +1,9 @@
 # Security — MuxAI
 
+## Follow-up 0.42.4
+
+The page now follows the list of conversations every 4 seconds while it is visible. Same route and same rule as before (`GET /api/conversations`, the signed-in account's own conversations, incognito ones left out); with `vu`, the version the page already has, the server answers with that version alone when nothing changed. The version is a hash of that account's own list, compared and never stored. No new permission or stored data.
+
 ## Follow-up 0.42.3
 
 The images an AI looked at are now also shown when they come from a hidden work folder such as `.work/`, where MuxAI asks it to keep its check screenshots. This changes the rule of 0.36.2 for these images only:

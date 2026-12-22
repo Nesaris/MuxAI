@@ -1948,6 +1948,13 @@ function cibleDepot(el, projet) {
   });
   return el;
 }
+/* The conversations of the open project, under its message field. */
+function projetConvs() {
+  const l = S.projects.some(p => p.id === S.project) ? S.convs.filter(c => c.projectId === S.project && !c.archived).sort((a, b) => b.updatedAt - a.updatedAt) : [];
+  return l.length > 0 && h('div', { class: 'pconvs' }, h('div', { class: 'sect' }, `${l.length} conversation${l.length > 1 ? 's' : ''}`),
+    l.map(c => h('button', { class: 'pc', type: 'button', onclick: () => openConv(c.id) }, h('span', { class: 't' }, c.title || 'Nouveau chat'),
+      attendAction(c.id) ? h('span', { class: 'attend', title: 'Attend ta validation' }) : c.running ? h('span', { class: 'run', title: 'Réponse en cours' }) : h('span', { class: 'd' }, quand(c.updatedAt)))));
+}
 function renderSide() {
   const side = $('#side'); if (!side) return;
   // Redrawn by the 5-second refresh too: the list keeps its scroll, the search field its text and cursor.
@@ -1962,7 +1969,7 @@ function renderSide() {
       return h('div', { class: 'r on' }, inp);
     }
     // Dragged onto a project (or onto « Récents » to take it out of its project).
-    return h('div', { class: 'r' + (c.archived ? ' arch' : '') + (S.view === 'chat' && S.cur && S.cur.conv.id === c.id ? ' on' : ''), draggable: 'true', oncontextmenu: e => { e.preventDefault(); convMenu(c, e.clientX, e.clientY); },
+    return h('div', { 'data-cid': c.id, class: 'r' + (c.archived ? ' arch' : '') + (S.view === 'chat' && S.cur && S.cur.conv.id === c.id ? ' on' : ''), draggable: 'true', oncontextmenu: e => { e.preventDefault(); convMenu(c, e.clientX, e.clientY); },
       ondragstart: e => { e.dataTransfer.setData(GLISSE, c.id); e.dataTransfer.effectAllowed = 'move'; } },
       h('button', { class: 't', type: 'button', onclick: () => openConv(c.id) }, c.design && icon('design'), h('span', {}, c.title || (c.design ? 'Nouveau design' : 'Nouveau chat'))),
       c.pinned && h('span', { class: 'pin', title: 'Épinglée' }, icon('pin')),
@@ -2008,7 +2015,7 @@ function renderSide() {
       h('div', { id: 'recents' })),
     h('div', { class: 'foot' }, h('span', { class: 'av' }, S.me.name.slice(0, 2)), h('span', { class: 'n' }, S.me.name, h('small', {}, isAdmin() ? 'Administrateur' : 'Utilisateur')),
       ib('out', 'Se déconnecter', async () => { await api('POST', '/api/auth/logout'); location.reload(); })));
-  drawRecents();
+  $('#recents').dessiner = drawRecents; drawRecents();
   const fi2 = side.querySelector('.find input');
   if (fi2 && cherche) { fi2.value = cherche.v; if (cherche.focus) { fi2.focus(); try { fi2.setSelectionRange(cherche.a, cherche.b); } catch {} } }
   const sc2 = side.querySelector('.scroll'); if (sc2 && haut) sc2.scrollTop = haut;
@@ -2958,7 +2965,7 @@ async function envoyerEdition(m, texte, files) {
   const i = S.cur.messages.findIndex(x => x.id === m.id); if (i < 0) return;
   S.cur.messages = [...S.cur.messages.slice(0, i), { role: 'user', content: texte || SANS_TEXTE, ts: Date.now(), ...(files.length ? { files } : {}) }];
   S.live = { convId: id, text: '', tools: [], debut: Date.now(), head: { agentName: agent ? agent.name : '', providerType: prov.type, providerName: prov.name, modelLabel: k.model ? pickLabel() : '' } };
-  renderSide(); renderMain(); stopListening();
+  remonter(id); renderSide(); renderMain(); stopListening();
   listen(fetch(`/api/conversations/${id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ editId: m.id, content: texte, garder: files.map(f => f.id), ...baseDesign(), providerId: k.providerId, model: effModel(k), agentId: agent ? agent.id : null }), signal: (S.ac = new AbortController()).signal }), id);
 }
@@ -3615,7 +3622,6 @@ function renderMain() {
     h('div', { class: 'col' }, S.cur.messages.map((m, i) => messageNode(m, !busy && i === S.cur.messages.length - 1 && m.role === 'assistant')), busy && liveNode(), busy && questionsLive(), fileNode()));
   const dockNode = () => h('div', { class: 'dock' }, h('div', {}, validBarre(), codeProposition(), horsLigneNode(conv, prov), pill, h('div', { class: 'hint' }, conv.design ? 'Demande des changements : chaque réponse donne une nouvelle version.' : 'La réponse continue côté serveur même si l’onglet est fermé.')));
   const proj = S.projects.find(p => p.id === S.project);
-  const projConvs = proj ? S.convs.filter(c => c.projectId === proj.id && !c.archived).sort((a, b) => b.updatedAt - a.updatedAt) : [];
   put(main, 
     h('div', { class: 'bar' },
       (S.folded !== mobile()) && ib('panel', 'Ouvrir le panneau', fold),
@@ -3635,15 +3641,13 @@ function renderMain() {
     conv ? h('div', { class: 'corps' }, h('div', { class: 'cc' },
       conv.design ? h('div', { class: 'split' + (dzDe(conv).voir ? ' voir' : '') }, h('div', { class: 'left' }, chatNode(), dockNode()), canvasNode(conv)) : [chatNode(), dockNode()]),
       S.sorties && sortiesNode(conv), !compactChat() && NV.ouvert && NV.conv === conv.id && navNode(conv))
-      : h('div', { class: 'home' + (proj && projConvs.length ? ' proj' : '') }, h('div', {},
+      : h('div', { class: 'home' + (projetConvs() ? ' proj' : '') }, h('div', {},
           h('h2', {}, !S.providers.length ? 'Il manque un connecteur' : S.draftDesign ? 'Que veux-tu dessiner ?' : S.draftIncognito ? 'Discussion incognito' : proj ? proj.name : agent ? agent.name : 'On commence par quoi ?'),
           S.providers.length > 0 && S.draftIncognito && h('p', {}, 'Elle n’apparaît pas dans l’historique, n’utilise pas la mémoire et est effacée quand tu la quittes.'),
           S.providers.length > 0 && S.draftDesign && h('p', {}, 'Une page, un écran d’application, un tableau de bord, une maquette… L’IA choisie le construit en HTML, affiché à côté de la discussion.'),
           !S.providers.length && h('p', {}, isAdmin() ? 'Un connecteur relie MuxAI à une IA : Claude Code, Codex, Ollama ou une API.' : 'Aucun connecteur n’est disponible pour ton compte. Demande à l’administrateur.'),
           !S.providers.length && isAdmin() ? h('div', { class: 'cta' }, h('button', { class: 'btn go', type: 'button', onclick: () => go('connectors', { wiz: true }) }, 'Ajouter un connecteur')) : [validBarre(), codeProposition(), horsLigneNode(null, prov), pill],
-          proj && projConvs.length > 0 && h('div', { class: 'pconvs' }, h('div', { class: 'sect' }, `${projConvs.length} conversation${projConvs.length > 1 ? 's' : ''}`),
-            projConvs.map(c => h('button', { class: 'pc', type: 'button', onclick: () => openConv(c.id) }, h('span', { class: 't' }, c.title || 'Nouveau chat'),
-              attendAction(c.id) ? h('span', { class: 'attend', title: 'Attend ta validation' }) : c.running ? h('span', { class: 'run', title: 'Réponse en cours' }) : h('span', { class: 'd' }, quand(c.updatedAt))))))),
+          projetConvs())),
     h('div', { class: 'menu', id: 'menu' }));
   if (conv) { navPour(conv); navPeindre(); }
   // The chat stays where the reader is: at the bottom it follows the answer, scrolled up it does not move.
@@ -3768,11 +3772,51 @@ function navPeindre() {
   img.title = e.titre || '';
 }
 /* ───────── Conversations et flux ───────── */
+/* The list follows the latest message, sent or received: at once for the one sent here, every 4 s for the rest (another
+   conversation, Telegram, a scheduled task, another device). The server only sends it again when it changed. */
+let convsV = '', convsN = 0, remontee = null;
+async function lireConvs() {
+  const n = ++convsN, r = await api('GET', '/api/conversations?vu=' + convsV);
+  if (n !== convsN || !r.convs) return false;   // a message left meanwhile, or nothing new
+  convsV = r.v; S.convs = r.convs;
+  // A message just sent may not have reached the server yet (files on their way): its conversation stays on top.
+  const m = remontee, c = m && S.convs.find(x => x.id === m.id);
+  if (c && c.updatedAt === m.avant && Date.now() - m.le < 60000 && S.live && S.live.convId === m.id) { c.updatedAt = m.ts; c.running = true; S.convs.sort((a, b) => b.updatedAt - a.updatedAt); convsV = ''; }
+  else remontee = null;
+  if (S.cur) { const o = S.convs.find(x => x.id === S.cur.conv.id); if (o) S.cur.conv.title = o.title; }
+  return true;
+}
+function remonter(id, neuve) {
+  const c = S.convs.find(x => x.id === id) || neuve; if (!c || c.incognito) return;
+  // Above every other one, even when this device's clock is late.
+  const ts = Math.max(Date.now(), ...S.convs.map(x => x.updatedAt + 1));
+  remontee = { id, avant: c.updatedAt, ts, le: Date.now() }; convsN++; convsV = '';
+  Object.assign(c, { updatedAt: ts, running: true }); S.convs = [c, ...S.convs.filter(x => x !== c)];
+}
+let appuiListe = false, tireListe = false;
+addEventListener('pointerdown', e => { appuiListe = !!(e.target.closest && e.target.closest('#side')); }, true);
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { appuiListe = false; }, true);
+addEventListener('dragstart', e => { tireListe = !!(e.target.closest && e.target.closest('#side')); }, true);
+for (const t of ['dragend', 'drop']) addEventListener(t, () => { tireListe = false; }, true);
+/* Never under a finger or a pointer that is pressing, a conversation being dragged or renamed. */
+const listeLibre = () => S.me && !document.hidden && !S.renaming && !appuiListe && !tireListe;
+async function suivreListe() {
+  if (!listeLibre()) return;
+  try { if (!await lireConvs()) return; } catch { return; }
+  if (!listeLibre()) { convsV = ''; return; }
+  peindreConvs();
+}
+setInterval(suivreListe, 4000);
+function peindreConvs() {
+  const l = $('#recents'), a = document.activeElement, id = l && l.contains(a) && a.closest('[data-cid]') ? a.closest('[data-cid]').dataset.cid : '';
+  if (l && l.dessiner) l.dessiner();
+  if (id) { const b = l.querySelector(`[data-cid="${id}"] .t`); if (b) b.focus({ preventScroll: true }); }
+  const pc = $('.pconvs'); if (pc) { const n = projetConvs(), h0 = pc.scrollTop; if (n) { pc.replaceWith(n); n.scrollTop = h0; } }
+}
 async function refreshConvs() {
   lireQuotas();
-  S.convs = await api('GET', '/api/conversations'); renderSide();
+  convsV = ''; await lireConvs(); renderSide();
   if (S.view === 'chat' && !S.cur && S.project && document.activeElement !== $('#input')) renderMain();
-  if (S.cur) { const c = S.convs.find(x => x.id === S.cur.conv.id); if (c) S.cur.conv.title = c.title; }
   // A title is being found from the first exchange: look again shortly.
   clearTimeout(refreshConvs.t);
   if (S.convs.some(c => c.titrage)) refreshConvs.t = setTimeout(() => refreshConvs().catch(() => {}), 3000);
@@ -3796,6 +3840,7 @@ function resync() {
   const id = S.cur.conv.id; stopListening(); openConv(id);
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) resync(); });
+document.addEventListener('visibilitychange', () => suivreListe());
 addEventListener('online', resync);
 addEventListener('pageshow', e => { if (e.persisted) resync(); });
 function stopListening() { if (S.ac) { S.ac.abort(); S.ac = null; } }
@@ -3823,11 +3868,11 @@ async function openConv(id, essai = 0) {
   }
 }
 /* Safety net: the conversation on screen runs on the server but no reply is shown (a stream lost without an error):
-   it is picked up again. Checked every 10 s, only while the page is visible. */
-setInterval(async () => {
+   it is picked up again. Checked every 10 s in the list followed above, only while the page is visible. */
+setInterval(() => {
   if (!S.me || document.hidden || S.view !== 'chat' || !S.cur || S.live || S.ouverture) return;
   const id = S.cur.conv.id;
-  try { const c = (await api('GET', '/api/conversations')).find(x => x.id === id); if (c && c.running && S.cur && S.cur.conv.id === id && !S.live && !S.ouverture) openConv(id); } catch {}
+  const c = convsV && S.convs.find(x => x.id === id); if (c && c.running) openConv(id);
 }, 10000);
 /* A release's CI, followed by the server without any AI: its message is redrawn while it runs (every 4 s, page visible).
    Also watched for 10 minutes after a request of this conversation was on screen (approved on Telegram meanwhile). */
@@ -3941,7 +3986,7 @@ async function enFile(text, pj) {
     const files = await Promise.all((pj || []).map(async f => ({ name: f.name || 'fichier', data: await enBase64(f) })));
     const forcer = !!S.forcer; S.forcer = false;
     const conv = await api('POST', `/api/conversations/${S.cur.conv.id}/messages`, { content: text, files, providerId: k.providerId, model: effModel(k), agentId: agent ? agent.id : null, ...(forcer ? { forcer: true } : {}) });
-    S.cur.conv.attente = conv.attente || []; renderMain();
+    S.cur.conv.attente = conv.attente || []; remonter(conv.id); renderSide(); renderMain();
   } catch (e) { S.pj = [...(pj || []), ...S.pj]; if (text && $('#input')) $('#input').value = text; renderMain(); toast(e.message); }
 }
 async function envoyerMaintenant(qid) {
@@ -4037,7 +4082,7 @@ async function imageChat(prompt) {
     const id = S.cur.conv.id;
     S.cur.messages.push({ role: 'user', content: '/image ' + prompt, ts: Date.now() });
     S.live = { convId: id, text: '', tools: [], head: { providerType: 'image', providerName: S.imagers[0].name } };
-    if (!S.convs.some(c => c.id === id)) S.convs.unshift({ ...S.cur.conv, title: prompt.slice(0, 60), running: true, updatedAt: Date.now() });
+    remonter(id, { ...S.cur.conv, title: prompt.slice(0, 60) });
     renderSide(); renderMain(); stopListening();
     listen(fetch(`/api/conversations/${id}/images`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt }), signal: (S.ac = new AbortController()).signal }), id);
   } catch (e) { toast(e.message); }
@@ -4060,7 +4105,7 @@ async function send(text, regenerate, pj, opts = {}) {
     Object.assign(S.cur.conv, { agentId: agent ? agent.id : null, providerId: k.providerId, model: k.model });
     S.draftAgent = undefined;
     S.live = { convId: id, text: '', tools: [], debut: Date.now(), head: { agentName: agent ? agent.name : '', providerType: prov.type, providerName: prov.name, modelLabel: k.model ? pickLabel() : '' } };
-    if (!S.convs.some(c => c.id === id)) S.convs.unshift({ ...S.cur.conv, running: true, updatedAt: Date.now() });
+    remonter(id, { ...S.cur.conv });
     renderSide(); renderMain();
     stopListening();
     const files = await Promise.all((pj || []).map(async f => ({ name: f.name || 'fichier', data: await enBase64(f) })));
