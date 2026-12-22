@@ -1,5 +1,12 @@
 # Security — MuxAI
 
+## Follow-up 0.42.3
+
+The images an AI looked at are now also shown when they come from a hidden work folder such as `.work/`, where MuxAI asks it to keep its check screenshots. This changes the rule of 0.36.2 for these images only:
+
+- Still refused: folders that hold settings, keys or sessions (`.ssh`, `.gnupg`, `.aws`, `.azure`, `.kube`, `.docker`, `.config`, `.local`, `.cache`, `.mozilla`, `.password-store`, `.claude`, `.codex`, `.muxai`, `.git`), hidden files, key and credential names. Files an AI writes keep the strict rule: nothing from a hidden folder is attached.
+- Only the images the AI itself opened, in the four safe image types, 5 MB each; now 60 a reply (20 before), with a new limit of 100 MB a reply in all. Stored encrypted with the conversation, served by the same route to its owner only. A shared conversation shows no image, as before.
+
 ## Follow-up 0.42.2
 
 An edited message can keep or drop the files of the original. The page sends the ids to keep (`garder`); the server only filters the files already attached to that message, in a conversation of the same account, so an unknown id adds nothing. No new route, permission or stored data; the earlier version of the message keeps its own files.

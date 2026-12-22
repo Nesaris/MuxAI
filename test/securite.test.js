@@ -501,7 +501,7 @@ console.log(JSON.stringify({ type: 'result', result: 'Fait.', session_id: 's1' }
   assert.equal((await req(s, 'GET', `/api/conversations/${conv.id}/fichiers/${r3.files[0].id}`, { cookie: a })).texte, '<h1>v2</h1>');
 });
 
-test('les captures que Claude Code regarde s’affichent dans sa réponse, sauf celles d’un dossier caché', async () => {
+test('les captures que Claude Code regarde s’affichent dans sa réponse, même rangées dans un dossier de travail caché, jamais celles d’un dossier privé', async () => {
   const s = await lancer(); const a = await admin(s);
   const poste = fs.mkdtempSync(path.join(os.tmpdir(), 'muxai-poste-'));
   const faux = path.join(poste, 'faux-claude.js');
@@ -511,7 +511,8 @@ const lu = (id, p) => console.log(JSON.stringify({ type: 'assistant', message: {
 const vu = (id, data) => console.log(JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data } }] }] } }));
 lu('t1', '/tmp/v1.png'); vu('t1', '${png}');
 lu('t2', '/tmp/v1-bis.png'); vu('t2', '${png}');
-lu('t3', '/home/x/.cache/secret.png'); vu('t3', '${png.replace('A', 'B')}');
+lu('t3', '/home/x/.ssh/secret.png'); vu('t3', '${png.replace('A', 'B')}');
+lu('t4', '/home/x/.work/motion/essai.png'); vu('t4', '${Buffer.concat([Buffer.from(png, 'base64'), Buffer.from([1])]).toString('base64')}');
 console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'Vu.' }] } }));
 console.log(JSON.stringify({ type: 'result', result: 'Vu.', session_id: 's1' }));
 `, { mode: 0o755 });
@@ -526,7 +527,8 @@ console.log(JSON.stringify({ type: 'result', result: 'Vu.', session_id: 's1' }))
   let rep = null;
   for (let i = 0; i < 100 && !rep; i++) { await new Promise(r => setTimeout(r, 100)); rep = (await req(s, 'GET', `/api/conversations/${conv.id}`, { cookie: a })).json.messages.find(m => m.role === 'assistant'); }
   assert.ok(rep, 'réponse enregistrée');
-  assert.deepEqual((rep.files || []).map(f => [f.name, f.type, !!f.capture]), [['v1.png', 'image/png', true]], 'une fois la même image, jamais celle d’un dossier caché');
+  assert.deepEqual((rep.files || []).map(f => [f.name, f.type, !!f.capture]), [['v1.png', 'image/png', true], ['essai.png', 'image/png', true]], 'une fois la même image, celle du dossier de travail aussi, jamais celle d’un dossier privé');
+  assert.deepEqual(rep.tools.map(t => t.img || null), [rep.files[0].id, rep.files[0].id, null, rep.files[1].id], 'chaque action garde l’image qu’elle a ouverte');
   const vu = await req(s, 'GET', `/api/conversations/${conv.id}/fichiers/${rep.files[0].id}?voir=1`, { cookie: a });
   assert.equal(vu.code, 200); assert.equal(vu.entetes['content-type'], 'image/png');
 });

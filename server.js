@@ -311,7 +311,7 @@ function runRemote(device, spec, signal, onChunk) {
   });
 }
 /* ───────────── Files written by an agent ───────────── */
-const CAPTURES_MAX = 20, FICHIERS_MAX = 10, FICHIER_OCTETS = 2.5 * 1024 * 1024;
+const CAPTURES_MAX = 60, CAPTURES_OCTETS = 100 * 1024 * 1024, FICHIERS_MAX = 10, FICHIER_OCTETS = 2.5 * 1024 * 1024;
 const FILE_DIR = path.join(DATA, 'files');
 const TYPES_FICHIER = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.html': 'text/html', '.htm': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.md': 'text/markdown', '.txt': 'text/plain', '.pdf': 'application/pdf', '.zip': 'application/zip', '.csv': 'text/csv',
   '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.flac': 'audio/flac',
@@ -330,6 +330,14 @@ function cheminRendable(p) {
   if (parts.some(x => x.startsWith('.') || x === '..')) return false;
   if (/\.(key|pem|p12|pfx|env|kdbx)$/i.test(p) || /^(id_[a-z0-9]+|credentials|secrets?)(\.|$)/i.test(parts.at(-1) || '')) return false;
   return true;
+}
+/* An image the AI looked at is shown to its user from a hidden work folder too (.work/, where it keeps its check
+   screenshots), never from a folder that holds settings, keys or sessions. Files given back keep the strict rule above. */
+const DOSSIERS_PRIVES = new Set(['.ssh', '.gnupg', '.aws', '.azure', '.kube', '.docker', '.config', '.local', '.cache', '.mozilla', '.password-store', '.claude', '.codex', '.muxai', '.git']);
+function imageMontrable(p) {
+  const parts = String(p || '').split(/[\\/]+/).filter(Boolean), dossiers = parts.slice(0, -1);
+  if (dossiers.some(x => DOSSIERS_PRIVES.has(x.toLowerCase()))) return false;
+  return String(p).length <= 1000 && cheminRendable([...dossiers.filter(x => x === '..' || !x.startsWith('.')), parts.at(-1) || ''].join('/'));
 }
 /* Paths written in backticks in an answer that one of its shell commands also used (`cp a.html /home/x/b.html`, then
    « the file is `/home/x/b.html` »): files the AI made in the terminal, returned like the ones its file tools wrote. */
@@ -1145,7 +1153,7 @@ const drivers = {
         args.push(...claudeMcpArgs(p, job.conv), ...(p.extraArgs || []));
       }
       let session = null, result = null, sawDelta = false, any = false;
-      const lus = new Map();   // tool_use id → the file it reads, to name the image it returns
+      const lus = new Map();   // tool_use id → the file it reads and its action, to name the image it returns and link the two
       const { code, err } = await runCli(job, args, cliPrompt(job, !!resume), j => {
         quotaCLI(p,j);
         if (j.session_id && j.session_id !== session) { session = j.session_id; if (job.onSession) job.onSession(session); }
@@ -1160,14 +1168,14 @@ const drivers = {
         } else if (j.type === 'assistant') {
           for (const b of (j.message && j.message.content) || []) {
             if (b.type === 'tool_use' && b.name === 'TodoWrite') { if (job.onPlan) job.onPlan(planPropre(b.input && b.input.todos)); }
-            else if (b.type === 'tool_use') { if (b.id) lus.set(b.id, String((b.input && (b.input.file_path || b.input.filename)) || '')); job.onTool(b.name, toolDetail(b.input)); if (b.name === 'Bash' && b.input && job.onCommande) job.onCommande(b.input.command); if (/^(Write|Edit|MultiEdit|NotebookEdit)$/.test(b.name) && b.input && (b.input.file_path || b.input.notebook_path) && job.onFile) job.onFile(b.input.file_path || b.input.notebook_path); }
+            else if (b.type === 'tool_use') { const outil = job.onTool(b.name, toolDetail(b.input)); if (b.id) lus.set(b.id, { chemin: String((b.input && (b.input.file_path || b.input.filename)) || ''), outil }); if (b.name === 'Bash' && b.input && job.onCommande) job.onCommande(b.input.command); if (/^(Write|Edit|MultiEdit|NotebookEdit)$/.test(b.name) && b.input && (b.input.file_path || b.input.notebook_path) && job.onFile) job.onFile(b.input.file_path || b.input.notebook_path); }
             else if (b.type === 'text' && !sawDelta && b.text) { job.onText((any ? '\n\n' : '') + b.text); any = true; }
           }
         } else if (j.type === 'user' && job.onImage) {
           // An image the AI looked at (a screenshot it read, a browser capture of an MCP tool): shown to the user too.
           for (const b of (j.message && j.message.content) || []) {
             if (!b || b.type !== 'tool_result' || !Array.isArray(b.content)) continue;
-            for (const x of b.content) if (x && x.type === 'image' && x.source && x.source.type === 'base64') job.onImage(x.source.media_type, x.source.data, lus.get(b.tool_use_id) || '');
+            for (const x of b.content) if (x && x.type === 'image' && x.source && x.source.type === 'base64') { const lu = lus.get(b.tool_use_id) || {}; job.onImage(x.source.media_type, x.source.data, lu.chemin || '', lu.outil); }
           }
         }
       });
@@ -2265,7 +2273,7 @@ function noteOutils(conv, provider, { vocal = false } = {}) {
     l.push(`- Where you run: ${provider.type === 'codex' ? 'Codex' : 'Claude Code'} on the user's linked machine « ${d.name} »${i.platform ? ` (${i.platform})` : ''}, through MuxAI. Your own CLI tools work there as usual: shell, reading and writing files, and web search or fetch if your CLI has them.`);
     l.push('- Files the user attaches are saved on that machine; the message gives their path ([Attached file: name, saved on this machine at path]). Open them with your file tools.');
     l.push('- Files you create: write them with your file-writing tool (not a shell command) in your working folder: MuxAI attaches every file you write to your answer, so the user can open and download it. Never answer with a path on this machine alone: the user cannot open it.');
-    l.push('- Images you look at while working (screenshots, renders you check) stay folded in your steps, not in your answer. To show the user images, write only the few worth seeing (4 or 5 at most, or none) as files in your working folder; keep the images you make only to check your work in a hidden folder (such as .work/).');
+    l.push('- Images you look at while working (screenshots, renders you check) stay folded in your steps, where the user can open them, not in your answer. To show the user images, write only the few worth seeing (4 or 5 at most, or none) as files in your working folder; keep the images you make only to check your work in a hidden folder (such as .work/).');
     const mc = mcpsActifs(provider, conv);
     if (mc.length) l.push(`- Connectors (MCP tools) enabled in this conversation: ${mc.map(m => m.name).join(', ')}. Call them as tools.`);
     if (navSurAppareil(provider)) l.push('- A real web browser the user watches live: the `muxai-nav` command (see « Built-in browser »).');
@@ -2303,7 +2311,7 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
   // Versions edited by hand are not answers of the AI: it gets them as « Current design » instead.
   msgs = msgs.filter(m => !m.manuel);
   const head = { agentName: agent ? agent.name : '', providerType: provider.type, providerName: provider.name, model, modelLabel: modelLabel(provider, model) };
-  const run = { msgId: newId(), text: '', tools: [], files: [], commandes: [], captures: [], vues: new Set(), subs: new Set(), ac, head, debut: Date.now(), appareil: !!provider.deviceId, providerId: provider.id };
+  const run = { msgId: newId(), text: '', tools: [], files: [], commandes: [], captures: [], octetsVus: 0, vues: new Map(), subs: new Set(), ac, head, debut: Date.now(), appareil: !!provider.deviceId, providerId: provider.id };
   runs.set(conv.id, run);
   // A new message hands the browser back to the AI.
   { const n = navs.get(conv.id); if (n) n.main = 'ia'; }
@@ -2363,19 +2371,22 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
       if (t.includes('`') && run.text.includes('```schedule')) collectSchedules();
     },
     onSession: id => { run.session = String(id).slice(0, 200); },
-    onTool: (name, detail) => { notePublication(conv, detail); const tool = { name: String(name).slice(0, 80), detail: String(detail || '').slice(0, 300) }; run.tools.push(tool); emit({ t: 'tool', tool }); },
+    onTool: (name, detail) => { notePublication(conv, detail); const tool = { name: String(name).slice(0, 80), detail: String(detail || '').slice(0, 300) }; run.tools.push(tool); emit({ t: 'tool', tool }); return tool; },
     onPlan: plan => { if (!plan) return; run.plan = plan; emit({ t: 'plan', plan }); },
-    onImage: (type, b64, chemin) => {
-      // At most 20 a reply, 5 MB each, the same image once; a file in a hidden folder is not shown (as for files it writes).
-      if (!IMAGE_SURE.has(type) || typeof b64 !== 'string' || b64.length > 7 * 1024 * 1024 || run.captures.length >= CAPTURES_MAX || !db.convs.includes(conv)) return;
-      if (chemin && !cheminRendable(chemin)) return;
+    onImage: (type, b64, chemin, outil) => {
+      // At most 60 a reply (100 MB in all), 5 MB each, the same image once; never one from a private folder (imageMontrable).
+      if (!IMAGE_SURE.has(type) || typeof b64 !== 'string' || b64.length > 7 * 1024 * 1024 || !db.convs.includes(conv)) return;
+      if (chemin && !imageMontrable(chemin)) return;
+      // The action that opened the image keeps its id: the interface shows it right there.
+      const lier = f => { const i = outil ? run.tools.indexOf(outil) : -1; if (i < 0 || outil.img) return; outil.img = f.id; emit({ t: 'vue', i, img: f.id }); };
       const data = Buffer.from(b64, 'base64'), empreinte = crypto.createHash('sha256').update(data).digest('hex');
-      if (!data.length || run.vues.has(empreinte)) return;
-      run.vues.add(empreinte);
+      if (!data.length) return;
+      if (run.vues.has(empreinte)) return lier(run.vues.get(empreinte));
+      if (run.captures.length >= CAPTURES_MAX || run.octetsVus + data.length > CAPTURES_OCTETS) return;
       const ext = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp' }[type];
       const base = path.basename(String(chemin).replace(/\\/g, '/')).replace(/[^\w.\-() ]+/g, '_').replace(/^[.\s_-]+/, '').replace(/\.[a-z0-9]+$/i, '').slice(0, 80);
       const f = stockerFichier(conv.id, (base || `capture-${run.captures.length + 1}`) + ext, data);
-      f.capture = true; run.captures.push(f); emit({ t: 'capture', fichier: f });
+      f.capture = true; run.octetsVus += data.length; run.vues.set(empreinte, f); run.captures.push(f); emit({ t: 'capture', fichier: f }); lier(f);
     },
     onFile: p => { p = String(p || '').slice(0, 1000); if (p && !run.files.includes(p) && run.files.length < FICHIERS_MAX) run.files.push(p); },
     onCommande: cmd => { if (typeof cmd === 'string' && run.commandes.length < 200) run.commandes.push(cmd.slice(0, 4000)); },
@@ -2408,7 +2419,12 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
     // What the agent wrote comes back with the answer: kept with the conversation, downloadable, sent to Telegram as a link.
     if (run.files.length && db.convs.includes(conv)) { try { let f = await recupererFichiers(provider, conv, run.files, job.cwd); if (pagesCmd.length) f = sansPageInchangee(conv, f); if (f.length) message.files = f; } catch (e) { console.log('[fichiers]', e.message); } }
     // The images it looked at stay with the answer, before the files it wrote (the same image written then read: once).
-    if (run.captures.length) { const noms = new Set((message.files || []).filter(f => IMAGE_SURE.has(f.type)).map(f => f.name + ':' + f.size)); message.files = [...run.captures.filter(f => !noms.has(f.name + ':' + f.size)), ...(message.files || [])]; }
+    if (run.captures.length) {
+      const cle = f => f.name + ':' + f.size, ecrites = new Map((message.files || []).filter(f => IMAGE_SURE.has(f.type)).map(f => [cle(f), f.id]));
+      const doubles = new Map(run.captures.filter(f => ecrites.has(cle(f))).map(f => [f.id, ecrites.get(cle(f))]));
+      for (const t of run.tools) if (doubles.has(t.img)) t.img = doubles.get(t.img);
+      message.files = [...run.captures.filter(f => !doubles.has(f.id)), ...(message.files || [])];
+    }
     // Design: an AI without file tools gives its page as an html block, kept as the next version of the design.
     if (!error && db.convs.includes(conv)) {
       // The AI opened the canvas by itself (design.html written, or a whole page given): the conversation becomes a design.

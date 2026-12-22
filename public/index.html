@@ -165,6 +165,8 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 .tools summary{cursor:pointer;width:fit-content;max-width:100%;border:1px solid var(--line);border-radius:10px;padding:5px 10px;list-style:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tools summary::-webkit-details-marker{display:none}
 .tools ol{margin:6px 0 0;padding:8px 10px 8px 30px;border:1px solid var(--line);border-radius:10px;max-height:220px;overflow:auto;font:12px/1.5 var(--mono)}
+.tools .voirimg{margin-left:8px;color:var(--text);text-decoration:underline;text-underline-offset:2px;white-space:nowrap}
+.vuelive{display:flex;align-items:center;gap:12px;width:fit-content;max-width:100%;margin-top:10px;padding:6px;border:1px solid var(--line);border-radius:12px;color:inherit;text-decoration:none}.vuelive:hover{border-color:var(--muted)}.vuelive img{display:block;flex:none;height:120px;width:auto;max-width:min(240px,55vw);object-fit:cover;object-position:top;border-radius:8px;background:var(--side)}.vuelive span{min-width:0;padding-right:8px}.vuelive b,.vuelive small{display:block;overflow:hidden;text-overflow:ellipsis;font-size:13px;font-weight:500}.vuelive small{color:var(--muted);font-weight:400;overflow-wrap:anywhere}
 .tools li{overflow-wrap:anywhere}.tools li b{color:var(--text);font-weight:500}
 .pg{--pg:#e0835e;margin:2px 0 12px;max-width:640px}.pg summary{list-style:none;cursor:pointer;display:block}.pg summary::-webkit-details-marker{display:none}
 .pgh{display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:15px}.pgh b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pg .tps{flex:none;color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums}
@@ -2618,16 +2620,20 @@ function who(m) {
   const model = m.modelLabel && !/^Modèle par défaut$/.test(m.modelLabel) ? m.modelLabel.replace(/ — dernière version$/, '') : m.providerName || m.model;
   return h('div', { class: 'who' }, dot(TYPEC[m.providerType]), [m.agentName, model].filter(Boolean).join(' · ') || 'Assistant');
 }
-function toolsNode(tools, caps) {
+/* An image the AI looked at, opened full size. The id is read on the node: the live answer is patched in place, so the
+   same node may show another image a moment later. */
+const vueNode = (f, cls, ...dedans) => h('a', { class: cls, href: urlCapture(f), title: f.name, 'data-type': f.type || 'image/png', 'data-fid': f.id, onclick: e => { e.preventDefault(); const d = e.currentTarget; apercu({ id: d.dataset.fid, name: d.title, type: d.dataset.type }, urlCapture); } }, dedans);
+function toolsNode(tools, caps, files) {
   caps = (caps || []).filter(f => f.id !== 'local');
   if ((!tools || !tools.length) && !caps.length) return null;
   tools = tools || [];
+  const vues = new Map((files || caps).map(f => [f.id, f]));
   const last = tools.at(-1), n = caps.length, img = n ? ` · ${n} image${n > 1 ? 's' : ''}` : '';
   // The images the AI looked at while working (its screenshots) stay folded in with its actions, as in Claude:
   // small thumbnails, a tap opens one full size. What it wants to show, it attaches to its answer.
   return h('details', { class: 'tools' }, h('summary', {}, (!tools.length ? `${n} image${n > 1 ? 's' : ''} regardée${n > 1 ? 's' : ''}` : tools.length > 1 ? `${tools.length} actions — ${last.name}` : `${last.name}${last.detail ? ' · ' + last.detail.slice(0, 60) : ''}`) + (tools.length ? img : '')),
-    tools.length ? h('ol', {}, tools.map(t => h('li', {}, h('b', {}, t.name), t.detail ? ' ' + t.detail : ''))) : null,
-    n ? h('div', { class: 'captures' }, caps.map(f => h('a', { class: 'cap', href: urlCapture(f), title: f.name, onclick: e => { e.preventDefault(); apercu(f, urlCapture); } }, h('img', { src: urlCapture(f, true), alt: f.name, loading: 'lazy' })))) : null);
+    tools.length ? h('ol', {}, tools.map(t => h('li', {}, h('b', {}, t.name), t.detail ? ' ' + t.detail : '', t.img && vues.has(t.img) ? vueNode(vues.get(t.img), 'voirimg', 'Voir l’image') : null))) : null,
+    n ? h('div', { class: 'captures' }, caps.map(f => vueNode(f, 'cap', h('img', { src: urlCapture(f, true), alt: f.name, loading: 'lazy' })))) : null);
 }
 const urlCapture = (f, voir) => `/api/conversations/${encodeURIComponent(S.cur.conv.id)}/fichiers/${encodeURIComponent(f.id)}${voir ? '?voir=1' : ''}`;
 /* The kind of a file, in words (like Claude): « PDF », « Tableur · XLSX », « Code · Python »… */
@@ -2905,7 +2911,7 @@ function messageNode(m, last) {
         ib('copy', 'Copier le message', () => { copyText(texte); toast('Message copié'); }, 'sm'),
         ib('pen', 'Modifier le message', () => { S.editMsg = m.id; S.editEtat = null; renderMain(); const t = $('.uedit textarea'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } }, 'sm')));
   }
-  return h('div', { class: 'a', 'data-mid': m.id || null }, who(m), planNode(m.plan, { duree: m.duree }), toolsNode(m.tools, (m.files || []).filter(f => f.capture)),
+  return h('div', { class: 'a', 'data-mid': m.id || null }, who(m), planNode(m.plan, { duree: m.duree }), toolsNode(m.tools, (m.files || []).filter(f => f.capture), m.files),
     m.content && h('div', { class: 'md', html: mdSources(lisible(m.content, S.cur && S.cur.conv.design)) }),
     filesNode(m),
     (() => { const qs = m.content && questionsDe(m.content); if (!qs) return null; const cle = S.cur.conv.id + ':' + (m.id || m.ts);
@@ -3263,9 +3269,11 @@ function questionsLive() {
   return S.qz && S.qz.cle === cle && S.qz.envoye ? null : questionnaireNode(qs, cle);
 }
 function liveNode() {
-  const l = S.live, last = l.tools.at(-1);
+  const l = S.live, last = l.tools.at(-1), vue = (l.captures || []).find(f => f.id === (l.tools.findLast(t => t.img) || {}).img) || (l.captures || []).at(-1);
   return h('div', { class: 'a', id: 'live' }, who(l.head), planNode(l.plan, { debut: l.debut || Date.now(), outil: last }), toolsNode(l.tools, l.captures), h('div', { class: 'md', html: mdSources(lisible(l.text, S.cur && S.cur.conv.design, true)) }),
-    h('div', { class: 'status' + (l.head && l.head.attente ? ' attend' : '') }, h('i'), l.head && l.head.attente ? 'En attente de ta réponse' : last ? `${last.name} ${last.detail}`.slice(0, 90) : l.text ? 'Écriture…' : l.head && l.head.providerType === 'image' ? 'Génération de l’image…' : 'En attente de la réponse…'));
+    h('div', { class: 'status' + (l.head && l.head.attente ? ' attend' : '') }, h('i'), l.head && l.head.attente ? 'En attente de ta réponse' : last ? `${last.name} ${last.detail}`.slice(0, 90) : l.text ? 'Écriture…' : l.head && l.head.providerType === 'image' ? 'Génération de l’image…' : 'En attente de la réponse…'),
+    // The last image it looked at, in clear under the action in progress; the whole set stays folded with the actions.
+    vue ? vueNode(vue, 'vuelive', h('img', { src: urlCapture(vue, true), alt: vue.name }), h('span', {}, h('b', {}, last && last.img === vue.id ? 'Image consultée' : 'Dernière image consultée'), h('small', {}, vue.name))) : null);
 }
 /* The answer being written is patched in place, not rebuilt: what did not change stays the same node, so a selection,
    a click on Copy or an open block survive the next words. A different element (or class) is replaced whole. */
@@ -3859,6 +3867,7 @@ function onEvent(ev, id) {
   if (ev.t === 'snapshot') { S.live.text = ev.text; S.live.tools = ev.tools.slice(); S.live.captures = (ev.captures || []).slice(); S.live.head = ev.head || {}; S.live.plan = ev.plan || null; if (ev.debut && ev.maintenant) S.live.debut = Date.now() - (ev.maintenant - ev.debut); if (S.live.head.attente && S.view === 'chat') renderMain(); else paintLive(); }
   else if (ev.t === 'plan') { S.live.plan = ev.plan; paintLive(); }
   else if (ev.t === 'capture') { (S.live.captures = S.live.captures || []).push(ev.fichier); paintLive(); }
+  else if (ev.t === 'vue') { const o = S.live.tools[ev.i]; if (o) o.img = ev.img; paintLive(); }
   else if (ev.t === 'head') { const avant = !!(S.live.head && S.live.head.attente); S.live.head = ev.head; delete S.models[S.cur.conv.providerId]; if (avant !== !!ev.head.attente && S.view === 'chat') renderMain(); else paintLive(); }
   else if (ev.t === 'commands') { const p = providerById(ev.providerId); if (p) p.slash = ev.list; }
   else if (ev.t === 'delta') { S.live.text += ev.text; paintLive(); if (VX.ouvert && VX.suivi === id) vxFlux(S.live.text); }
