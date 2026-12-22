@@ -79,6 +79,7 @@ async function follow() {
 
 // ---- canvases and projects ----
 const freeTitle = () => { const all = new Set(S.canvases.map(c => c.title)); let i = 1; while (all.has(t('Canvas {n}', { n: i }))) i++; return t('Canvas {n}', { n: i }); };
+const sketch = () => svg('svg', { viewBox: '0 0 120 64', class: 'sketch', 'aria-hidden': 'true' }, svg('path', { d: 'M60 25v14M53 32h14', class: 'p' }));
 async function makeCanvas(title = freeTitle(), project) {
   const r = await attempt(() => api.post('/api/canvases', { title, project: project || undefined })); if (!r) return null;
   if (!canvasOf(r.canvas.id)) S.canvases.unshift(r.canvas); go('#/c/' + r.canvas.id); return r.canvas;
@@ -113,7 +114,7 @@ function home() {
   const all = S.canvases, shared = all.some(c => c.shared), list = all.filter(c => filter === 'all' || (filter === 'mine' ? c.mine : c.shared));
   const card = c => h('article', { class: 'card canvascard' }, h('button', { class: 'cover', type: 'button', onclick: () => go('#/c/' + c.id) }, mini(c), h('span', { class: 'info' }, h('b', { text: c.title }), h('small', { text: [c.windows.length === 1 ? t('1 window') : t('{n} windows', { n: c.windows.length }), c.owner || (c.project && S.projects.find(p => p.id === c.project)?.name), ago(c.updated)].filter(Boolean).join(' · ') }))), c.shared ? h('span', { class: 'chip', text: t('Shared') }) : null, button('more', t('Actions of the canvas'), e => canvasMenu(e.currentTarget, c)));
   stage.replaceChildren(h('div', { class: 'page' }, h('div', { class: 'headrow' }, h('div', {}, h('h1', { class: 'title', text: all.length ? t('Canvases') : t('Start a canvas') }), h('p', { class: 'lede', text: t('Several AIs side by side, and what they make.') })), h('div', { class: 'actions' }, shared ? h('div', { class: 'views' }, [['all', t('All')], ['mine', t('Mine')], ['shared', t('Shared')]].map(([k, l]) => h('button', { class: 'view' + (filter === k ? ' on' : ''), type: 'button', 'aria-pressed': String(filter === k), text: l, onclick: () => { filter = k; home(); } }))) : null, editor ? h('button', { class: 'btn solid', type: 'button', onclick: () => newCanvas() }, icon('plus', 15), t('New canvas')) : null)),
-    ready && !S.ais.length ? noAi() : null, list.length ? h('div', { class: 'canvases' }, list.slice(0, shown).map(card)) : all.length ? h('div', { class: 'card' }, h('p', { class: 'vide', text: t('No canvas here yet.') })) : editor ? null : h('div', { class: 'card' }, h('p', { class: 'vide', text: t('Nobody has shared a canvas yet.') })),
+    ready && !S.ais.length ? noAi() : null, list.length ? h('div', { class: 'canvases' }, list.slice(0, shown).map(card)) : all.length ? h('div', { class: 'card' }, h('p', { class: 'vide', text: t('No canvas here yet.') })) : editor ? h('div', { class: 'starts one' }, h('button', { class: 'card start', type: 'button', onclick: () => makeCanvas() }, sketch(), h('b', { text: t('Blank') }), h('small', { text: t('An empty canvas, to arrange as you like.') }))) : h('div', { class: 'card' }, h('p', { class: 'vide', text: t('Nobody has shared a canvas yet.') })),
     list.length > shown ? h('button', { class: 'btn showmore', type: 'button', text: t('Show more'), onclick: () => { shown += 24; home(); } }) : null));
 }
 const noAi = () => h('div', { class: 'note info noai' }, icon('ai', 16), h('div', {}, h('b', { text: t('No AI is connected yet.') }), ' ', S.hub ? t('Those allowed in the Hub appear here by themselves.') : t('Add your Ollama, or a service you have a key for.')), admin && route.page !== 'ais' ? h('button', { class: 'btn sm', type: 'button', text: t('Connect an AI'), onclick: () => go('#/ais') }) : null);
@@ -262,9 +263,11 @@ function sync() {
     board.remote(r.windows); const links = new Set(r.links.map(l => l.id)); for (const id of [...board.links.keys()]) if (!links.has(id)) board.unlink(id); for (const l of r.links) board.link(l); for (const w of r.windows) board.busy(w.id, w.busy); hint(); top();
   })().finally(() => { syncing = null; });
 }
+// MuxAI, which opens this page in a frame, brings it on screen once it is drawn.
+const arrived = () => { if (parent !== window) document.fonts.ready.then(() => requestAnimationFrame(() => parent.postMessage('mosaik:ready', location.origin))); };
 async function refresh() {
   const s = await attempt(() => api.get('/api/state')); if (!s) return; Object.assign(S, s, { busy: new Map(s.busy.map(b => [b.window, b.canvas])) }); const first = !ready; ready = true;
-  if (first) return follow(); if (route.id && !canvasOf(route.id)) return go('#/'); paint(); if (open) sync();
+  if (first) { follow(); return arrived(); } if (route.id && !canvasOf(route.id)) return go('#/'); paint(); if (open) sync();
 }
 function live() {
   const es = new EventSource('/mosaik/api/events'), on = (n, f) => es.addEventListener(n, e => { const d = JSON.parse(e.data); f(d); }), here = f => d => { const w = open?.board.items.get(d.window || d.message?.window); if (w) f(w, d); };

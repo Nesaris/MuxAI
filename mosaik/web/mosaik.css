@@ -77,6 +77,7 @@ html[data-gamme="lavande"] .nav.railmore{color:var(--l-rail-doux)}
 .mini .m{fill:var(--surface);stroke:var(--hair);stroke-width:7}
 .mini .t{fill:var(--c)}
 .starts{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:var(--ecart)}
+.starts.one{grid-template-columns:minmax(0,300px)}
 .start{display:block;text-align:left;padding:18px;transition:box-shadow .16s}
 .start:hover:not(:disabled){box-shadow:var(--lift-hi)}
 .start:disabled,.templates button:disabled{opacity:.5;cursor:default}
@@ -501,4 +502,18 @@ html:is([data-disposition="haut"],[data-disposition="bas"]) .rail .mark .find{ma
   .tab.home span{display:none}
   .tab.home svg{display:block}
   .app.is-full~.snack{bottom:auto;top:62px}
+}
+
+/* ---- coming from a conversation of MuxAI: the frame settles, then the page ---- */
+@media (prefers-reduced-motion:no-preference){
+  @keyframes come{from{opacity:0;transform:translate(var(--dx,0),var(--dy,14px))}}
+  html.arrive :is(.top,.page>*){animation:come .5s cubic-bezier(.2,.8,.2,1) .08s backwards}
+  html.arrive .top{--dy:-10px}
+  html.arrive .page>:nth-child(n+2){animation-delay:.15s}
+  @media (min-width:761px){
+    html.arrive .rail{--dx:-28px;--dy:0;animation:come .55s cubic-bezier(.2,.8,.2,1) .04s backwards}
+    html.arrive[data-disposition="droite"] .rail{--dx:28px}
+    html.arrive[data-disposition="haut"] .rail{--dx:0;--dy:-28px}
+    html.arrive[data-disposition="bas"] .rail{--dx:0;--dy:28px}
+  }
 }

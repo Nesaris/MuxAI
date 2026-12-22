@@ -24,6 +24,15 @@ test('Agents uses the MuxAI session and creates only blank canvases', async t =>
   const register = await fetch(base+'/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({name:'demo',password:require('node:crypto').randomUUID()})});
   const headers = {cookie:register.headers.get('set-cookie').split(';')[0],'Content-Type':'application/json'};
+  const page = await fetch(base+'/mosaik/',{headers}), html = await page.text();
+  assert.match(html,/data-gamme="studio"/);
+  assert.match(page.headers.get('content-security-policy'),/default-src 'none'.*script-src 'self';.*font-src 'self'/);
+  const fontUrl = base + html.match(/href="([^"]+\.woff2)"/)[1];
+  const font = await fetch(fontUrl,{headers});
+  assert.equal(font.headers.get('content-type'),'font/woff2');
+  assert.equal(Buffer.from(await font.arrayBuffer()).toString('latin1',0,4),'wOF2');
+  assert.equal((await fetch(fontUrl)).status,401);
+  for (const [, ref] of html.matchAll(/(?:src|href)="(\/mosaik\/[^"]+)"/g)) assert.equal((await fetch(base+ref,{headers})).status,200,ref);
   const create = fields => fetch(api+'/canvases',{headers,method:'POST',body:JSON.stringify({title:'Example',...fields})});
   const made = await create({});
   assert.equal(made.status,200);

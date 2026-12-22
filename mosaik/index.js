@@ -57,13 +57,14 @@ export function init({DATA, seal, unseal, db, canUse, probe, baseUrl, audit}) {
     const path = url.pathname;
     res.setHeader('Cache-Control','no-store');
     if (!rate.prendre(user.id)) throw new ErreurHttp(429,'Too many requests');
-    if (req.method === 'GET' && (path === '/' || /^\/(socle\/)?[a-z0-9-]+\.(js|css)$/.test(path) || /^\/base\/[a-z-]+\.js$/.test(path))) {
+    if (req.method === 'GET' && (path === '/' || /^\/(socle\/)?[a-z0-9-]+\.(js|css)$/.test(path) || /^\/base\/[a-z-]+\.js$/.test(path) || /^\/socle\/polices\/[a-z0-9-]+\.woff2$/.test(path))) {
       const file = new URL('./web' + (path === '/' ? '/index.html' : path),import.meta.url);
       if (!fs.existsSync(file)) throw new ErreurHttp(404,'Not found');
+      if (path.endsWith('.woff2')) { res.setHeader('Content-Type','font/woff2'); res.setHeader('Cache-Control','private, max-age=31536000, immutable'); return res.end(fs.readFileSync(file)); }
       res.setHeader('Content-Type',(path === '/' ? 'text/html' : path.endsWith('.js') ? 'text/javascript' : 'text/css')+'; charset=utf-8');
       if (path === '/') {
         res.setHeader('X-Frame-Options','SAMEORIGIN');
-        res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; frame-src 'self'; connect-src 'self'; img-src 'self' data: blob:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'");
+        res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; frame-src 'self'; connect-src 'self'; font-src 'self'; img-src 'self' data: blob:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'");
       }
       return res.end(fs.readFileSync(file));
     }
