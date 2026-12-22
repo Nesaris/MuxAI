@@ -1935,39 +1935,51 @@ let mosaikOpen = false;
 async function openMosaik() {
   if (mosaikOpen) return; mosaikOpen = true;
   const root = $('#root'), html = document.documentElement, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const frame = h('iframe', { title: 'Mosaik', src: '/mosaik/' }), layer = h('dialog', { class: 'mz-layer', 'aria-label': 'Mosaik' }, frame);
-  let anims = [], hurry = null, leaving = false, shown = false, isReady;
+  const frame = h('iframe', { title: 'Mosaik', src: '/mosaik/', inert: true }), layer = h('dialog', { class: 'mz-layer', 'aria-label': 'Mosaik', tabindex: '-1' }, frame);
+  let anims = [], hurry = null, leaving = false, shown = false, told = false, isReady;
   const ready = new Promise(r => { isReady = r; }), late = setTimeout(() => isReady(), 8000);
-  const skipped = new Promise(r => { hurry = r; });
+  const skipped = new Promise(r => { hurry = r; }), pause = ms => new Promise(r => setTimeout(r, ms));
   const move = (el, keys, o) => { const a = el.animate(keys, { fill: 'both', ...o }); anims.push(a); return a; };
-  const done = a => a.finished.catch(() => {});
+  // The end of a movement, or its time gone by: one that stands still (a tab left behind, a slow screen) holds nobody.
+  const done = (a, ms) => Promise.race([a.finished.catch(() => {}), pause(ms + 400)]);
   const rest = () => { anims.forEach(a => a.cancel()); anims = []; html.classList.remove('mz-fly'); $$('.mz-scene').forEach(e => e.remove()); };
+  const inside = q => { try { return frame.contentWindow.location.href !== 'about:blank' && !!frame.contentDocument.querySelector(q); } catch { return false; } };
+  // Only this frame, on this address, is listened to.
   const message = e => {
     if (e.source !== frame.contentWindow || e.origin !== location.origin) return;
-    if (e.data === 'mosaik:ready') isReady(); else if (e.data === 'mosaik:exit') leave();
+    if (e.data === 'mosaik:ready') { told = true; isReady(); } else if (e.data === 'mosaik:exit') leave();
   };
   addEventListener('message', message);
   layer.addEventListener('cancel', e => { e.preventDefault(); leave(); });
+  // Closed by anything else than the way back: nothing of it may stay behind.
+  layer.addEventListener('close', () => { if (!leaving) { shown = false; leave(); } });
   layer.addEventListener('pointerdown', () => { if (!shown) { anims.forEach(a => a.updatePlaybackRate(4)); hurry(); } });
-  document.body.append(layer); layer.showModal();
+  // The frame loaded something else than Mosaik (an error, a session that ended): no use waiting for it.
+  frame.addEventListener('load', () => { let blank = false; try { blank = frame.contentWindow.location.href === 'about:blank'; } catch {} if (!blank && !inside('script[src="/mosaik/app.js"]')) isReady(); });
+  // Until Mosaik is on screen the keyboard stays with MuxAI, where Escape goes back; then it is Mosaik's.
+  document.body.append(layer); layer.showModal(); layer.focus();
 
+  // Back to the conversation: the same flight the other way. Whatever happens on the way, the frame goes away.
   async function leave() {
-    if (leaving || !shown) return; leaving = true;
-    if (calm) await done(move(layer, [{ opacity: 1 }, { opacity: 0 }], { duration: 160 }));
-    else {
+    if (leaving) return; leaving = true;
+    try {
+      if (!shown) return;
+      if (calm) { await done(move(layer, [{ opacity: 1 }, { opacity: 0 }], { duration: 160 }), 160); return; }
       const { scene, world, scale: s } = mosaikScene(), o = { duration: 780, easing: 'cubic-bezier(.6,0,.12,1)' }, r = 22 / s;
       document.body.append(scene); html.classList.add('mz-fly');
       move(layer, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(1.06)' }], { duration: 260, easing: 'ease-in' });
       move(root, [{ opacity: 0 }, { opacity: 1 }], { duration: 220, delay: 60 }); move(world, [{ opacity: 0 }, { opacity: 1 }], { duration: 220, delay: 60 });
       move(world, [{ transform: 'scale(.84)' }, { transform: `scale(${1 / s})` }], o);
-      await done(move(root, [{ transform: `scale(${s * .84})`, borderRadius: r + 'px' }, { transform: 'scale(1)', borderRadius: '0px' }], o));
+      await done(move(root, [{ transform: `scale(${s * .84})`, borderRadius: r + 'px' }, { transform: 'scale(1)', borderRadius: '0px' }], o), o.duration);
+    } finally {
+      removeEventListener('message', message); clearTimeout(late);
+      if (layer.open) layer.close(); layer.remove(); rest(); mosaikOpen = false; isReady();
     }
-    removeEventListener('message', message); layer.close(); layer.remove(); rest(); mosaikOpen = false;
   }
 
-  if (calm) { await ready; layer.classList.add('on'); await done(move(layer, [{ opacity: 0 }, { opacity: 1 }], { duration: 160 })); }
-  else {
-    const { scene, world, parts, scale: s } = mosaikScene(), back = { duration: 820, easing: 'cubic-bezier(.45,0,.1,1)' };
+  const view = calm ? null : mosaikScene();
+  if (view) {
+    const { scene, world, parts, scale: s } = view, back = { duration: 820, easing: 'cubic-bezier(.45,0,.1,1)' };
     document.body.append(scene); html.classList.add('mz-fly');
     move(world, [{ transform: `scale(${1 / s})` }, { transform: 'scale(1)' }], back);
     const pull = move(root, [{ transform: 'scale(1)', borderRadius: '0px' }, { transform: `scale(${s})`, borderRadius: 22 / s + 'px' }], back);
@@ -1978,16 +1990,22 @@ async function openMosaik() {
       move(p.pulse, [{ strokeDashoffset: .14, opacity: 1 }, { strokeDashoffset: -1, opacity: 1 }], { duration: 760, delay: at + 260, iterations: Infinity, endDelay: 500, easing: 'ease-in-out', fill: 'none' });
       for (const [n, l] of [...p.box.querySelectorAll('div>i')].entries()) move(l, [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: 300, delay: at + 240 + n * 70, easing: 'ease-out' });
     });
-    await done(pull); await Promise.race([skipped, new Promise(r => setTimeout(r, 480))]); await ready;
+    await done(pull, back.duration); await Promise.race([skipped, pause(480)]);
+  }
+  await ready;
+  if (leaving) return;
+  // Mosaik did not come: back to the conversation, with a word; and to the sign-in page when the session has ended.
+  if (!told && !inside('.app')) { toast(RESEAU); leave(); api('GET', '/api/boot').then(b => { if (S.me && !b.me) { Object.assign(S, b); render(); } }, () => {}); return; }
+  if (view) {
     // The camera keeps moving back: the canvas fades away while Mosaik settles in its place.
-    const o = { duration: 460, easing: 'cubic-bezier(.3,0,.2,1)' };
+    const { world, scale: s } = view, o = { duration: 460, easing: 'cubic-bezier(.3,0,.2,1)' };
     move(world, [{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(.84)', opacity: 0 }], o);
     move(root, [{ transform: `scale(${s})`, opacity: 1 }, { transform: `scale(${s * .84})`, opacity: 0 }], o);
     try { frame.contentDocument.documentElement.classList.add('arrive'); } catch {}
-    await done(move(frame, [{ opacity: 0 }, { opacity: 1 }], { duration: 320, delay: 40, easing: 'ease-out' }));
-    layer.classList.add('on');
   }
-  clearTimeout(late); rest(); shown = true; frame.focus();
+  await done(move(frame, [{ opacity: 0 }, { opacity: 1 }], view ? { duration: 320, delay: 40, easing: 'ease-out' } : { duration: 160 }), 360);
+  if (leaving) return;
+  layer.classList.add('on'); clearTimeout(late); rest(); shown = true; frame.inert = false; frame.focus();
   if (mobile() && S.folded) { S.folded = false; $('#app').classList.remove('closed'); }
 }
 function go(view, edit) {
