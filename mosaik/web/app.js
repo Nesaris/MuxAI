@@ -28,7 +28,12 @@ const canvasOf = id => S.canvases.find(c => c.id === id);
 // ---- frame ----
 const railBody = h('div', { class: 'railbody' }), work = h('div', { class: 'row work' }), tabsEl = h('div', { class: 'tabs', role: 'tablist', 'aria-label': t('Open canvases') }), tools = h('div', { class: 'ctools' }), stage = h('div', { class: 'stage' }), screen = h('div', { class: 'screen', hidden: true });
 const who = h('button', { class: 'who', type: 'button', title: account.identifiant, 'aria-label': t('Account'), text: account.identifiant.slice(0, 2).toUpperCase(), onclick: () => accountMenu() });
-const logout = () => parent === window ? location.assign('/') : parent.postMessage('mosaik:exit',location.origin);
+// What this page says to MuxAI, which shows it in a frame and checks who is speaking. The message is posted by a
+// statement, never as the value a function returns: Safari names MuxAI itself as the sender of a message posted
+// by a tail call, and MuxAI then rightly ignores it.
+const framed = parent !== window;
+function tell(what) { parent.postMessage(what, location.origin); }
+const logout = () => { if (framed) tell('mosaik:exit'); else location.assign('/'); };
 const app = h('div', { class: 'app' },
   h('nav', { class: 'rail', 'aria-label': t('Menu') }, h('div', { class: 'mark' }, h('span', { class: 'g' }, logo(17)), h('b', { text: SERVICE }), h('span', { class: 'st-marque' }, h('span', { class: 'g' }, logo(18)), h('span', {}, h('b', { text: SERVICE }))), button('search', t('Search') + ' (Ctrl K)', () => palette(), 'find')), railBody,
     h('div', { class: 'railcard' }, work, h('button', { class: 'btn sm flat plein', type: 'button', onclick: logout }, icon('sortie', 14), 'MuxAI'))),
@@ -263,8 +268,13 @@ function sync() {
     board.remote(r.windows); const links = new Set(r.links.map(l => l.id)); for (const id of [...board.links.keys()]) if (!links.has(id)) board.unlink(id); for (const l of r.links) board.link(l); for (const w of r.windows) board.busy(w.id, w.busy); hint(); top();
   })().finally(() => { syncing = null; });
 }
-// MuxAI, which opens this page in a frame, brings it on screen once it is drawn.
-const arrived = () => { if (parent !== window) document.fonts.ready.then(() => requestAnimationFrame(() => parent.postMessage('mosaik:ready', location.origin))); };
+// MuxAI brings this page on screen once it is drawn: its fonts are loaded and a frame went by. A page that is not
+// shown yet may wait seconds for its turn to paint (Safari), so a short delay counts as drawn too.
+function arrived() {
+  if (!framed) return;
+  let said = false; const say = () => { if (!said) { said = true; tell('mosaik:ready'); } };
+  document.fonts.ready.then(() => { requestAnimationFrame(say); setTimeout(say, 120); });
+}
 async function refresh() {
   const s = await attempt(() => api.get('/api/state')); if (!s) return; Object.assign(S, s, { busy: new Map(s.busy.map(b => [b.window, b.canvas])) }); const first = !ready; ready = true;
   if (first) { follow(); return arrived(); } if (route.id && !canvasOf(route.id)) return go('#/'); paint(); if (open) sync();

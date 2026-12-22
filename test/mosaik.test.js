@@ -45,3 +45,15 @@ test('Agents uses the MuxAI session and creates only blank canvases', async t =>
   assert.deepEqual((await read.json()).windows,[]);
   assert.equal((await create({template:'team'})).status,400);
 });
+
+// Safari names the wrong window as the sender of a message that a page posts to the page holding it as the value a
+// function returns (a tail call). MuxAI listens to its frame only: it ignores such a message, and the way back
+// from Mosaik stays shut.
+test('Mosaik speaks to MuxAI by a statement, and MuxAI listens to its frame only', () => {
+  const root = path.resolve(__dirname,'..'), web = path.join(root,'mosaik/web');
+  const posts = fs.readdirSync(web,{recursive:true}).filter(f => f.endsWith('.js'))
+    .flatMap(f => fs.readFileSync(path.join(web,f),'utf8').split('\n').filter(line => /\bparent\b[^;]*\.postMessage\b/.test(line)).map(line => f+': '+line.trim()));
+  assert.deepEqual(posts,['app.js: function tell(what) { parent.postMessage(what, location.origin); }']);
+  const shell = fs.readFileSync(path.join(root,'public/index.html'),'utf8');
+  assert.match(shell,/if \(e\.source !== frame\.contentWindow \|\| e\.origin !== location\.origin\) return;\n\s*if \(e\.data === 'mosaik:ready'\)/);
+});
