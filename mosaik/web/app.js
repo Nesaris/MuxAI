@@ -36,12 +36,12 @@ function tell(what) { parent.postMessage(what, location.origin); }
 const logout = () => { if (framed) tell('mosaik:exit'); else location.assign('/'); };
 const app = h('div', { class: 'app' },
   h('nav', { class: 'rail', 'aria-label': t('Menu') }, h('div', { class: 'mark' }, h('span', { class: 'g' }, logo(17)), h('b', { text: SERVICE }), h('span', { class: 'st-marque' }, h('span', { class: 'g' }, logo(18)), h('span', {}, h('b', { text: SERVICE }))), button('search', t('Search') + ' (Ctrl K)', () => palette(), 'find')), railBody,
-    h('div', { class: 'railcard' }, work, h('button', { class: 'btn sm flat plein', type: 'button', onclick: logout }, icon('sortie', 14), 'MuxAI'))),
+    h('div', { class: 'railcard exit' }, work, h('button', { class: 'btn sm flat plein', type: 'button', title: t('Back to MuxAI'), 'aria-label': t('Back to MuxAI'), onclick: logout }, icon('sortie', 14), h('span', { text: t('Back to MuxAI') })))),
   h('div', { class: 'voile-rail', onclick: () => app.classList.remove('menu-ouvert') }),
   h('main', { class: 'main' }, updates?.bar, h('header', { class: 'top' }, h('button', { class: 'ghost menu', type: 'button', 'aria-label': t('Menu'), onclick: () => app.classList.toggle('menu-ouvert') }, icon('menu')), tabsEl, h('div', { class: 'topright' }, tools, basculeTheme(), who)), stage, screen));
 
 function accountMenu() {
-  menu(who, [{ title: account.identifiant }, { icon: 'globe', label: t('Language'), note: LANGS[lang], act: () => setTimeout(() => menu(who, Object.entries(LANGS).map(([k, l]) => ({ label: l, on: k === lang, act: () => { setLang(k); location.reload(); } })), { end: true })) }, null, { icon: 'sortie', label: 'MuxAI', act: logout }], { end: true });
+  menu(who, [{ title: account.identifiant }, { icon: 'globe', label: t('Language'), note: LANGS[lang], act: () => setTimeout(() => menu(who, Object.entries(LANGS).map(([k, l]) => ({ label: l, on: k === lang, act: () => { setLang(k); location.reload(); } })), { end: true })) }, null, { icon: 'sortie', label: t('Back to MuxAI'), act: logout }], { end: true });
 }
 
 const more = store.get('rail', {}), shut = new Set(store.get('shut', []));

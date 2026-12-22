@@ -124,6 +124,7 @@ export const ENTRIES = [
 ['Your AIs on one canvas', 'Tes IA sur un même canvas', 'Tus IA en un mismo lienzo', 'Deine KIs auf einem Canvas', 'As tuas IA numa só tela', 'Le tue IA su un’unica tela'],
 ['Open canvases', 'Canvas ouverts', 'Lienzos abiertos', 'Offene Canvas', 'Telas abertas', 'Tele aperte'],
 ['Account', 'Compte', 'Cuenta', 'Konto', 'Conta', 'Account'],
+['Back to MuxAI', 'Retour à MuxAI', 'Volver a MuxAI', 'Zurück zu MuxAI', 'Voltar ao MuxAI', 'Torna a MuxAI'],
 ['Menu', 'Menu', 'Menú', 'Menü', 'Menu', 'Menu'],
 ['Sign out', 'Se déconnecter', 'Cerrar sesión', 'Abmelden', 'Terminar sessão', 'Esci'],
 ['Security', 'Sécurité', 'Seguridad', 'Sicherheit', 'Segurança', 'Sicurezza'],
