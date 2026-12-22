@@ -488,3 +488,7 @@ No control changes status. Layout and drawing of the effort slider only (interfa
 ## 0.41.1 · Service update notices
 
 Only the configured Hub can send an update notice. A signed-in administrator can read it. Notices expire after three minutes without renewal. The link opens the Hub for confirmation and contains no credentials.
+
+## 0.42.6 · Claude quota recovery
+
+A signed-in user can confirm an ordinary chat send despite a cached Claude quota. Claude still enforces its own quota. A successful response removes only previously recorded blocks, preserving limits updated during the request.

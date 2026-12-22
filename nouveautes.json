@@ -1,5 +1,10 @@
 [
   {
+    "version": "0.42.6",
+    "date": "2026-12-22",
+    "points": ["You can retry a Claude message after a quota reset. When Claude responds successfully, MuxAI clears the old limit."]
+  },
+  {
     "version": "0.42.4",
     "date": "2026-12-22",
     "points": ["Conversations are always sorted by their latest message: one goes back to the top as soon as you send a message in it, and within seconds when a message or a reply comes from elsewhere (another conversation, Telegram, a scheduled task, another device)."]
