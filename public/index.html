@@ -277,6 +277,8 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 .menu .wait.tit{font-size:12px;padding:6px 10px 4px;color:var(--muted)}
 .menu.left .fly{left:auto;right:calc(100% - 2px)}
 @media (min-width:521px){.menu[data-kind=model].left .mi>.item .chev{transform:scaleX(-1)}}
+/* A model row is as tall as the rows of its submenu: a family and its first version sit on the same line. */
+@media (min-width:821px){.menu[data-kind=model] .phead~* .item,.menu[data-kind=model] .phead~.item:not(:has(small)){height:38px}}
 .menu.up .fly{top:auto;bottom:-7px}
 .menu .chev,.menu .check{margin-left:auto}.menu .check{width:16px;height:16px}
 .menu .ondot{width:6px;height:6px;border-radius:50%;background:#fff;margin-left:auto;flex:none}.menu .ondot+span .chev{margin-left:0}
@@ -2012,7 +2014,7 @@ function renderSide() {
 
 /* ───────── Menus ───────── */
 function placeMenu(anchor, above, span) {
-  $('#menu').style.maxHeight = ''; $('#menu').style.overflowY = '';
+  $('#menu').style.maxHeight = ''; $('#menu').style.overflowY = ''; $('#menu').style.transform = '';
   const m = $('#menu'), r = anchor.getBoundingClientRect(), mr = $('#main').getBoundingClientRect(), w = m.offsetWidth;
   const left = r.left - mr.left + span > mr.width;
   m.classList.toggle('left', left); m.classList.toggle('up', above);
@@ -2020,6 +2022,17 @@ function placeMenu(anchor, above, span) {
   if (above) { m.style.top = 'auto'; m.style.bottom = (mr.bottom - r.top + 8) + 'px'; }
   else { m.style.bottom = 'auto'; m.style.top = (r.bottom - mr.top + 6) + 'px'; }
 }
+/* Moves a menu by what it takes to stay inside the window (its top first, when it is taller than the window). One that
+   has to go up over its button covers it whole: a label cut in two would look broken. */
+function keepInside(el, btn) {
+  el.style.transform = '';
+  const r = el.getBoundingClientRect(), b = btn && btn.getBoundingClientRect();
+  let dy = Math.max(8 - r.top, Math.min(0, innerHeight - 8 - r.bottom));
+  if (b && r.top + dy > b.top && r.top + dy < b.bottom) dy = b.top - r.top;
+  if (dy) el.style.transform = `translateY(${Math.round(dy)}px)`;
+}
+/* On a phone the menu is a sheet at the bottom of the screen: nothing to move. */
+const fitMenu = () => { const m = $('#menu'); if (getComputedStyle(m).position === 'absolute') keepInside(m, m.anchor); };
 /* A submenu stays inside the window: a long list opened upwards (menu above the input) would leave the screen. */
 function fitFly(mi) {
   const f = mi.querySelector(':scope>.fly'); if (!f) return;
@@ -2027,9 +2040,7 @@ function fitFly(mi) {
   if (getComputedStyle(f).position !== 'absolute' || getComputedStyle(f).display === 'none') return;
   // A submenu holding submenus (an AI with model families) cannot scroll: its own submenus would be cut off.
   if (!f.classList.contains('nid')) { f.style.maxHeight = Math.min(innerHeight * .6, innerHeight - 16) + 'px'; f.style.overflowY = 'auto'; }
-  const r = f.getBoundingClientRect();
-  const dy = r.top < 8 ? 8 - r.top : r.bottom > innerHeight - 8 ? innerHeight - 8 - r.bottom : 0;
-  if (dy) f.style.transform = `translateY(${Math.round(dy)}px)`;
+  keepInside(f);
 }
 const closeMenu = () => { const m = $('#menu'); if (m) m.classList.remove('show'); };
 const openKeys = new Set();
@@ -2185,18 +2196,18 @@ async function lireQuotas() {
   } catch {}
 }
 setInterval(()=>{ if (!document.hidden && S.me && $('[data-clock]')) majQuota(); },15000);
-function drawModelMenu() {
+function pageModeles() {
   const k = pick() || {}, ias = iasDeLaMachine();
-  if (!ias.length) return put($('#menu'), h('div', { class: 'wait' }, isAdmin() ? 'Aucun connecteur configuré.' : 'Aucun connecteur disponible pour ton compte.'));
+  if (!ias.length) return [h('div', { class: 'wait' }, isAdmin() ? 'Aucun connecteur configuré.' : 'Aucun connecteur disponible pour ton compte.')];
   const noms = ias.map(iaNom), doublon = i => noms.indexOf(noms[i]) !== i || noms.lastIndexOf(noms[i]) !== i;
   const effort = avecEffort() ? [h('hr'), curseurEffort()] : [];
   // Page of one AI (opened by a click): Auto, its models, and its families that show their versions on the side.
   const ouverte = S.iaPage && ias.find(p => p.id === S.iaPage);
   if (ouverte) {
     const l = listeModeles(ouverte, k);
-    return put($('#menu'), h('div', { class: 'phead' }, h('button', { class: 'pback', type: 'button', 'aria-label': 'Retour', onclick: e => { e.stopPropagation(); S.iaPage = null; openKeys.clear(); drawModelMenu(); } }, icon('left')), h('b', {}, iaNom(ouverte))), ...l.noeuds, ...effort);
+    return [h('div', { class: 'phead' }, h('button', { class: 'pback', type: 'button', 'aria-label': 'Retour', onclick: e => { e.stopPropagation(); S.iaPage = null; openKeys.clear(); drawModelMenu(); } }, icon('left')), h('b', {}, iaNom(ouverte))), ...l.noeuds, ...effort];
   }
-  put($('#menu'), h('div', { class: 'wait tit' }, 'IA · ' + machineLabel()), ...ias.map((p, i) => {
+  return [h('div', { class: 'wait tit' }, 'IA · ' + machineLabel()), ...ias.map((p, i) => {
     const detail = p.aCreer ? 'à ajouter sur cette machine' : doublon(i) ? p.name : !surMachine(p) ? machineNom(p) : p.machineOn === false ? 'hors ligne' : '';
     const tete = [dot(TYPEC[p.ollama ? 'ollama' : p.type]), h('span', {}, iaNom(p), detail && h('small', {}, detail))];
     const q = quotaVue(p);
@@ -2206,15 +2217,26 @@ function drawModelMenu() {
     if (p.aCreer) return h('button', { class: 'item', type: 'button', onclick: async () => { try { const n = await creerSiBesoin(p); closeMenu(); await choisirIA(n.id, '', ''); renderMain(); loadModels(n.id).then(() => renderMain()); } catch (e) { toast(e.message); } } }, ...tete);
     const ici = k.providerId === p.id;
     return h('button', { class: 'item', type: 'button', onclick: e => { e.stopPropagation(); S.iaPage = p.id; openKeys.clear(); drawModelMenu(); loadModels(p.id); } }, ...tete, ici && h('span', { class: 'ondot' }), icon('right', 'chev'));
-  }), ...effort);
+  }), ...effort];
 }
-function openModelMenu(anchor, above) {
+/* Called again each time models or usage arrive. The same rows are left in place: replacing the one under a pressed
+   button would lose the click. The pages do not have the same height, so the menu is fitted every time. */
+function drawModelMenu() {
+  const m = $('#menu'), page = pageModeles(), lignes = page.map(x => (x && !x.classList.contains('effz') ? x.outerHTML : '')).join('');
+  if (m.lignes !== lignes) { m.lignes = lignes; put(m, page); }
+  fitMenu();
+}
+function openModelMenu(anchor) {
   const m = $('#menu'); if (m.classList.contains('show') && m.dataset.kind === 'model' && m.anchor === anchor) return closeMenu();
   if (!pick()) return;
-  m.dataset.kind = 'model'; m.anchor = anchor; openKeys.clear(); S.iaPage = null; drawModelMenu(); m.classList.add('show'); placeMenu(anchor, above, 270 + 230);
+  m.dataset.kind = 'model'; m.anchor = anchor; openKeys.clear(); S.iaPage = null; m.lignes = null; m.classList.add('show'); drawModelMenu();
+  // Downwards on a new conversation, where the composer sits high in the page (as its "/" list does); upwards once the
+  // conversation has started and the composer is at the bottom.
+  placeMenu(anchor, !!S.cur, 270 + 230);
   lireQuotas();
   // The model families open their versions on the left (the button sits at the right of the input): on the right only when there is no room.
   m.classList.toggle('left', m.getBoundingClientRect().left - 240 >= 8);
+  fitMenu();
   iasDeLaMachine().filter(p => !p.aCreer).forEach(p => loadModels(p.id));
 }
 /* Skills and MCP tools of the conversation, ticked from the + menu (before the first message: kept as a draft). */
@@ -2461,11 +2483,11 @@ function openAgentMenu(anchor, garder, vue = '') {
   put(m, ...plusPage(vue).filter(Boolean));
   m.style.maxHeight = ''; m.style.overflowY = '';
   m.classList.add('show');
-  // Above the composer when it fits; below when the composer sits high (a new chat, a project page) and there is more
-  // room there; whatever does not fit scrolls, so no line is ever cut off the screen.
+  // Below on a new conversation, unless only the top has the room for it; above once the composer is at the bottom, or
+  // where there is more room. Whatever does not fit scrolls, so no line is ever cut off the screen.
   const r = anchor.getBoundingClientRect(), mr = $('#main').getBoundingClientRect();
   const haut = r.top - Math.max(mr.top, 0) - 16, bas = Math.min(mr.bottom, innerHeight) - r.bottom - 16;
-  const dessus = m.offsetHeight <= haut || (m.offsetHeight > bas && haut >= bas);
+  const dessus = S.cur ? m.offsetHeight <= haut || haut >= bas : m.offsetHeight > bas && m.offsetHeight <= haut;
   placeMenu(anchor, dessus, 290);
   const place = Math.max(160, dessus ? haut : bas);
   const pl = m.querySelector('.plist');
@@ -2537,9 +2559,9 @@ function slashCommands() {
   const patch = async body => { try { Object.assign(conv, await api('PATCH', '/api/conversations/' + conv.id, body)); await refreshConvs(); } catch (e) { toast(e.message); } };
   const local = [
     { n: 'nouveau', d: 'Démarrer un nouveau chat', run: () => newChat() },
-    { n: 'modele', d: 'Choisir le modèle', run: () => { const b = $('[data-pick]'); if (b) openModelMenu(b, true); } },
+    { n: 'modele', d: 'Choisir le modèle', run: () => { const b = $('[data-pick]'); if (b) openModelMenu(b); } },
     { n: 'agent', d: 'Répondre avec un agent', run: () => openAgentMenu($('[data-plus]'), true, 'agent') },
-    avecEffort() && { n: 'effort', d: 'Effort de réflexion de l’IA', run: () => openModelMenu($('[data-pick]') || $('#modelBtn'), true) },
+    avecEffort() && { n: 'effort', d: 'Effort de réflexion de l’IA', run: () => openModelMenu($('[data-pick]') || $('#modelBtn')) },
     conv && { n: 'renommer', d: 'Renommer cette conversation', run: () => { S.renaming = conv.id; if (S.folded !== mobile()) fold(); renderSide(); } },
     conv && { n: 'archiver', d: conv.archived ? 'Sortir cette conversation des archives' : 'Archiver cette conversation', run: () => patch({ archived: !conv.archived }) },
     conv && { n: 'exporter', d: 'Télécharger cette conversation en Markdown', run: () => exportConv() },
@@ -3553,7 +3575,7 @@ function renderMain() {
   // With the effort slider (new chat), the field gets its own line and the buttons sit at the right of the slider's line.
   const actions = [
     Dictee && prov && h('button', { class: 'rb mic' + (dictee ? ' on' : ''), type: 'button', 'data-mic': true, title: 'Dicter', 'aria-label': 'Dicter le message', onclick: e => dicter(e.currentTarget) }, icon('mic')),
-    prov && h('button', { class: 'agent', type: 'button', 'data-pick': true, title: 'Choisir le modèle', onclick: e => openModelMenu(e.currentTarget, true) }, h('span', { 'data-mlogo': true, style: 'display:contents' }, logoModele()), h('span', { 'data-label': true }, modelBtnLabel()), h('span', { 'data-effort': true, style: 'display:contents' }, badgeEffort()), h('span',{'data-clock':true},quotaVue(prov).blocked ? quotaVue(prov).label.split(' · ').pop():''), icon('down', 'chev')),
+    prov && h('button', { class: 'agent', type: 'button', 'data-pick': true, title: 'Choisir le modèle', onclick: e => openModelMenu(e.currentTarget) }, h('span', { 'data-mlogo': true, style: 'display:contents' }, logoModele()), h('span', { 'data-label': true }, modelBtnLabel()), h('span', { 'data-effort': true, style: 'display:contents' }, badgeEffort()), h('span',{'data-clock':true},quotaVue(prov).blocked ? quotaVue(prov).label.split(' · ').pop():''), icon('down', 'chev')),
     busy && h('button', { class: 'rb send', type: 'button', title: 'Arrêter la réponse', 'aria-label': 'Arrêter la réponse', onclick: () => api('POST', `/api/conversations/${S.live.convId}/stop`).catch(e => toast(e.message)) }, icon('stop')),
     h('button', { class: 'rb send', type: 'button', 'data-send': true, title: busy ? 'Envoyer (en attente)' : 'Envoyer', 'aria-label': 'Envoyer', disabled: !prov, onclick: () => (vocalPossible() ? vxOuvrir() : submit()) }, icon('up'))];
   const pill = h('div', { class: 'pill' + (conv ? ' up' : '') + (barreEffort ? ' deux' : '') },
