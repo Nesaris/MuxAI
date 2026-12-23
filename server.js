@@ -513,7 +513,7 @@ function fichiersARendre(chemins, texte, arrete = false) {
   return [...gardes.filter(estMedia), ...gardes.filter(p => !estMedia(p))].slice(0, FICHIERS_MAX);
 }
 async function recupererFichiers(provider, conv, chemins, cwd) {
-  const out = [];
+  const out = [], vus = new Set();   // the same file reached by two paths (a copy, « ~/x » and its full path) comes back once
   for (const p of chemins.filter(cheminRendable).slice(0, FICHIERS_MAX)) {
     try {
       let nom, data;
@@ -535,7 +535,9 @@ async function recupererFichiers(provider, conv, chemins, cwd) {
         nom = path.basename(reel); data = fs.readFileSync(reel);
       }
       if (!nom || !data.length || data.length > limiteFichier(nom)) continue;
-      out.push(stockerFichier(conv.id, nom, data));
+      const cle = nom + '\0' + crypto.createHash('sha256').update(data).digest('hex');
+      if (vus.has(cle)) continue;
+      vus.add(cle); out.push(stockerFichier(conv.id, nom, data));
     } catch (e) { console.log('[fichiers]', path.basename(p), e.message.slice(0, 120)); }
   }
   return out;

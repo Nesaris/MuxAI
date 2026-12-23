@@ -482,6 +482,13 @@ const fin = t => { dire({ type: 'assistant', message: { content: [{ type: 'text'
 if (/Conversation title|<conversation>/.test(entree)) { fin('Titre'); process.exit(0); }
 const w = n => { const p = path.join(process.cwd(), n); fs.writeFileSync(p, n); outil('Write', { file_path: p }); };
 if (entree.includes('ONE-SCRIPT')) { w('backup.sh'); fin('Done.'); }
+else if (entree.includes('TWICE')) {
+  fs.mkdirSync('copy', { recursive: true }); fs.mkdirSync('other', { recursive: true });
+  w('guide.md'); outil('Write', { file_path: './guide.md' });
+  fs.copyFileSync('guide.md', 'copy/guide.md'); outil('Write', { file_path: path.join(process.cwd(), 'copy/guide.md') });
+  fs.writeFileSync('other/guide.md', 'another guide'); outil('Write', { file_path: path.join(process.cwd(), 'other/guide.md') });
+  fin('See guide.md.');
+}
 else if (entree.includes('NAMED')) { w('a.js'); w('b.js'); w('report.md'); fin('Use a.js.'); }
 else {
   for (let i = 0; i < 12; i++) w('part' + i + '.js');
@@ -507,6 +514,8 @@ else {
   assert.deepEqual(h.noms, ['index.html'], 'stopped halfway: no source file');
   assert.deepEqual((await noms('a video')).noms, ['film.mp4'], 'the video alone, even after more files than an answer can carry');
   assert.deepEqual((await noms('ONE-SCRIPT')).noms, ['backup.sh'], 'the script that was asked for');
+  const deux = (await noms('TWICE')).rep.files;
+  assert.deepEqual(deux.map(f => [f.name, f.size]), [['guide.md', 8], ['guide.md', 13]], 'the same file by several paths: once; another file of the same name stays');
   assert.deepEqual((await noms('NAMED')).noms, ['a.js', 'report.md'], 'the source the answer names, and the document');
 });
 
