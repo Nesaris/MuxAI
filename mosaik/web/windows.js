@@ -6,7 +6,7 @@ import { markdown } from './markdown.js';
 import { t } from './i18n.js';
 
 const MARK = /^\[\[window:([\w-]{12}):([\w-]{12})\]\]$/;
-const ORDER = /^\[\[agent:([\w-]{12})\]\]$/, VOTE = /^\[\[lead:([\w-]{12})\]\]$/;
+const ORDER = /^\[\[agent:([\w-]{12})\]\]$/, VOTE = /^\[\[lead:([\w-]{12})\]\]$/, MISSED = /^\[\[missed:(\d{1,3})\]\]$/;
 const short = m => String(m || '').split('/').pop();
 /** A note the linked AIs follow: written by a person, unless it was set otherwise. */
 export const isGuide = w => w.kind === 'note' && (w.data.guide ?? !w.data.from);
@@ -184,7 +184,7 @@ class Chat extends View {
   }
   text() { return `# ${this.w.title}\n\n` + [...this.rows.values()].map(r => r.m).filter(m => m.content).map(m => `**${m.name}**\n\n${this.plain(m.content)}`).join('\n\n---\n\n') + '\n'; }
   /** Without the markers: a window leaves nothing, an agent and a vote their name. */
-  plain(s) { const n = id => this.who(id)?.name || t('Agent'); return s.replace(/\[\[window:[^\]]+\]\]\n?/g, '').replace(/\[\[agent:([^\]]+)\]\]/g, (_, id) => `**${n(id)}**`).replace(/\[\[lead:([^\]]+)\]\]/g, (_, id) => t('Votes for {name}', { name: n(id) })).trim(); }
+  plain(s) { const n = id => this.who(id)?.name || t('Agent'); return s.replace(/\[\[(window|missed):[^\]]+\]\]\n?/g, '').replace(/\[\[agent:([^\]]+)\]\]/g, (_, id) => `**${n(id)}**`).replace(/\[\[lead:([^\]]+)\]\]/g, (_, id) => t('Votes for {name}', { name: n(id) })).trim(); }
 
   // ---- messages ----
   reset(list) { this.rows.clear(); this.thread.replaceChildren(); this.more = list.length >= 100; for (const m of list) this.message(m, true); if (this.team) for (const r of this.rows.values()) this.paint(r); if (!list.length) this.empty(); this.bottom(true); }
@@ -208,6 +208,7 @@ class Chat extends View {
     line = line.trim(); if (!line.startsWith('[[')) return null; const o = ORDER.exec(line), v0 = VOTE.exec(line), p = (o || v0) && this.who((o || v0)[1]);
     if (o) return h('button', { class: 'order', type: 'button', disabled: !p, title: p ? t('See its work') : '', onclick: () => this.reveal(p.id) }, p ? face(p.color, this.aiOf(p.ai), p.model) : icon('agent', 15), h('b', { text: p?.name || t('Agent removed') }), h('small', { text: p ? this.aiOf(p.ai)?.name || short(p.model) : '' }));
     if (v0) return h('span', { class: 'vote' }, p ? face(p.color, this.aiOf(p.ai), p.model, 14) : null, h('span', { text: t('Votes for {name}', { name: p?.name || '?' }) }));
+    const lost = MISSED.exec(line); if (lost) return h('span', { class: 'vote missed' }, icon('alerte', 14), h('span', { text: +lost[1] > 1 ? t('{n} changes were not applied', { n: +lost[1] }) : +lost[1] ? t('1 change was not applied') : t('No window to change with this title') }));
     const x = MARK.exec(line); if (!x) return null; const w = this.ctx.window(x[1]), v = w?.versions?.find(o => o.id === x[2]);
     return h('button', { class: 'made', type: 'button', disabled: !w, onclick: () => { this.ctx.board.go(w.id); w.view.choose?.(x[2]); } }, icon(w?.kind === 'note' ? 'note' : 'preview', 15), h('span', { text: w ? w.title : t('Window closed') }), h('small', { text: v ? (v.state === 'running' ? t('writing…') : t('version {n}', { n: v.n })) : '' }));
   }
@@ -271,7 +272,7 @@ class Preview extends Made {
     this.acts.append(this.size, this.codeB, this.devB, button('retry', t('Reload the page'), () => this.load(true)), this.playB);
     // Until the window is selected, the page inside does not take the wheel or the clicks.
     this.body = h('div', { class: 'wbody' }, this.area, h('div', { class: 'shield' }), this.strip);
-    this.listen = e => { if (!this.frame || e.source !== this.frame.contentWindow || !e.data || typeof e.data.mosaik !== 'string') return; if (e.data.mosaik === 'escape') { if (document.fullscreenElement) return; ctx.board.full === w.id ? ctx.board.leave() : ctx.board.el.focus({ preventScroll: true }); } else if (e.data.mosaik === 'error') this.trouble(String(e.data.text || '').slice(0, 500)); else if (e.data.mosaik === 'blocked') this.blocked(); };
+    this.listen = e => { if (!this.frame || e.source !== this.frame.contentWindow || !e.data || typeof e.data.mosaik !== 'string') return; if (e.data.mosaik === 'escape') { if (document.fullscreenElement) return; ctx.board.full === w.id ? ctx.board.leave() : ctx.board.el.focus({ preventScroll: true }); } else if (e.data.mosaik === 'scroll') this.y = Math.max(0, Math.round(+e.data.y) || 0); else if (e.data.mosaik === 'error') this.trouble(String(e.data.text || '').slice(0, 500)); else if (e.data.mosaik === 'blocked') this.blocked(); };
     addEventListener('message', this.listen); this.sync();
   }
   destroy() { removeEventListener('message', this.listen); this.frame?.remove(); }
@@ -283,8 +284,23 @@ class Preview extends Made {
     const key = this.code ? 'code:' + v?.id + v?.state : `${v?.id}:${!!this.w.data.web}`; if (key !== this.key || force) { this.key = key; this.code ? this.showCode() : this.load(); }
   }
   load(again) {
-    const v = this.now; this.strip.hidden = true; this.code = false; this.codeB.classList.remove('on'); if (again) this.key = `${v?.id}:${!!this.w.data.web}`; if (!v || (!v.size && v.state !== 'running')) { this.frame = null; this.area.replaceChildren(h('div', { class: 'nothing' }, h('p', { text: t('Empty. Link this window to a chat and ask for a page, or paste HTML.') }), this.edit ? h('button', { class: 'idea', type: 'button', text: t('Paste HTML'), onclick: () => this.editCode('') }) : null)); return; }
-    this.frame = h('iframe', { title: this.w.title, sandbox: 'allow-scripts', referrerpolicy: 'no-referrer', src: '/mosaik/preview/' + v.id }); this.area.replaceChildren(this.frame);
+    const v = this.now; if (!again && v?.edit && v.state === 'running' && this.frame?.isConnected) return this.refresh();
+    this.next = null; this.y = 0; this.strip.hidden = true; this.code = false; this.codeB.classList.remove('on'); if (again) this.key = `${v?.id}:${!!this.w.data.web}`; if (!v || (!v.size && v.state !== 'running')) { this.frame = null; this.area.replaceChildren(h('div', { class: 'nothing' }, h('p', { text: t('Empty. Link this window to a chat and ask for a page, or paste HTML.') }), this.edit ? h('button', { class: 'idea', type: 'button', text: t('Paste HTML'), onclick: () => this.editCode('') }) : null)); return; }
+    this.frame = this.sheet(v); this.area.replaceChildren(this.frame);
+  }
+  sheet(v, y = 0) { return h('iframe', { title: this.w.title, sandbox: 'allow-scripts', referrerpolicy: 'no-referrer', src: '/mosaik/preview/' + v.id + (y ? '#y=' + y : '') }); }
+  // A page being changed is drawn behind the one on screen and takes its place
+  // once loaded, where the reader was: no blank between two changes.
+  refresh() {
+    const v = this.now, old = this.frame; if (this.code || !v) return; if (!old?.isConnected) return this.load(true);
+    if (this.next) { this.stale = true; return; }
+    const f = this.next = this.sheet(v, this.y); f.classList.add('behind'); this.stale = false;
+    const done = () => {
+      if (this.next !== f) return; clearTimeout(late); this.next = null;
+      if (old.isConnected) { old.remove(); f.classList.remove('behind'); this.frame = f; } else f.remove();
+      if (this.stale) setTimeout(() => { if (this.stale && !this.next) this.refresh(); }, 250);
+    };
+    const late = setTimeout(done, 4000); f.addEventListener('load', done, { once: true }); this.area.append(f);
   }
   async showCode() { const s = await attempt(() => this.source()); if (s === undefined || !this.code) return; this.frame = null; this.area.replaceChildren(h('pre', { class: 'source', tabindex: '0' }, h('code', { text: s })), this.edit ? h('button', { class: 'btn sm editcode', type: 'button', onclick: () => this.editCode(s) }, icon('crayon', 13), t('Edit')) : ''); }
   editCode(s) {
@@ -297,8 +313,8 @@ class Preview extends Made {
   }
   blocked() { if (this.w.data.web || !this.strip.hidden) return; this.strip.hidden = false; this.strip.replaceChildren(icon('globe', 14), h('span', { text: t('This page asks for resources from the web.') }), this.edit ? h('button', { type: 'button', text: t('Allow'), onclick: () => this.web() }) : '', button('croix', t('Dismiss'), () => { this.strip.hidden = true; })); }
   async web() { if (!this.w.data.web && !await ask(t('Allow resources from the web?'), t('The page may then load scripts, fonts and images from other sites, and send them what it holds. It still has no access to Mosaik.'), { yes: t('Allow') })) return; this.ctx.patch(this.w.id, { data: { web: !this.w.data.web } }); }
-  progress(size) { this.bytes = size; const v = this.now; if (v?.state === 'running') this.size.textContent = kb(size); }
-  version(v) { if (v.state === 'running') { this.shown = null; this.bytes = 0; this.code = false; } }
+  progress(size, rev) { this.bytes = size; const v = this.now; if (v?.state === 'running') this.size.textContent = kb(size); if (rev && rev !== this.rev) { this.rev = rev; if (v === this.last) this.refresh(); } }
+  version(v) { if (v.state === 'running') { this.shown = null; this.bytes = 0; this.code = false; this.rev = 0; } }
   menu() {
     const v = this.now, c = this.maker();
     return [this.edit && c ? { icon: 'crayon', label: t('Ask for a change'), act: () => this.askChange() } : undefined, { icon: 'tab', label: t('Open in a new tab'), off: !v, act: () => window.open('/mosaik/preview/' + v.id, '_blank', 'noopener') }, { icon: 'copy', label: t('Copy the code'), off: !v, act: async () => copy(await this.source()) }, { icon: 'telecharge', label: t('Download the page'), off: !v, act: async () => { const s = await attempt(() => this.source()); if (s !== undefined) download(this.w.title + '.html', s, 'text/html'); } },

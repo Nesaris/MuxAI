@@ -435,6 +435,7 @@ html[data-gamme="lavande"] .nav.railmore{color:var(--l-rail-doux)}
 /* ---- preview and note ---- */
 .stagebox{flex:1;min-height:0;position:relative;display:flex;justify-content:center;background:var(--well)}
 .stagebox iframe{width:100%;height:100%;border:0;background:#fff}
+.stagebox iframe.behind{position:absolute;top:0;left:0;visibility:hidden}
 .stagebox[data-device="tablet"] iframe{width:min(100%,820px)}
 .stagebox[data-device="phone"] iframe{width:min(100%,390px)}
 .stagebox:is([data-device="tablet"],[data-device="phone"]) iframe{box-shadow:0 0 0 1px var(--hair)}

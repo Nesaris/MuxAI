@@ -1,6 +1,6 @@
 // What an AI is told: where it is, how to open a window on the canvas, what the
 // windows linked to it contain, and the conversation from its own side.
-import { AGENT_MARKER, LEAD_MARKER, MARKER, unquote } from './blocks.js';
+import { AGENT_MARKER, LEAD_MARKER, MARKER, MISSED_MARKER, unquote } from './blocks.js';
 
 const REFERENCE_MAX = 24_000;     // characters per linked window
 const TRANSCRIPT_MAX = 12_000;
@@ -20,7 +20,18 @@ const CANVAS = `You are in a chat window on a canvas, next to other windows. Bes
 ...
 \`\`\`
 
-Open a window only when it helps; answer simple questions in the chat. To change a window you opened, write the block again with exactly the same title and the whole new content. Around a block, say in a sentence or two what it holds; never paste its content in the chat as well. The preview runs isolated: no network, no storage, make it fit any size. Answer in the language of the user.`;
+Open a window only when it helps; answer simple questions in the chat. To change a window you opened, write the block again with exactly the same title and the whole new content.{EDIT} Around a block, say in a sentence or two what it holds; never paste its content in the chat as well. The preview runs isolated: no network, no storage, make it fit any size. Answer in the language of the user.`;
+
+// Not for the small local models: they lose the form and break the page.
+const EDIT = ` When only some places of a long window change, do not write it all again; write the changes alone, and the user sees each one arrive:
+\`\`\`window edit "Same title"
+<<<<<<< SEARCH
+the lines to replace, copied exactly from the current content, enough of them to be found once
+=======
+the new lines
+>>>>>>> REPLACE
+\`\`\`
+One block holds as many changes as needed, each between these three lines. Write the whole window again when most of it changes.`;
 
 const cut = (s, max) => s.length <= max ? s : s.slice(0, Math.floor(max * 0.7)) + '\n[… shortened …]\n' + s.slice(-Math.floor(max * 0.3));
 const fenceFor = s => '`'.repeat(Math.max(3, ...(s.match(/`{3,}/g) || []).map(x => x.length + 1)));
@@ -28,7 +39,8 @@ const fenceFor = s => '`'.repeat(Math.max(3, ...(s.match(/`{3,}/g) || []).map(x 
 // Agents and votes read as they were written, so an AI keeps the same form.
 export const people = (content, names = new Map()) => content
   .replace(AGENT_MARKER, (_, id, text) => { const body = unquote(text.trim()), f = fenceFor(body); return `${f}agent "${names.get(id) || 'Agent'}"\n${body}\n${f}`; })
-  .replace(LEAD_MARKER, (_, id) => `Lead: ${names.get(id) || '?'}`);
+  .replace(LEAD_MARKER, (_, id) => `Lead: ${names.get(id) || '?'}`)
+  .replace(MISSED_MARKER, (_, n) => +n ? `[${n} of these changes ${+n === 1 ? 'was' : 'were'} not applied: the lines to replace are not in the window as written]` : '[These changes were not applied: no window with this title]');
 
 /**
  * windows: Map id → { title, kind } of the canvas, for the markers.
@@ -66,7 +78,7 @@ export function references(items) {
  * Returns { system, messages } with strictly alternating roles, user first.
  */
 export function build({ kind, me, others = [], history, refs = [], windows, versionText, family, task = '', team = '', names }) {
-  const parts = [CANVAS];
+  const parts = [CANVAS.replace('{EDIT}', family === 'local' ? '' : EDIT)];
   if (team) parts.push(team);
   else if (kind === 'discussion') {
     parts.push(`This is a group discussion. You are ${me.name}. The other participants are: the user${others.length ? ', ' + others.join(', ') : ''}. Messages from the others start with their name in square brackets. Speak only for yourself, never write another participant's part, and do not start with your own name. Be concise: build on what was said, disagree when you have a reason, and do not repeat what someone already said.`);

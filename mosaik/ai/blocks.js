@@ -3,6 +3,7 @@
 //
 //   ```window preview "Pricing page"     one self-contained HTML document
 //   ```window note "Meeting summary"     Markdown
+//   ```window edit "Pricing page"      changes to a window that exists (patch.js)
 //
 // In a team, an AI also creates agents and gives them work (only when asked for
 // with { agents: true }):
@@ -15,7 +16,7 @@
 // feed() and end() return a list of events: { text } for the visible reply,
 // { open: { kind, title } }, { code } for the window content, { close: true },
 // { agent: { name, using, after } }, { task } for its text, { agentEnd: true }.
-const WINDOW = /^ {0,3}(`{3,}|~{3,})\s*window[\s:_-]+(preview|note)\b\s*(.*)$/i;
+const WINDOW = /^ {0,3}(`{3,}|~{3,})\s*window[\s:_-]+(preview|note|edit)\b\s*(.*)$/i;
 const AGENT = /^ {0,3}(`{3,}|~{3,})\s*agent\b[\s:_-]*(\S.*)$/i;
 const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const DOCUMENT = /^\s*(<!--[\s\S]*?-->\s*)?<(!doctype\s+html|html[\s>])/i;
@@ -154,4 +155,7 @@ export const unquote = s => s.replace(/^> ?/gm, '').trim();
 // A vote for the lead: "Lead: Name" on a line of its own.
 export const leadMarker = id => `[[lead:${id}]]`;
 export const LEAD_MARKER = /\[\[lead:([\w-]{12})\]\]/g;
+// Changes an AI wrote that found nothing to replace; 0: the window itself was not found.
+export const missedMarker = n => `[[missed:${n}]]`;
+export const MISSED_MARKER = /\[\[missed:(\d{1,3})\]\]/g;
 export const LEAD_LINE = /^[\s>*_#-]*lead[\s*_]*[:：][\s*_"“«]*([^\n]+?)[\s*_"”».]*$/im;

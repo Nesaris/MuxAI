@@ -2,7 +2,8 @@
 // window, group discussions, and the windows the AIs open as they write.
 import { EventEmitter } from 'node:events';
 import { ErreurHttp } from './core/index.js';
-import { Blocks, agentMarker, marker, quote, titleOf } from './ai/blocks.js';
+import { Blocks, agentMarker, marker, missedMarker, quote, titleOf } from './ai/blocks.js';
+import { Patch } from './ai/patch.js';
 import { build, people } from './ai/prompt.js';
 import { reply } from './ai/stream.js';
 import { SIZES, isGuide } from './canvas.js';
@@ -168,19 +169,30 @@ export class Runs {
     const flush = () => {
       clearTimeout(timer); timer = null;
       if (content.length > sent) { this.events.canvas(canvas, 'delta', { window: w.id, message: message.id, at: sent, text: content.slice(sent) }); sent = content.length; }
-      if (current) this.events.canvas(canvas, 'writing', { window: current.window.id, version: current.id, size: current.live.text.length });
+      if (current && !current.skip) this.events.canvas(canvas, 'writing', { window: current.window.id, version: current.id, size: current.live.text.length, rev: current.rev });
       if (Date.now() - saved > SAVE_MS) { saved = Date.now(); c.writeMessage(message.id, content); if (current) c.writeVersion(current.id, current.live.text, 'running'); }
     };
     const later = () => { timer ??= setTimeout(flush, DELTA_MS); };
     const open = ({ kind, title }) => {
       if (opened++ >= WINDOWS_PER_REPLY) { current = { skip: true, live: { text: '' } }; return; }
-      current = this.openWindow(w, kind, title, t.name, m.color ?? w.data.color ?? 0);
+      if (kind === 'edit') {
+        // Changes to a window that exists: a new version that starts as the last one.
+        const target = this.made(w, title), base = target && c.latest(target.id);
+        if (!base || base.state === 'running') { current = { skip: true, live: { text: '' } }; line(missedMarker(0)); return; }
+        current = this.openWindow(w, target.kind, target.title, t.name, m.color ?? w.data.color ?? 0, base.content);
+      } else current = this.openWindow(w, kind, title, t.name, m.color ?? w.data.color ?? 0);
       content += (content && !content.endsWith('\n') ? '\n' : '') + marker(current.window.id, current.id) + '\n';
     };
     const close = state => {
       if (!current) return;
       const cur = current; current = null;
-      if (!cur.skip) this.closeWindow(cur, state);
+      if (cur.skip) return;
+      if (cur.patch) {
+        if (cur.patch.end(state === 'done')) { cur.live.text = cur.patch.text; cur.rev++; }
+        this.events.canvas(canvas, 'writing', { window: cur.window.id, version: cur.id, size: cur.live.text.length, rev: cur.rev });
+        if (cur.patch.missed) line(missedMarker(cur.patch.missed));
+      }
+      this.closeWindow(cur, state);
     };
     const line = s => { content += (content && !content.endsWith('\n') ? '\n' : '') + s; };
     const apply = events => {
@@ -190,6 +202,7 @@ export class Runs {
         else if (e.task !== undefined && given) given.text += e.task;
         else if (e.agentEnd && given) { const g = given; given = null; if (g.text.trim()) line(quote(g.text)); line('\n'); if (g.order) delegate.close(g.order, g.text); }
         else if (e.open) open(e.open);
+        else if (e.code !== undefined && current?.patch) { if (current.patch.feed(e.code)) { current.live.text = current.patch.text; current.rev++; } }
         else if (e.code !== undefined && current && !current.skip) { current.live.text += e.code; current.live.emitter.emit('text', e.code); }
         else if (e.close) close('done');
       }
@@ -235,7 +248,13 @@ export class Runs {
 
   // The same title, in a window linked to this chat: a new version of it.
   // Never the instructions of the user: an AI does not write its own.
-  openWindow(source, kind, title, author, color = 0) {
+  /** The window an AI means by a title, among those made from this chat; the only one when the title is not known. */
+  made(source, title) {
+    const all = this.canvases.neighbours(source.id).filter(n => (n.kind === 'preview' || n.kind === 'note') && !isGuide(n));
+    return all.find(n => n.title.toLowerCase() === title.toLowerCase()) || (all.length === 1 ? all[0] : null);
+  }
+  // from: the text it starts with, for changes made piece by piece.
+  openWindow(source, kind, title, author, color = 0, from = null) {
     const c = this.canvases;
     const wanted = title || (kind === 'note' ? 'Note' : 'Preview');
     let window = c.neighbours(source.id).find(n => n.kind === kind && !isGuide(n) && n.title.toLowerCase() === wanted.toLowerCase()) || null;
@@ -246,11 +265,11 @@ export class Runs {
       const link = c.link(source.canvas, source.id, window.id);
       this.events.canvas(source.canvas, 'link', { link });
     }
-    const v = c.addVersion(window.id, { content: '', author, state: 'running' });
-    const live = { text: '', emitter: new EventEmitter().setMaxListeners(0), done: false };
+    const edit = from !== null, v = { ...c.addVersion(window.id, { content: from || '', author, state: 'running' }), ...(edit ? { edit } : {}) };
+    const live = { text: from || '', emitter: new EventEmitter().setMaxListeners(0), done: false, whole: edit };
     this.live.set(v.id, live);
     this.events.canvas(source.canvas, 'window', { window, isNew, version: v });
-    return { id: v.id, window, live, untitled: !title && isNew, version: v };
+    return { id: v.id, window, live, untitled: !title && isNew, version: v, ...(edit ? { patch: new Patch(from), rev: 0 } : {}) };
   }
   closeWindow({ id, window, live, untitled, version }, state) {
     const c = this.canvases;
