@@ -1,5 +1,10 @@
 [
   {
+    "version": "0.44.0",
+    "date": "2026-12-23",
+    "points": ["When a security flaw is found in the version you run, the service says so to its administrators as soon as it is known, even before a fix exists: its number, its severity, and whether the fix is being worked on or already in the available update."]
+  },
+  {
     "version": "0.43.0",
     "date": "2026-12-23",
     "points": ["Agents (beta): a new page in the menu opens Mosaik, an endless canvas where several AIs work side by side, each in its own window. Start as many canvases as you like.", "Put AIs in a discussion to get each one's answer to the same question, or make them a team: they choose a lead (or you do), the lead shares the work out, agents are created as needed and you get one result.", "What the AIs build shows live in a preview window, change by change. A note linked to a window becomes its instructions.", "When an AI of a team reaches its usage limit, another one takes its work over, and the window says until when."]

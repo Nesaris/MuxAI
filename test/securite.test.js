@@ -261,6 +261,13 @@ test('comptes gérés par le Hub : son jeton seul, premier compte administrateur
   assert.equal((await req(s, 'POST', '/api/auth/login', { corps: { name: 'chef', password: MDP } })).code, 200);
   const ownerSession = (await req(s, 'POST', '/api/auth/login', { corps: { name: 'chef', password: MDP } })).cookie;
   assert.equal((await req(s, 'GET', '/api/update', { cookie: ownerSession })).json.update.version, notice.version);
+  // A flaw is announced without an update, and only in the expected form.
+  const flaw = { id: 'CVE-2026-12345', severity: 'high', score: 7.5, fixed: false }, bare = { instance: notice.instance, hub: notice.hub };
+  assert.equal((await hub('POST', '/api/hub/update', { ...bare, advisories: [{ ...flaw, note: 'left out' }] })).code, 200);
+  assert.deepEqual((await req(s, 'GET', '/api/update', { cookie: ownerSession })).json.update.advisories, [flaw]);
+  for (const bad of [{}, { advisories: [] }, { advisories: [{ ...flaw, id: '<b>x</b>' }] }, { advisories: [{ ...flaw, severity: 'urgent' }] }, { advisories: Array(21).fill(flaw) }]) {
+    assert.equal((await hub('POST', '/api/hub/update', { ...bare, ...bad })).code, 400);
+  }
   // Un second compte, puis les garde-fous.
   const second = (await hub('POST', '/api/hub/comptes', { username: 'membre', password: MDP2, role: 'user' })).json;
   assert.equal(second.role, 'user'); assert.equal(second.protege, false);

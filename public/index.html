@@ -696,6 +696,8 @@ code.inl{font:13px var(--mono);background:#1a1a1a;border-radius:5px;padding:2px 
 .update-notice .update-info,.update-notice .update-actions{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 10px;overflow-wrap:anywhere;min-width:0}
 .update-notice .update-info strong{font-weight:650}
 .update-notice .update-info span{font-size:12px;color:var(--up-accent);font-weight:600}
+.update-notice .update-info em{font-style:normal;font-weight:500}
+.update-notice .update-info p{display:flex;flex-wrap:wrap;gap:2px 10px;margin:0;flex-basis:100%}
 .update-notice .update-apply,.update-notice .update-later{
   display:inline-flex;align-items:center;justify-content:center;width:auto;min-height:34px;
   margin:0;padding:6px 12px;box-sizing:border-box;border:0;border-radius:8px;
@@ -706,6 +708,28 @@ code.inl{font:13px var(--mono);background:#1a1a1a;border-radius:5px;padding:2px 
 .update-notice .update-apply:hover,.update-notice .update-later:hover{text-decoration:underline;text-underline-offset:3px}
 .update-notice :is(a,button):focus-visible{outline:2px solid var(--up-accent);outline-offset:2px}
 @media(max-width:600px){.update-notice,.update-notice.update-settings{padding:9px 10px;justify-content:center;gap:6px 12px}}
+/* A known flaw: the thin, filled bar of the Hub, one colour per severity, the text on the left. */
+.update-notice[data-gravite]{--up-accent:var(--up-fg);border:0;background:var(--up-bg);color:var(--up-fg)}
+.update-notice[data-gravite="critical"]{--up-bg:#c62828;--up-fg:#fff}
+.update-notice[data-gravite="high"]{--up-bg:#f57c00;--up-fg:#1c1000}
+.update-notice:is([data-gravite="medium"],[data-gravite="low"]){--up-bg:#fccc2f;--up-fg:#1c1600}
+.update-notice[data-gravite] .update-info{flex:1;justify-content:flex-start;gap:2px 0}
+.update-notice[data-gravite] .update-info span{color:inherit;font-size:inherit;font-weight:500}
+.update-notice[data-gravite] .update-info :is(strong,span,em)+:is(span,em)::before{content:"·";margin:0 7px}
+.update-notice[data-gravite] .update-actions{flex:none;flex-wrap:nowrap}
+.update-notice[data-gravite] .update-apply{min-height:26px;padding:3px 11px;border-radius:7px;font-size:12px;color:var(--up-bg);background:var(--up-fg)}
+.update-notice.update-bar[data-gravite]{flex-wrap:nowrap;gap:8px;min-height:34px;padding:3px 8px 3px 24px;font-size:12.5px}
+.update-notice.update-bar[data-gravite] .update-later{width:30px;min-height:28px;padding:0;border-radius:7px;font-size:19px;line-height:1}
+.update-notice.update-bar[data-gravite] .update-later:hover{text-decoration:none}
+.update-notice.update-settings[data-gravite]{padding:10px 10px 10px 14px;border-radius:10px}
+.update-notice[data-gravite] .update-info p{gap:0}
+@media(max-width:600px){
+  .update-notice.update-bar[data-gravite]{padding:6px 8px 6px 14px}
+  /* one part per line: no separator to leave alone at the start of a line */
+  .update-notice[data-gravite] .update-info :is(strong,span,em)+:is(span,em)::before{content:none}
+  .update-notice[data-gravite] .update-info p{column-gap:10px}
+  .update-notice[data-gravite] .update-info :is(span,em){margin-right:10px}
+}
 #root:has(> .update-bar){display:flex;flex-direction:column}
 #root > #app{flex:1;min-height:0}
 /* Agents is new: a small tag beside its name, with a glint that passes now and then */
@@ -1618,6 +1642,14 @@ function updateNotice(endpoint, user = '') {
     pt: ['Atualização disponível', 'Atualizar', 'Mais tarde', 'Abrir no Hub para confirmar', 'Nova imagem'],
     it: ['Aggiornamento disponibile', 'Aggiorna', 'Più tardi', 'Apri in Hub per confermare', 'Nuova immagine'],
   };
+  const flaws = {
+    en: ['Security flaw in this version', 'Our teams are working on it', 'Fixed in the update', { critical: 'critical', high: 'high', medium: 'medium', low: 'low' }],
+    fr: ['Faille de sécurité dans cette version', 'Nos équipes travaillent dessus', 'Corrigée dans la mise à jour', { critical: 'critique', high: 'haute', medium: 'moyenne', low: 'faible' }],
+    es: ['Fallo de seguridad en esta versión', 'Nuestros equipos están trabajando en ello', 'Corregido en la actualización', { critical: 'crítico', high: 'alto', medium: 'medio', low: 'bajo' }],
+    de: ['Sicherheitslücke in dieser Version', 'Unsere Teams arbeiten daran', 'Im Update behoben', { critical: 'kritisch', high: 'hoch', medium: 'mittel', low: 'niedrig' }],
+    pt: ['Falha de segurança nesta versão', 'As nossas equipas estão a trabalhar nisso', 'Corrigida na atualização', { critical: 'crítica', high: 'alta', medium: 'média', low: 'baixa' }],
+    it: ['Falla di sicurezza in questa versione', 'I nostri team ci stanno lavorando', 'Corretta nell’aggiornamento', { critical: 'critica', high: 'alta', medium: 'media', low: 'bassa' }],
+  };
   const make = (tag, cls, text) => {
     const node = document.createElement(tag);
     node.className = cls;
@@ -1638,22 +1670,44 @@ function updateNotice(endpoint, user = '') {
       settings.replaceChildren();
       if (active) {
         const [title, update, later, confirm, image] = labels[lang] || labels.en;
+        const [flaw, working, fixed, levels] = flaws[lang] || flaws.en;
+        const list = active.advisories || [];
+        const named = a => a.id + ' · ' + levels[a.severity] + (a.score === null ? '' : ' ' + a.score);
+        const state = done => (done ? fixed : working);
         const url = new URL(active.hub);
         // Without a published Hub name, the host ports share one machine.
         if (url.hostname === 'hub') url.hostname = location.hostname;
         url.hash = 'update/' + active.instance;
         key = 'hub:later:' + user + ':' + active.instance;
-        stamp = JSON.stringify([active.version, active.image, active.replacement]);
+        stamp = JSON.stringify([active.version, active.image, active.replacement, ...list.map(a => [a.id, a.fixed])]);
         try { deferred = localStorage.getItem(key); } catch { /* memory only */ }
         for (const host of [bar, settings]) {
           const info = make('div', 'update-info');
-          info.append(make('strong', '', title), make('span', '', [active.replacement, 'v' + active.version, active.image && image].filter(Boolean).join(' · ')));
+          const offer = [active.replacement, 'v' + active.version, active.image && image].filter(Boolean).join(' · ');
+          const solved = active.version && list.every(a => a.fixed);
+          host.classList.toggle('update-flaw', list.length > 0);
+          // Worst first: its severity gives the colour, as in the Hub.
+          if (list.length) host.dataset.gravite = list[0].severity; else delete host.dataset.gravite;
+          if (list.length) {
+            info.append(make('strong', '', flaw));
+            // The bar holds on one line: the worst flaw, how many more, and where the fix stands.
+            if (host === bar) info.append(make('span', '', named(list[0]) + (list.length > 1 ? ' +' + (list.length - 1) : '')), make('em', '', solved ? fixed + ' · ' + offer : working));
+            else for (const a of list) {
+              const line = make('p', '');
+              line.append(make('span', '', named(a)), make('em', '', state(a.fixed)));
+              info.append(line);
+            }
+          }
+          if (active.version && list.length) { if (host !== bar || !solved) info.append(make('em', '', title + ' · ' + offer)); }
+          else if (active.version) info.append(make('strong', '', title), make('span', '', offer));
           const link = make('a', 'update-apply', update);
           Object.assign(link, { href: url.href, target: '_blank', rel: 'noopener noreferrer', title: confirm });
           const actions = make('div', 'update-actions');
-          actions.append(link);
+          if (active.version) actions.append(link);
           if (host === bar) {
-            const button = make('button', 'update-later', later);
+            const button = make('button', 'update-later', list.length ? '×' : later);
+            button.title = later;
+            button.setAttribute('aria-label', later);
             button.type = 'button';
             button.onclick = () => {
               deferred = stamp;
