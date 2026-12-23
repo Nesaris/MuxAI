@@ -2842,8 +2842,10 @@ function suivreCi(v) {
   const cible = ciCible(v), conv = cible && db.convs.find(c => c.id === v.convId && c.userId === v.userId);
   if (!conv) return false;
   const lien = Object.values(db.telegram.liens).find(l => l.userId === v.userId);
-  const s = conv.ci = { ...cible, id: newId(), userId: v.userId, titre: v.titre, depuis: v.decide || Date.now(), prochain: 0, etat: 'attente', runs: [], lang: v.lang || I18N.pick(lien && lien.langue) };
+  // Several releases approved one after the other: each has its pipeline, followed in turn (conv.ciSuite).
+  const s = { ...cible, id: newId(), userId: v.userId, titre: v.titre, depuis: v.decide || Date.now(), prochain: 0, etat: 'attente', runs: [], lang: v.lang || I18N.pick(lien && lien.langue) };
   const msgs = loadMsgs(conv.id);
+  if (conv.ci) (conv.ciSuite = conv.ciSuite || []).push(s); else conv.ci = s;
   msgs.push({ id: s.id, role: 'assistant', ci: true, providerName: 'MuxAI', content: ciTexte(s), ts: Date.now() });
   saveMsgs(conv.id, msgs); conv.updatedAt = Date.now(); save();
   // An AI still waiting in its reply for this decision: told that the rest needs nothing from it.
@@ -2920,7 +2922,8 @@ function ciEcrire(conv) {
 }
 async function ciFin(conv) {
   const s = conv.ci, t = (k, o) => I18N.t(s.lang, k, { name: s.nom, ref: s.ref, ...o });
-  conv.ci = null; conv.updatedAt = Date.now(); save();
+  conv.ci = (conv.ciSuite || []).shift() || null; if (conv.ciSuite && !conv.ciSuite.length) delete conv.ciSuite;
+  conv.updatedAt = Date.now(); save();
   audit('ci.' + s.etat, { depot: s.depot, ref: s.ref });
   const tg = s.etat === 'succes' ? '✅ ' + t('{name} {ref} is published: the CI passed.')
     : s.etat === 'echec' ? '❌ ' + t('{name} {ref}: the CI failed ({step}). The AI is looking into it.', { step: s.echec })
@@ -4413,7 +4416,7 @@ R('POST', '/api/conversations', c => {
 });
 R('POST', '/api/conversations/:id/titre', async c => { const conv = own(db.convs, c); if (runs.has(conv.id)) bad('Wait for the answer to finish'); await renommer(conv, c.user); return convView(conv); });
 // The CI followed in this conversation (its message, redrawn while the page is open).
-R('GET', '/api/conversations/:id/ci', c => { const conv = own(db.convs, c), s = conv.ci; if (!s) return { suivi: false }; const m = loadMsgs(conv.id).find(x => x.id === s.id); return { suivi: true, message: m || null }; });
+R('GET', '/api/conversations/:id/ci', c => { const conv = own(db.convs, c), s = conv.ci; if (!s) return { suivi: false }; const l = loadMsgs(conv.id).filter(x => x.ci).slice(-12); return { suivi: true, message: l.find(x => x.id === s.id) || null, messages: l }; });
 R('GET', '/api/conversations/:id', c => { const conv = own(db.convs, c); return { conv: convView(conv), messages: loadMsgs(conv.id), partages: partagesDe(conv), publications: publicationsDe(conv), apercu: apercuHote() }; });
 R('PATCH', '/api/conversations/:id', c => {
   const conv = own(db.convs, c);

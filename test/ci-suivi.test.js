@@ -126,6 +126,18 @@ test('CI rouge : l’IA de la conversation est réveillée avec le job et l’é
   assert.ok(await attendre(async () => !(await req('GET', `/api/conversations/${conv.id}`)).corps.conv.running));
 });
 
+test('two releases approved in a row: both pipelines are followed to the end', async () => {
+  RUNS = [];
+  const v1 = await demander('Publish Demo v1.3.0 to github.com/example-org/demo'), v2 = await demander('Publish Demo v1.3.1 to github.com/example-org/demo');
+  for (const v of [v1, v2]) await req('POST', '/api/validations/' + v.id, { decision: 'ok' });
+  const ci = () => req('GET', `/api/conversations/${conv.id}/ci`).then(r => r.corps), fin = ref => `Demo ${ref} is published`;
+  assert.deepEqual((await ci()).messages.slice(-2).map(m => pipeline(m.content).title), ['CI Demo v1.3.0', 'CI Demo v1.3.1']);
+  RUNS = [{ ...run(31, 'publish', 'v1.3.0', 'completed', 'success'), head_sha: 'sha0' }, { ...run(32, 'publish', 'v1.3.1', 'completed', 'success'), head_sha: 'sha1' }];
+  assert.ok(await attendre(async () => !(await ci()).suivi), 'both ended');
+  const m = (await req('GET', `/api/conversations/${conv.id}`)).corps.messages.filter(x => x.ci).slice(-2).map(x => x.content);
+  assert.ok(m[0].includes(fin('v1.3.0'))); assert.ok(m[1].includes(fin('v1.3.1')));
+});
+
 test('titre sans dépôt : rien n’est suivi, la conversation reprend comme avant', async () => {
   const v = await demander('Publish Demo v1.2.5');
   await req('POST', '/api/validations/' + v.id, { decision: 'ok' });
