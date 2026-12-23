@@ -1,5 +1,10 @@
 [
   {
+    "version": "0.43.0",
+    "date": "2026-12-23",
+    "points": ["Agents (beta): a new page in the menu opens Mosaik, an endless canvas where several AIs work side by side, each in its own window. Start as many canvases as you like.", "Put AIs in a discussion to get each one's answer to the same question, or make them a team: they choose a lead (or you do), the lead shares the work out, agents are created as needed and you get one result.", "What the AIs build shows live in a preview window, change by change. A note linked to a window becomes its instructions.", "When an AI of a team reaches its usage limit, another one takes its work over, and the window says until when."]
+  },
+  {
     "version": "0.42.7",
     "date": "2026-12-23",
     "points": ["The model list no longer disappears after a restart: MuxAI keeps each connector's last full list, even when the machine is offline, the provider does not answer or the server restarts.", "A machine that goes offline or comes back shows it within seconds, without reloading the page.", "A reply gives you the finished result only: a video comes back as its MP4, without the scripts and styles used to make it. A reply stopped halfway no longer leaves its working files."]

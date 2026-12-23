@@ -1,5 +1,13 @@
 # Security — MuxAI
 
+## Follow-up 0.43.0
+
+Agents opens Mosaik, a canvas of AI windows served by MuxAI itself under `/mosaik/`. Every route goes through the MuxAI session first: no session, no page, no API. Each account sees its own canvases and those shared with it; its requests are limited (1200 a minute, 30 messages a minute). Mosaik uses only the connectors the signed-in account may use, of the Ollama and OpenAI-compatible kinds; their keys stay on the server and are never sent to the page.
+
+An AI in Mosaik writes text and windows, nothing else: no tool, no file, no command. A page written by an AI is shown in a frame served with its own policy (`sandbox allow-scripts`, opaque origin, `default-src 'none'`): it cannot read the session, the canvas or MuxAI. The Mosaik page has its own strict policy (scripts and requests from MuxAI only, no inline script). Its data is a separate SQLite file in the data folder, with the same sealing as the rest for what must be kept secret.
+
+What an AI says about its limits is kept in memory only, as a time and a percentage per AI, never the text of its error. In a team, the work of an AI at its limit goes to another AI the user put in the same window, never to one outside it.
+
 ## Follow-up 0.42.7
 
 The last full model list of each connector is now stored with it: model names and labels only, never a key. It is used when the provider or the machine does not answer, is dropped when the connector's source changes, and is never part of the connector's public view. The followed list of conversations also carries the identifiers of the connectors whose machine is offline, limited to the connectors the signed-in account may use. No new permission or route.
