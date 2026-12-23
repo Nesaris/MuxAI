@@ -708,6 +708,11 @@ code.inl{font:13px var(--mono);background:#1a1a1a;border-radius:5px;padding:2px 
 @media(max-width:600px){.update-notice,.update-notice.update-settings{padding:9px 10px;justify-content:center;gap:6px 12px}}
 #root:has(> .update-bar){display:flex;flex-direction:column}
 #root > #app{flex:1;min-height:0}
+/* Agents is new: a small tag beside its name, with a glint that passes now and then */
+.beta{position:relative;overflow:hidden;margin-left:auto;padding:1px 7px;border-radius:999px;font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;line-height:16px;color:var(--blue);background:color-mix(in srgb,var(--blue) 14%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--blue) 30%,transparent)}
+.beta::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,color-mix(in srgb,#fff 45%,transparent) 50%,transparent 65%);transform:translateX(-120%);animation:beta-glint 4.5s ease-in-out infinite}
+@keyframes beta-glint{0%,70%{transform:translateX(-120%)}100%{transform:translateX(120%)}}
+@media (prefers-reduced-motion:reduce){.beta::after{animation:none}}
 /* Mosaik: the way from a conversation to the canvas (openMosaik) */
 .mz-layer{padding:0;border:0;width:100vw;height:100dvh;max-width:none;max-height:none;background:none;overflow:hidden;outline:0}
 .mz-layer::backdrop{background:none}
@@ -2100,7 +2105,7 @@ function renderSide() {
   // Redrawn by the 5-second refresh too: the list keeps its scroll, the search field its text and cursor.
   const sc = side.querySelector('.scroll'), haut = sc ? sc.scrollTop : 0, fi = side.querySelector('.find input');
   const cherche = fi && { v: fi.value, focus: document.activeElement === fi, a: fi.selectionStart, b: fi.selectionEnd };
-  const navItem = (ic, label, view, on) => h('button', { class: 'item' + (on ? ' on' : ''), type: 'button', onclick: () => (view === 'new' ? newChat() : go(view)) }, icon(ic), label);
+  const navItem = (ic, label, view, on, tag) => h('button', { class: 'item' + (on ? ' on' : ''), type: 'button', onclick: () => (view === 'new' ? newChat() : go(view)) }, icon(ic), label, tag ? h('span', { class: 'beta' }, tag) : null);
   const convRow = c => {
     if (S.renaming === c.id) {
       const inp = h('input', { value: c.title || '', autocomplete: 'off', 'aria-label': 'Titre de la conversation', onkeydown: e => { if (e.key === 'Enter') inp.blur(); if (e.key === 'Escape') { S.renaming = null; renderSide(); } },
@@ -2138,7 +2143,7 @@ function renderSide() {
     } })),
     h('nav', {},
       navItem('edit', 'Nouveau chat', 'new', S.view === 'chat' && !S.cur),
-      navItem('user', 'Agents', 'mosaik', false),
+      navItem('user', 'Agents', 'mosaik', false, 'Beta'),
       isAdmin() && navItem('plug', 'Connecteurs', 'connectors', S.view === 'connectors'),
       isAdmin() && navItem('screen', 'Appareils', 'devices', S.view === 'devices'),
       isAdmin() && navItem('tool', 'Outils MCP', 'mcp', S.view === 'mcp'),
