@@ -340,6 +340,13 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 .vb .btn.go::after{content:'';position:absolute;inset:0;background:currentColor;opacity:.22;transform:scaleX(0);transform-origin:left;pointer-events:none}.vb .btn.go.tient::after{transform:scaleX(1);transition:transform var(--maintien,1.5s) linear}.vb .etat{font-size:13px;color:var(--muted)}
 @media(max-width:600px){.vb .act input{width:100%}.vb .act .btn{flex:1;justify-content:center;padding:0 10px;white-space:nowrap}.vb .act .tj{flex-basis:100%;order:3}}
 .vcard .etat{font-size:13px;color:var(--muted)}
+.vgr{padding-bottom:4px}.vgl{max-height:min(48vh,440px);overflow:auto;margin:0 -14px;padding:0 14px}
+.vgi{border-top:1px solid var(--line)}.vgh{display:flex;align-items:center;gap:12px;padding:8px 0}
+.vgt{flex:1;min-width:0;display:flex;align-items:center;gap:8px;min-height:40px;padding-left:0;text-align:left;color:inherit}.vgt b{display:block;font-weight:600;font-size:14px;overflow-wrap:anywhere}.vgt small{display:block;font-size:12.5px;color:var(--muted)}
+.vgi.sens .vgt small{color:var(--bad)}.vgt .chev{flex:none;display:grid;transition:transform .15s}.vgt .chev svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;opacity:.6}.vgi.ouvert .chev{transform:rotate(90deg)}
+.vgx{display:grid;gap:8px;padding:0 0 12px 24px}.vgx[hidden]{display:none}.vgx pre{margin:0;font:inherit;font-size:13px;line-height:1.5;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:600px){.vgr .etat{display:none}.vgi:not(.sens) .vgh{flex-wrap:wrap}.vgi:not(.sens) .vgt{flex-basis:100%}.vgi:not(.sens) .vgh .act{width:100%}.vgx{padding-left:0}}
+@media(prefers-reduced-motion:reduce){.vgt .chev{transition:none}}
 .badge{margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--bad);color:#fff;font-size:12px;line-height:20px;text-align:center}
 .row .st{font-size:13px;color:var(--muted);white-space:nowrap}.row .st.ok{color:var(--ok)}.row .st.ko{color:var(--bad)}
 .ghrepos{display:grid;gap:9px;padding:0 0 4px 36px}.ghrepos:not(:empty){padding-bottom:14px}.ghrepos label.check,.row label.check{display:flex;align-items:center;gap:9px;font-size:14px;cursor:pointer}.ghrepos small,.row .n small{color:var(--muted)}
@@ -1852,9 +1859,40 @@ const vIci = () => S.vlist.filter(v => !v.convId || !S.convs.some(c => c.id === 
 const attendAction = id => S.vlist.some(v => v.convId === id);
 function validBarre() {
   // Same requests as on screen: the bar already there is kept (a hold in progress, a code being typed are not lost).
-  const deja = $('#vbar'), ici = vIci();
-  if (deja && (S.tient || [...deja.children].map(x => x.dataset.id).join() === ici.map(v => v.id).join())) return deja;
-  return h('div', { class: 'vbar', id: 'vbar' }, ici.map(valBarreCarte));
+  const deja = $('#vbar'), blocs = vBlocs();
+  if (deja && (S.tient || [...deja.children].map(x => x.dataset.id).join() === blocs.flat().map(v => v.id).join())) return deja;
+  return h('div', { class: 'vbar', id: 'vbar' }, blocs.map(vBloc));
+}
+/* Several releases waiting: one card for all of them, oldest first. Each keeps its own decision (and its own code when
+   it is sensitive): nothing approves them together. */
+function vBlocs() {
+  const ici = vIci(), pub = ici.filter(v => !v.type).sort((a, b) => a.expire - b.expire);
+  return pub.length < 2 ? ici.map(v => [v]) : [...ici.filter(v => v.type).map(v => [v]), pub];
+}
+const vBloc = l => l.length > 1 ? valGroupe(l) : valBarreCarte(l[0]);
+const vDeplies = new Set();
+const resteV = v => { const m = Math.max(0, Math.ceil((v.expire - Date.now()) / 60000)); return m > 90 ? Math.round(m / 60) + ' h' : m + ' min'; };
+function valGroupe(l) {
+  return h('div', { class: 'vb vgr', 'data-id': l.map(v => v.id).join() },
+    h('div', { class: 'vbt' }, h('b', {}, `🔐 ${l.length} demandes de publication`), h('span', { class: 'etat' }, 'Décide une par une')),
+    h('div', { class: 'vgl' }, l.map(valLigne)));
+}
+function valLigne(v) {
+  const m = /^(?:Publish|Push)\s+(.+?)(?:\s+to\s+\S+)?$/i.exec(v.titre), d = String(v.details || '');
+  const nb = (re, mot) => { const x = re.exec(d); return x && `${x[1]} ${mot}${x[1] > 1 ? 's' : ''}`; };
+  const resume = [v.sensible && 'Sensible', nb(/^Commits?:\s*(\d+)/im, 'commit') || nb(/(\d+)\s+commit/i, 'commit'), nb(/(\d+)\s+files?\b/i, 'fichier'), resteV(v)].filter(Boolean).join(' · ');
+  const act = valAct(v), boite = h('div', { class: 'vgx', id: 'vx-' + v.id }, h('pre', {}, [m && m[1] !== v.titre && v.titre, d].filter(Boolean).join('\n')),
+    v.raisons.length > 0 && h('div', { class: 'vbr' }, v.raisons.join(' · ')),
+    v.sensible && [h('div', { class: 'etat' }, 'Recopie le code reçu sur Telegram (3 erreurs : refusée).'), act]);
+  const tete = h('button', { class: 'vgt', type: 'button', 'aria-controls': 'vx-' + v.id }, h('span', { class: 'chev', html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>' }), h('span', {}, h('b', {}, m ? m[1] : v.titre), h('small', {}, resume)));
+  const saisir = v.sensible && h('button', { class: 'btn', type: 'button' }, 'Saisir le code');
+  const ligne = h('div', { class: 'vgi' + (v.sensible ? ' sens' : '') }, h('div', { class: 'vgh' }, tete, saisir ? h('div', { class: 'act' }, saisir) : act), boite);
+  const poser = o => { if (o) vDeplies.add(v.id); else vDeplies.delete(v.id); ligne.classList.toggle('ouvert', o); boite.hidden = !o; tete.setAttribute('aria-expanded', o); if (saisir) saisir.hidden = o; };
+  poser(vDeplies.has(v.id));
+  tete.onclick = () => poser(boite.hidden);
+  if (saisir) saisir.onclick = () => { poser(true); boite.querySelector('input').focus(); };
+  else { const ok = act.querySelector('.go'); ok.textContent = 'Valider'; ok.setAttribute('aria-label', 'Maintenir pour valider ' + (m ? m[1] : v.titre)); act.lastChild.setAttribute('aria-label', 'Refuser ' + (m ? m[1] : v.titre)); }
+  return ligne;
 }
 const titreV = v => v.type === 'tache' ? v.titre.replace(/^Schedule: /, 'Planifier : ') : v.type === 'agents' ? `${v.ia || 'L’IA'} veut lancer des agents, l’autoriser ?` : v.type === 'terminal' ? `${v.ia || 'L’IA'} veut lancer une commande sur ${v.machine || 'la machine'}` : v.titre;
 function valBarreCarte(v) {
@@ -1871,9 +1909,9 @@ function valBarreCarte(v) {
 }
 function paintValidBar() {
   const bar = $('#vbar'); if (!bar || S.tient || bar.querySelector('input:focus')) return;
-  const ici = vIci(), ids = [...bar.children].map(x => x.dataset.id).join(), nouv = ici.map(v => v.id).join();
+  const blocs = vBlocs(), ids = [...bar.children].map(x => x.dataset.id).join(), nouv = blocs.flat().map(v => v.id).join();
   if (ids === nouv) return;
-  put(bar, ici.map(valBarreCarte));
+  put(bar, blocs.map(vBloc));
 }
 function suivreValidations() {
   if (suivreValidations.t) return;
@@ -4126,13 +4164,14 @@ setInterval(async () => {
     // Finished: the conversation is read again (last state, and the AI's reply if a failure woke it).
     if (!r.suivi) { if (S.cur.ciVu) { S.cur.ciVu = false; ciVeille.delete(id); if (!S.live && !S.ouverture) openConv(id); } return; }
     S.cur.ciVu = true;
-    const m = r.message; if (!m) return;
-    const i = S.cur.messages.findIndex(x => x.id === m.id);
-    if (i < 0) { if (!S.live) { S.cur.messages.push(m); renderMain(); } return; }
-    if (S.cur.messages[i].content === m.content) return;
-    S.cur.messages[i] = m;
-    const n = document.querySelector(`#chat [data-mid="${m.id}"]`);
-    if (n) n.replaceWith(messageNode(m, !S.live && i === S.cur.messages.length - 1)); else renderMain();
+    for (const m of r.messages || (r.message ? [r.message] : [])) {
+      const i = S.cur.messages.findIndex(x => x.id === m.id);
+      if (i < 0) { if (!S.live && m.ts >= ((S.cur.messages.at(-1) || {}).ts || 0)) { S.cur.messages.push(m); renderMain(); } continue; }
+      if (S.cur.messages[i].content === m.content) continue;
+      S.cur.messages[i] = m;
+      const n = document.querySelector(`#chat [data-mid="${m.id}"]`);
+      if (n) n.replaceWith(messageNode(m, !S.live && i === S.cur.messages.length - 1)); else renderMain();
+    }
   } catch {}
 }, 4000);
 async function delConv(id) {
@@ -4237,7 +4276,8 @@ function codeProposition() {
   const fin = () => { S.codeProp = null; renderMain(); };
   const mettre = () => {
     S.codeProp = null; renderMain();
-    const champ = document.querySelector('#vbar .vb.sens input'); if (champ) { champ.value = c.texte; champ.focus(); }
+    const ferme = document.querySelector('#vbar .vgi.sens:not(.ouvert) .vgt'); if (ferme && !document.querySelector('#vbar .ouvert input')) ferme.click();
+    const champ = document.querySelector('#vbar .vb.sens input, #vbar .ouvert input'); if (champ) { champ.value = c.texte; champ.focus(); }
   };
   const quandMeme = () => { S.codeProp = null; S.forcer = true; if (S.live) enFile(c.texte, []); else send(c.texte, false, []); };
   return h('div', { class: 'horsligne', role: 'status' }, h('b', {}, `« ${c.texte} » ressemble au code de validation.`), ' Il n’a pas été envoyé à l’IA.',
