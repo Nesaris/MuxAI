@@ -259,7 +259,7 @@ function providerView(p, user) {
   const interne = surServeur(p) ? { interne: true } : {};
   Object.assign(interne, {meter:p.meter, windows:p.windows});
   if (!isAdmin(user)) return { id: p.id, type: p.type, name: p.name, slash: p.slash || [], ...machineDe(p), ...(p.hub ? { hub: true } : {}), ...(p.ollama ? { ollama: true } : {}), ...interne };
-  const { apiKey, env, seen, ...rest } = p;
+  const { apiKey, env, seen, catalogue, ...rest } = p;
   if (p.hub) rest.baseUrl = 'passerelle du Hub';
   return { ...rest, ...machineDe(p), hasKey: !!apiKey, env: envText(env), ...interne };
 }
@@ -1240,7 +1240,7 @@ function claudeLabel(id) {
   return `${cap(m[3])}${ver ? ' ' + ver : ''}`;
 }
 function manualModels(p) {
-  const text = p.models || (p.type === 'claude-code' ? 'opus\nsonnet\nhaiku\nclaude-sonnet-4-5-20250929\nclaude-haiku-4-5-20251001' : '');
+  const text = p.models || (p.type === 'claude-code' ? 'fable\nopus\nsonnet\nhaiku' : '');
   return text.split('\n').map(l => l.trim()).filter(Boolean).map(l => { const i = l.indexOf('='); return i > 0 ? { id: l.slice(0, i).trim(), label: l.slice(i + 1).trim() } : { id: l }; });
 }
 async function apiModels(p, signal) {
@@ -1291,6 +1291,26 @@ function decorate(p, list) {
   return list;
 }
 const modelCache = new Map();
+/* The last list a connector really gave is kept with it, on disk: a restart, a machine that is offline or slow to wake
+   up, an API that does not answer never shrink the menu to a few names. Another address, machine or manual list: another list. */
+const sourceModeles = p => sha(JSON.stringify([p.type, p.baseUrl || '', p.deviceId || '', p.ollama || '', p.models || '']));
+function retenirModeles(p, list) {
+  const l = list.filter(m => m.id).slice(0, 1000).map(({ id, label }) => (label ? { id, label } : { id }));
+  if (!l.length) return;
+  const c = { source: sourceModeles(p), list: l };
+  if (JSON.stringify(c) !== JSON.stringify(p.catalogue)) { p.catalogue = c; save(); }
+}
+const modelesConnus = p => (p.catalogue && p.catalogue.source === sourceModeles(p) ? p.catalogue.list.map(m => ({ ...m })) : []);
+/** The models to show, whatever happens: the connector's own list, else the last one it gave, else the manual one. */
+async function listeModeles(p) {
+  try { return { ok: true, ...(await probe(p)) }; }
+  catch (e) {
+    let models = modelesConnus(p); const connue = models.length > 0;
+    if (!connue && CLI.has(p.type)) models = manualModels(p);
+    if (CLI.has(p.type)) models.unshift({ id: '', label: 'Modèle par défaut' });
+    return { ok: false, connue, models: decorate(p, models), info: e.name === 'TimeoutError' ? 'Pas de réponse (délai dépassé)' : (e.cause && e.cause.code ? `Injoignable (${e.cause.code})` : e.message) };
+  }
+}
 
 /* L'IA du Hub. Installé par un Hub qui a une IA, MuxAI reçoit l'adresse de sa passerelle
    (MUXAI_HUB_IA_URL : API Ollama, avec un jeton propre à MuxAI dans le chemin) et en fait le
@@ -1323,18 +1343,25 @@ lierIaDuHub();
 /** The first chat model of an Ollama or OpenAI-style connector (embedding models skipped); '' for CLIs, which have their own default. */
 async function modeleParDefaut(p) {
   if (p.type !== 'ollama' && p.type !== 'openai' && !p.ollama) return '';
-  try { return ((await probe(p)).models || []).map(m => m.id).find(id => id && !/embed|bge|minilm|rerank/i.test(id)) || ''; } catch { return ''; }
+  return (await listeModeles(p)).models.map(m => m.id).find(id => id && !/embed|bge|minilm|rerank/i.test(id)) || '';
 }
+/* A whole list is good for 5 minutes, a partial one for 1, a failure for 20 seconds (forgotten as soon as the machine is back). */
 async function probe(p) {
-  const hit = modelCache.get(p.id);
-  if (hit && Date.now() - hit.at < 300000) return hit.data;
+  const hit = modelCache.get(p.id), age = hit ? Date.now() - hit.at : 0;
+  if (hit && hit.erreur && age < 20000) throw hit.erreur;
+  if (hit && hit.data && age < (hit.data.partielle ? 60000 : 300000)) return hit.data;
+  try { return await lireModeles(p); }
+  catch (e) { modelCache.set(p.id, { at: Date.now(), erreur: e }); throw e; }
+}
+async function lireModeles(p) {
   const signal = AbortSignal.timeout(10000);
-  let models, info;
+  let models, info, partielle = false;
   if (p.type === 'ollama') {
     const r = await fetch(baseUrl(p) + '/api/tags', { headers: authHeaders(p), signal });
     if (!r.ok) throw await failText(r, 'Ollama');
     models = ((await r.json()).models || []).map(m => ({ id: m.name }));
     info = `${models.length} modèle(s) installé(s)`;
+    retenirModeles(p, models);
   } else if (p.ollama) {
     // The models of the Ollama server it points at; written by hand when this server cannot reach it.
     try {
@@ -1342,26 +1369,37 @@ async function probe(p) {
       if (!r.ok) throw await failText(r, 'Ollama');
       models = ((await r.json()).models || []).map(m => ({ id: m.name, label: m.name }));
       info = `Ollama : ${models.length} modèle(s)`;
-    } catch (e) { models = (p.models ? manualModels(p) : []).map(m => ({ ...m, label: m.label || m.id })); info = 'Ollama injoignable depuis le serveur : liste manuelle'; }
+      retenirModeles(p, models);
+    } catch (e) { const connus = modelesConnus(p); models = (connus.length ? connus : p.models ? manualModels(p) : []).map(m => ({ ...m, label: m.label || m.id })); info = 'Ollama injoignable depuis le serveur : liste manuelle'; }
     return (modelCache.set(p.id, { at: Date.now(), data: { models, info } }), { models, info });
   } else if (p.type === 'openai') {
     const r = await fetch(baseUrl(p) + '/models', { headers: authHeaders(p), signal });
     if (!r.ok) throw await failText(r, p.name);
     models = ((await r.json()).data || []).map(m => ({ id: m.id })).sort((a, b) => a.id.localeCompare(b.id));
     info = `${models.length} modèle(s) disponible(s)`;
+    retenirModeles(p, models);
   } else {
-    info = (await cliVersion(p)) || 'Commande trouvée';
+    // The list of an account does not need the machine: it is read even when the CLI is offline or slow to answer.
+    let panne = null;
+    const version = cliVersion(p).then(v => v || 'Commande trouvée', e => { panne = e; return ''; });
+    let complete = true;
     models = manualModels(p);
     const viaAccount = !p.apiKey && p.type === 'claude-code' && p.env && p.env.CLAUDE_CODE_OAUTH_TOKEN;
     let catalogue = [];
     if (p.type === 'codex' && !p.models && p.deviceId) {
-      try { catalogue = await codexModels(p); } catch (e) { console.log(`[modèles] ${p.name} : ${String(e.message).slice(0, 200)}`); }
-      if (catalogue.length) models = catalogue;
+      await version;
+      if (!panne) try { catalogue = await codexModels(p); } catch (e) { complete = false; console.log(`[modèles] ${p.name} : ${String(e.message).slice(0, 200)}`); }
+      if (catalogue.length) { models = catalogue; retenirModeles(p, models); }
     }
+    let noteApi = '';
     if (!catalogue.length && (p.apiKey || viaAccount)) {
-      try { const list = await apiModels(p, signal); if (list.length) models = list; }
-      catch (e) { console.log(`[modèles] ${p.name} : ${e.message.slice(0, 200)}`); if (p.apiKey) info += ' — liste des modèles non chargée : ' + e.message.slice(0, 120); }
+      try { const list = await apiModels(p, signal); if (list.length) { models = list; complete = true; retenirModeles(p, models); } }
+      catch (e) { complete = false; console.log(`[modèles] ${p.name} : ${e.message.slice(0, 200)}`); if (p.apiKey) noteApi = ' — liste des modèles non chargée : ' + e.message.slice(0, 120); }
     }
+    info = (await version) + noteApi;
+    if (panne) throw panne;
+    // Its own list did not come this time: the last known one is shown, and asked again soon.
+    if (!complete) { partielle = true; const connus = modelesConnus(p); if (connus.length) models = connus; }
     models.unshift({ id: '', label: 'Modèle par défaut' });
     // Codex on a linked machine: installed is not enough, it must be signed in to an account (or have a key).
     if (p.type === 'codex' && p.deviceId && !p.apiKey) {
@@ -1369,13 +1407,13 @@ async function probe(p) {
       if (compte === false) { const data = { models: decorate(p, models), info: codexPasConnecte(p), compte: false }; modelCache.set(p.id, { at: Date.now(), data }); return data; }
     }
   }
-  const data = { models: decorate(p, models), info };
+  const data = { models: decorate(p, models), info, ...(partielle ? { partielle } : {}) };
   modelCache.set(p.id, { at: Date.now(), data });
   return data;
 }
 function modelLabel(p, id) {
   if (!id) return 'Modèle par défaut';
-  const hit = modelCache.get(p.id), m = hit && hit.data.models.find(x => x.id === id);
+  const hit = modelCache.get(p.id), m = hit && hit.data ? hit.data.models.find(x => x.id === id) : modelesConnus(p).find(x => x.id === id && x.label);
   return m ? m.label : p.type === 'claude-code' ? claudeLabel(id) : id;
 }
 
@@ -3252,11 +3290,7 @@ R('GET', '/api/providers/:id/models', async c => {
   const p = any(db.providers, c);
   if (!canUse(c.user, p)) bad('Not found', 404);
   if (c.query.get('fresh')) modelCache.delete(p.id);
-  try { return { ok: true, ...(await probe(p)) }; }
-  catch (e) {
-    const fallback = CLI.has(p.type) ? decorate(p, [{ id: '', label: 'Modèle par défaut' }, ...manualModels(p)]) : [];
-    return { ok: false, models: fallback, info: e.name === 'TimeoutError' ? 'Pas de réponse (délai dépassé)' : (e.cause && e.cause.code ? `Injoignable (${e.cause.code})` : e.message) };
-  }
+  return listeModeles(p);
 });
 
 /* Appareils (admin) + points d'entrée de l'agent distant */
@@ -4329,8 +4363,10 @@ R('GET', '/api/conversations', c => {
   list = list.sort((a, b) => b.updatedAt - a.updatedAt).map(convView);
   // Followed by the page (`vu`: the version it has): the list only travels when something in it changed.
   if (q || !c.query.has('vu')) return list;
+  // The machines that are offline now, with every answer: the page never keeps the state it had when it was opened.
+  const eteintes = db.providers.filter(p => canUse(c.user, p) && !machineDe(p).machineOn).map(p => p.id);
   const v = crypto.createHash('sha256').update(JSON.stringify(list)).digest('base64url').slice(0, 22);
-  return c.query.get('vu') === v ? { v } : { v, convs: list };
+  return c.query.get('vu') === v ? { v, eteintes } : { v, eteintes, convs: list };
 });
 R('POST', '/api/conversations', c => {
   const conv = { id: newId(), userId: c.user.id, title: '', createdAt: Date.now(), updatedAt: Date.now(), projectId: ownProject(c, c.body.projectId), agentId: null, ...(c.body.design ? { design: true } : {}), ...(c.body.incognito ? { incognito: true } : {}) };
@@ -5031,9 +5067,7 @@ function demarrerTelegram() {
   }
   // The models of a connector, as buttons (index into a list kept with the link: model ids can exceed Telegram's 64 bytes).
   async function listerModeles(chat, r, lang, provider) {
-    let ids = [];
-    try { ids = ((await probe(provider)).models || []).map(m => m.id).filter(id => id && !/embed|bge|minilm|rerank/i.test(id)); }
-    catch { if (CLI.has(provider.type)) ids = manualModels(provider).map(m => m.id).filter(Boolean); }
+    let ids = (await listeModeles(provider)).models.map(m => m.id).filter(id => id && !/embed|bge|minilm|rerank/i.test(id));
     if (CLI.has(provider.type)) ids = ['', ...ids.filter(Boolean)];
     ids = [...new Set(ids)].slice(0, 16);
     if (ids.length < 2) return null;
@@ -5345,7 +5379,7 @@ const server = http.createServer(async (req, res) => {
       if (!device) bad('Invalid device token', 401);
       const revenu = !online(device);
       dev(device).seen = dev(device).vu = Date.now();
-      if (revenu) setImmediate(() => reprendre(device));
+      if (revenu) { for (const p of db.providers) if (p.deviceId === device.id) modelCache.delete(p.id); setImmediate(() => reprendre(device)); }
     } else {
       // Anti-CSRF : cookie SameSite=Strict, origine identique exigée, et refus de toute requête qu'un autre site a déclenchée.
       const origin = req.headers.origin, site = req.headers['sec-fetch-site'];

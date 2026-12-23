@@ -255,7 +255,8 @@ test('the list follows the latest message: a conversation goes back on top when 
   const liste = async (vu = '') => (await req('GET', '/api/conversations?vu=' + vu)).corps, premier = l => l.convs[0].id;
   const l1 = await liste();
   assert.equal(premier(l1), b.id);
-  assert.deepEqual(await liste(l1.v), { v: l1.v }, 'nothing changed: the list does not travel again');
+  const rien = await liste(l1.v);
+  assert.equal(rien.v, l1.v); assert.equal('convs' in rien, false, 'nothing changed: the list does not travel again');
   await req('POST', `/api/conversations/${a.id}/messages`, { content: 'en attente', providerId: prov.id });
   const l2 = await liste(l1.v);
   assert.notEqual(l2.v, l1.v); assert.equal(premier(l2), a.id, 'a message put in the queue moves it up too');

@@ -1475,12 +1475,19 @@ async function choisirIA(providerId, model, label) {
     if (pr) { if (S.cur) Object.assign(pr, { providerId, model }); else Object.assign(pr, await api('PATCH', '/api/projects/' + pr.id, { providerId, model })); }
   } catch (e) { toast(e.message); }
 }
+/* A list that did not come whole (machine offline, server restarting, network) is shown but never final: it is asked
+   again when the menu opens, when the machine comes back and every few seconds while a conversation needs it. The list
+   already on screen stays there meanwhile, and a failure never replaces a good one. */
+const listeSure = d => !!d && d.ok && !d.partielle && !d.perimee;
 async function loadModels(pid, fresh) {
-  if (S.models[pid] && !fresh) return S.models[pid];
-  S.models[pid] = { loading: true, models: [] };
+  const avant = S.models[pid];
+  if (avant && !fresh && (avant.loading || avant.relit || listeSure(avant) || (!avant.perimee && Date.now() - (avant.le || 0) < 20000))) return avant;
+  if (avant && avant.models.length) avant.relit = true; else S.models[pid] = { loading: true, models: [] };
   let data;
   try { data = await api('GET', `/api/providers/${pid}/models${fresh ? '?fresh=1' : ''}`); }
   catch (e) { data = { ok: false, models: [], info: e.message }; }
+  data.le = Date.now();
+  if (!data.ok && !data.connue && avant && avant.models.length > data.models.length) data = { ...data, models: avant.models, connue: true };
   S.models[pid] = data;
   if ($('#menu.show[data-kind=model]')) drawModelMenu();
   $$('[data-label]').forEach(x => { x.textContent = modelBtnLabel(); });
@@ -2176,6 +2183,8 @@ function listeModeles(p, k) {
         ...fams.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)).map(fam => { const fm = ms.filter(m => m.family === fam); return sub(null, h('span', {}, fam), h('div', { class: 'fly leaf' }, fm.map(leafItem)), ici && fm.some(m => m.id === k.model), 'f:' + p.id + ':' + fam); })];
     }
   }
+  // The last known list of a server that does not answer now: said under it (an offline machine is already said above the message field).
+  if (d && !d.ok && d.connue && d.models.length && p.machineOn !== false) rest.push(h('div', { class: 'wait' }, 'Injoignable : ' + d.info));
   return { noeuds: [avertir, auto, h('hr'), ...rest], familles };
 }
 function quotaVue(p) {
@@ -3611,7 +3620,7 @@ function renderMain() {
   const prev = $('#input'), draft = S.texteRepris !== undefined ? S.texteRepris : prev ? prev.value : S.texte || lireBrouillon(cleFil()); S.texteRepris = undefined; S.texte = '';
   const chatAvant = $('#chat'), hautAvant = chatAvant ? chatAvant.scrollTop : 0;
   const conv = S.cur && S.cur.conv, memeFil = !!(conv && chatAvant && S.filAffiche === conv.id), busy = !!S.live, k = pick(), prov = k && providerById(k.providerId), agent = currentAgent();
-  if (k && prov && !S.models[k.providerId]) loadModels(k.providerId);
+  if (k && prov && !listeSure(S.models[k.providerId])) loadModels(k.providerId);
   const input = h('textarea', { id: 'input', rows: 1, autocomplete: 'off', placeholder: prov ? (busy && S.live.head && S.live.head.attente ? 'Répondre à l’IA' : busy ? 'Écrire la suite (envoyée après la réponse)' : 'Demander à ' + iaNom(prov)) : 'Ajoute d’abord un connecteur', 'aria-label': 'Message', disabled: !prov, value: draft,
     oninput: e => { e.target.style.height = 'auto'; e.target.style.height = e.target.scrollHeight + 'px'; slashIdx = 0; slashUpdate(e.target); majEnvoi(); },
     onblur: () => setTimeout(() => { if (document.activeElement === $('#input')) return; const b = $('#slash'); if (b) b.classList.remove('show'); slashList = []; }, 120),
@@ -3791,8 +3800,28 @@ function navPeindre() {
 /* The list follows the latest message, sent or received: at once for the one sent here, every 4 s for the rest (another
    conversation, Telegram, a scheduled task, another device). The server only sends it again when it changed. */
 let convsV = '', convsN = 0, remontee = null;
+/* The state of the machines follows with the list: a machine back online (or gone) shows at once, without reloading the page. */
+function majMachines(eteintes) {
+  let change = false;
+  for (const p of S.providers || []) {
+    const on = !eteintes.includes(p.id); if ((p.machineOn !== false) === on) continue;
+    p.machineOn = on; change = true;
+    const d = (S.devices || []).find(x => x.id === p.deviceId); if (d) d.online = on;
+    if (on && S.models[p.id]) S.models[p.id].perimee = true;
+  }
+  const k = pick();
+  if (k && !listeSure(S.models[k.providerId])) loadModels(k.providerId);
+  if (!change) return;
+  if ($('#menu.show[data-kind=model]')) { iasDeLaMachine().filter(p => !p.aCreer).forEach(p => loadModels(p.id)); return drawModelMenu(); }
+  if (S.view !== 'chat' || $('#menu.show') || S.editQ) return;
+  const a = document.activeElement, ecrit = a && a.id === 'input' ? [a.selectionStart, a.selectionEnd] : null;
+  if (a && !ecrit && a.closest('#main') && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+  renderMain();
+  if (ecrit) { const i = $('#input'); if (i) { i.focus({ preventScroll: true }); i.setSelectionRange(...ecrit); } }
+}
 async function lireConvs() {
   const n = ++convsN, r = await api('GET', '/api/conversations?vu=' + convsV);
+  if (r.eteintes) majMachines(r.eteintes);
   if (n !== convsN || !r.convs) return false;   // a message left meanwhile, or nothing new
   convsV = r.v; S.convs = r.convs;
   // A message just sent may not have reached the server yet (files on their way): its conversation stays on top.
@@ -3929,7 +3958,7 @@ function onEvent(ev, id) {
   else if (ev.t === 'plan') { S.live.plan = ev.plan; paintLive(); }
   else if (ev.t === 'capture') { (S.live.captures = S.live.captures || []).push(ev.fichier); paintLive(); }
   else if (ev.t === 'vue') { const o = S.live.tools[ev.i]; if (o) o.img = ev.img; paintLive(); }
-  else if (ev.t === 'head') { const avant = !!(S.live.head && S.live.head.attente); S.live.head = ev.head; delete S.models[S.cur.conv.providerId]; if (avant !== !!ev.head.attente && S.view === 'chat') renderMain(); else paintLive(); }
+  else if (ev.t === 'head') { const avant = !!(S.live.head && S.live.head.attente); S.live.head = ev.head; { const d = S.models[S.cur.conv.providerId]; if (d) d.perimee = true; } if (avant !== !!ev.head.attente && S.view === 'chat') renderMain(); else paintLive(); }
   else if (ev.t === 'commands') { const p = providerById(ev.providerId); if (p) p.slash = ev.list; }
   else if (ev.t === 'delta') { S.live.text += ev.text; paintLive(); if (VX.ouvert && VX.suivi === id) vxFlux(S.live.text); }
   else if (ev.t === 'tool') { S.live.tools.push(ev.tool); paintLive(); if (ev.tool.name === 'Skills') skillsAJour(); }
