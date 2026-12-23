@@ -45,6 +45,13 @@ html:root[data-gamme="studio"] .mark>.find{display:grid}
 @media (min-width:761px) and (max-width:1100px){
   html:root:not([data-disposition="haut"],[data-disposition="bas"]) nav.rail .railcard.exit{padding:0;background:none;box-shadow:none}
   html:root:not([data-disposition="haut"],[data-disposition="bas"]) nav.rail .railcard.exit .work{display:none}
+  /* The menu is a column of icons at this width: it takes the width of one, and so do its name and the way back. */
+  html:root[data-gamme="studio"]:not([data-disposition="haut"],[data-disposition="bas"]){--rail:72px}
+  html:root[data-gamme="studio"]:not([data-disposition="haut"],[data-disposition="bas"]) nav.rail .mark{padding:2px 0 16px;justify-content:center}
+  html:root[data-gamme="studio"]:not([data-disposition="haut"],[data-disposition="bas"]) nav.rail .st-marque>span:last-child{display:none}
+  html:root:not([data-disposition="haut"],[data-disposition="bas"]) nav.rail .railcard.exit{display:flex;justify-content:center}
+  html:root:not([data-disposition="haut"],[data-disposition="bas"]) nav.rail .railcard.exit .btn{width:auto;padding:9px}
+  html:root:not([data-disposition="haut"],[data-disposition="bas"]) nav.rail .railcard.exit .btn span{display:none}
 }
 @media (max-width:760px){
   html:root:is([data-disposition="haut"],[data-disposition="bas"]) nav.rail .railcard.exit{display:block;margin:0 0 0 auto;padding:0;background:none;box-shadow:none}
