@@ -354,7 +354,8 @@ function fichiersDesCommandes(texte, commandes) {
   for (const [, p] of String(texte || '').matchAll(/`([^`\n]{1,400})`/g)) {
     const c = p.trim();
     if (out.includes(c) || !TYPES_FICHIER[path.extname(c).toLowerCase()] || !cheminRendable(c) || /\s/.test(c)) continue;
-    if (commandes.some(cmd => cmd.includes(c))) out.push(c);
+    // A rendered video or sound: the command often names it from its own folder (`cd film && ffmpeg … film.mp4`).
+    if (commandes.some(cmd => cmd.includes(c) || (estMedia(c) && cmd.includes(path.basename(c))))) out.push(c);
     if (out.length >= 5) break;
   }
   return out;
@@ -496,6 +497,20 @@ function messageUtilisateur(msgs, texte) {
     return dernier;
   }
   const m = { id: newId(), role: 'user', content: texte, ts: Date.now() }; msgs.push(m); return m;
+}
+/* What the user gets with an answer is the result, not the workshop. Source files (scripts, styles, data) come back
+   only when the answer names them, or when one is all it made; next to a finished video, sound or 3D file, nothing
+   else comes back unless named; an answer stopped halfway gives no source file. Finished media go first. */
+const estSource = p => /\.(m?js|cjs|jsx|tsx?|css|s[ac]ss|less|json|jsonl|ya?ml|toml|ini|conf|py|sh|bash|rb|go|rs|c|h|cc|cpp|hpp|java|kt|swift|php|sql|lua|glsl|frag|vert|map|lock|log)$/i.test(p) || !path.extname(p);
+function fichiersARendre(chemins, texte, arrete = false) {
+  const bons = chemins.filter(cheminRendable), media = bons.filter(estMedia), nomme = p => String(texte || '').includes(path.basename(p.replace(/\\/g, '/')));
+  const gardes = bons.filter(p => {
+    if (estMedia(p)) return true;
+    if (arrete && estSource(p)) return false;
+    if (media.length || estSource(p)) return nomme(p) || (!media.length && bons.length === 1);
+    return true;
+  });
+  return [...gardes.filter(estMedia), ...gardes.filter(p => !estMedia(p))].slice(0, FICHIERS_MAX);
 }
 async function recupererFichiers(provider, conv, chemins, cwd) {
   const out = [];
@@ -2319,7 +2334,7 @@ function noteOutils(conv, provider, { vocal = false } = {}) {
     const i = d.info || {};
     l.push(`- Where you run: ${provider.type === 'codex' ? 'Codex' : 'Claude Code'} on the user's linked machine « ${d.name} »${i.platform ? ` (${i.platform})` : ''}, through MuxAI. Your own CLI tools work there as usual: shell, reading and writing files, and web search or fetch if your CLI has them.`);
     l.push('- Files the user attaches are saved on that machine; the message gives their path ([Attached file: name, saved on this machine at path]). Open them with your file tools.');
-    l.push('- Files you create: write them with your file-writing tool (not a shell command) in your working folder: MuxAI attaches every file you write to your answer, so the user can open and download it. Never answer with a path on this machine alone: the user cannot open it.');
+    l.push('- Files you create: the user gets the finished result only (the video, the document, the page, the script they asked for), attached to your answer to open and download. Write it in your working folder; when a command makes it (a rendered video, an archive), write its full path in backticks in your answer, or it is not attached. Everything you make on the way (build scripts, sources, styles, data, drafts) goes in a hidden folder (such as .work/) and is not attached; name a source file in your answer only when the user should get it. Never answer with the path of a file MuxAI cannot attach.');
     l.push('- Images you look at while working (screenshots, renders you check) stay folded in your steps, where the user can open them, not in your answer. To show the user images, write only the few worth seeing (4 or 5 at most, or none) as files in your working folder; keep the images you make only to check your work in a hidden folder (such as .work/).');
     const mc = mcpsActifs(provider, conv);
     if (mc.length) l.push(`- Connectors (MCP tools) enabled in this conversation: ${mc.map(m => m.name).join(', ')}. Call them as tools.`);
@@ -2435,7 +2450,7 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
       const f = stockerFichier(conv.id, (base || `capture-${run.captures.length + 1}`) + ext, data);
       f.capture = true; run.octetsVus += data.length; run.vues.set(empreinte, f); run.captures.push(f); emit({ t: 'capture', fichier: f }); lier(f);
     },
-    onFile: p => { p = String(p || '').slice(0, 1000); if (p && !run.files.includes(p) && run.files.length < FICHIERS_MAX) run.files.push(p); },
+    onFile: p => { p = String(p || '').slice(0, 1000); if (p && !run.files.includes(p) && run.files.length < 300) run.files.push(p); },
     onCommande: cmd => { if (typeof cmd === 'string' && run.commandes.length < 200) run.commandes.push(cmd.slice(0, 4000)); },
   };
   (async () => {
@@ -2464,7 +2479,8 @@ function startRun(conv, msgs, agent, provider, model, regenerate, reprise = fals
     const pagesCmd = conv.design && !run.files.some(f => /(^|[\\/])design(-[a-z0-9]+)?\.html$/i.test(f)) ? pagesDesCommandes(run.commandes) : [];
     for (const p of pagesCmd) job.onFile(p);
     // What the agent wrote comes back with the answer: kept with the conversation, downloadable, sent to Telegram as a link.
-    if (run.files.length && db.convs.includes(conv)) { try { let f = await recupererFichiers(provider, conv, run.files, job.cwd); if (pagesCmd.length) f = sansPageInchangee(conv, f); if (f.length) message.files = f; } catch (e) { console.log('[fichiers]', e.message); } }
+    const rendus = fichiersARendre(run.files, run.text, !!error || ac.signal.aborted);
+    if (rendus.length && db.convs.includes(conv)) { try { let f = await recupererFichiers(provider, conv, rendus, job.cwd); if (pagesCmd.length) f = sansPageInchangee(conv, f); if (f.length) message.files = f; } catch (e) { console.log('[fichiers]', e.message); } }
     // The images it looked at stay with the answer, before the files it wrote (the same image written then read: once).
     if (run.captures.length) {
       const cle = f => f.name + ':' + f.size, ecrites = new Map((message.files || []).filter(f => IMAGE_SURE.has(f.type)).map(f => [cle(f), f.id]));

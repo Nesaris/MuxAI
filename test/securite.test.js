@@ -464,6 +464,45 @@ console.log(JSON.stringify({ type: 'result', result: t, session_id: 's1' }));
   assert.equal((await req(s, 'GET', `/api/conversations/${conv.id}/fichiers/${rep.files[0].id}`, { cookie: a })).texte, '<h1>Kestrel</h1>');
 });
 
+test('a reply gives the finished result, not its working files', async () => {
+  const s = await lancer(); const a = await admin(s);
+  const poste = fs.mkdtempSync(path.join(os.tmpdir(), 'muxai-poste-')), faux = path.join(poste, 'faux-claude.js');
+  fs.writeFileSync(faux, `#!${process.execPath}
+const fs = require('fs'), path = require('path');
+const entree = fs.readFileSync(0, 'utf8') + process.argv.join(' ');
+const dire = o => console.log(JSON.stringify(o)), outil = (name, input) => dire({ type: 'assistant', message: { content: [{ type: 'tool_use', name, input }] } });
+const fin = t => { dire({ type: 'assistant', message: { content: [{ type: 'text', text: t }] } }); dire({ type: 'result', result: t, session_id: 's1' }); };
+if (/Conversation title|<conversation>/.test(entree)) { fin('Titre'); process.exit(0); }
+const w = n => { const p = path.join(process.cwd(), n); fs.writeFileSync(p, n); outil('Write', { file_path: p }); };
+if (entree.includes('ONE-SCRIPT')) { w('backup.sh'); fin('Done.'); }
+else if (entree.includes('NAMED')) { w('a.js'); w('b.js'); w('report.md'); fin('Use a.js.'); }
+else {
+  for (let i = 0; i < 12; i++) w('part' + i + '.js');
+  w('ui.css'); w('index.html');
+  if (entree.includes('HALFWAY')) { setInterval(() => {}, 1000); }
+  else { const v = path.join(process.cwd(), 'film.mp4'); fs.writeFileSync(v, 'video'); outil('Bash', { command: 'cd film && ffmpeg -i in.mov film.mp4' }); fin('The video: \`' + v + '\`.'); }
+}
+`, { mode: 0o755 });
+  const d = (await req(s, 'POST', '/api/devices', { cookie: a, corps: { name: 'Poste' } })).json, travail = path.join(poste, 'travail'); fs.mkdirSync(travail);
+  lances.push(spawn(process.execPath, [path.join(racine, 'agent', 'muxai-agent.js'), '--server', 'http://127.0.0.1:' + s.port, '--token', d.token, '--dir', travail, '--allow', 'faux-claude.js'], { stdio: 'ignore', env: { ...process.env, HOME: poste } }));
+  for (let i = 0; i < 80 && !(await req(s, 'GET', '/api/devices', { cookie: a })).json.find(x => x.id === d.id && x.online); i++) await new Promise(r => setTimeout(r, 100));
+  const p = (await req(s, 'POST', '/api/providers', { cookie: a, corps: { type: 'claude-code', name: 'Faux', command: faux, deviceId: d.id } })).json;
+  const noms = async (content, arreter) => {
+    const conv = (await req(s, 'POST', '/api/conversations', { cookie: a, corps: {} })).json;
+    const envoi = req(s, 'POST', `/api/conversations/${conv.id}/messages`, { cookie: a, corps: { content, providerId: p.id, model: '' } });
+    if (arreter) { for (let i = 0; i < 80 && !fs.existsSync(path.join(travail, 'index.html')); i++) await new Promise(r => setTimeout(r, 100)); await new Promise(r => setTimeout(r, 700)); await req(s, 'POST', `/api/conversations/${conv.id}/stop`, { cookie: a }); }
+    await envoi; let rep = null;
+    for (let i = 0; i < 100 && !rep; i++) { await new Promise(r => setTimeout(r, 100)); rep = (await req(s, 'GET', `/api/conversations/${conv.id}`, { cookie: a })).json.messages.find(m => m.role === 'assistant'); }
+    return { noms: (rep.files || []).map(f => f.name), rep };
+  };
+  const h = await noms('HALFWAY', true);
+  assert.equal(h.rep.stopped, true); assert.ok(h.rep.tools.length >= 14, 'the files were written before the stop');
+  assert.deepEqual(h.noms, ['index.html'], 'stopped halfway: no source file');
+  assert.deepEqual((await noms('a video')).noms, ['film.mp4'], 'the video alone, even after more files than an answer can carry');
+  assert.deepEqual((await noms('ONE-SCRIPT')).noms, ['backup.sh'], 'the script that was asked for');
+  assert.deepEqual((await noms('NAMED')).noms, ['a.js', 'report.md'], 'the source the answer names, and the document');
+});
+
 test('design : une page faite par une commande devient la nouvelle version, une page inchangée n’en fait pas une', async () => {
   const s = await lancer(); const a = await admin(s);
   const poste = fs.mkdtempSync(path.join(os.tmpdir(), 'muxai-poste-'));
