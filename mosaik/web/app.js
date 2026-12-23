@@ -21,7 +21,7 @@ const api = new Api({ surDeconnexion: () => parent.location.reload() });
 const account = await api.get('/api/me'), admin = false, editor = true;
 const updates = null;
 
-const S = { version: '', me: { id: account.id, name: account.identifiant, role: account.role }, canvases: [], projects: [], agents: [], ais: [], hub: false, busy: new Map() };
+const S = { version: '', me: { id: account.id, name: account.identifiant, role: account.role }, canvases: [], projects: [], agents: [], ais: [], limits: [], hub: false, busy: new Map() };
 let tabs = store.get('tabs', []), open = null, route = { page: '', id: null }, ready = false;
 const canvasOf = id => S.canvases.find(c => c.id === id);
 
@@ -290,6 +290,7 @@ function live() {
   on('layout', d => { if (d.page !== PAGE && open?.canvas.id === d.canvas) open.board.remote(d.windows); }); on('link', d => { if (open?.canvas.id === d.canvas) open.board.link(d.link); }); on('link-gone', d => { if (open?.canvas.id === d.canvas) open.board.unlink(d.link); });
   on('message', here((w, d) => w.view.message?.(d.message))); on('messages-gone', here((w, d) => w.view.gone?.(d))); on('delta', here((w, d) => w.view.delta?.(d))); on('writing', here((w, d) => w.view.progress?.(d.size, d.rev)));
   on('team', here((w, d) => { w.data.team = d.team; w.crew = d.crew; w.todo = d.todo; w.view.crewed?.(); }));
+  on('limits', d => { S.limits = d.limits; if (open) for (const w of open.board.items.values()) if (w.kind === 'discussion') w.view.crewed?.(); });
   on('busy', d => { d.busy ? S.busy.set(d.window, d.canvas) : S.busy.delete(d.window); const w = open?.board.items.get(d.window); if (w) { w.busy = d.busy; w.view.busy(); open.board.busy(w.id, d.busy); } rail(); top(); });
   addEventListener('pagehide', () => es.close(), { once: true }); addEventListener('pageshow', e => { if (e.persisted) location.reload(); }, { once: true });
 }

@@ -1,11 +1,13 @@
 // One reply, streamed, from any supported API: Ollama (also the Hub's gateway),
 // OpenAI-compatible services and Anthropic. Every adapter is an async generator
 // of { text } pieces and one { usage: { in, out } }. No tools, no file access.
+import { limitOf, quotaOf } from '../limits.js';
+
 const IDLE_MS = 120_000;
 const FIRST_MS = 300_000;            // a local model may have to load first
 
 export class AiError extends Error {
-  constructor(message, { status = 0, retry = false } = {}) { super(message); this.status = status; this.retry = retry; }
+  constructor(message, { status = 0, retry = false, after = '' } = {}) { super(message); this.status = status; this.retry = retry; this.after = after; }
 }
 
 export const KINDS = {
@@ -34,7 +36,7 @@ async function failure(r, p) {
   if (p.key) m = m.replaceAll(p.key, '•••');
   m = m.replace(/\b(sk|key|xai|gsk)-[\w*-]{8,}/gi, '•••').replace(/\s+/g, ' ').slice(0, 300);
   const known = { 401: 'The AI refused the key.', 403: 'The AI refused the request.', 404: 'Unknown model or address.', 429: 'The AI is receiving too many requests, or its quota is used up.', 413: 'The conversation is too long for this AI.' }[r.status];
-  return new AiError([known || `The AI answered with an error (${r.status}).`, m].filter(Boolean).join(' '), { status: r.status });
+  return new AiError([known || `The AI answered with an error (${r.status}).`, m].filter(Boolean).join(' '), { status: r.status, after: r.headers.get('retry-after') || '' });
 }
 
 // fetch with an idle timer: a reply can be long, a silent one cannot.
@@ -54,6 +56,7 @@ async function send(p, path, body, watch) {
   try { r = await fetch(p.url.replace(/\/+$/, '') + path, { method: 'POST', headers: headers(p), body: JSON.stringify(body), signal: watch.ac.signal, redirect: 'error' }); }
   catch (e) { throw translate(e, watch); }
   if (!r.ok) throw await failure(r, p);
+  watch.quota = quotaOf(r.headers);
   return r;
 }
 function translate(e, watch) {
@@ -140,10 +143,17 @@ async function* anthropic(p, { model, system, messages }, watch) {
 
 const ADAPTERS = { ollama, openai, anthropic };
 
-/** provider: { api, url, key } — request: { model, system, messages, contextTokens, signal } */
+/** provider: { api, url, key } — request: { model, system, messages, contextTokens, signal }. Ends with { quota } when the AI told what is left. */
 export async function* reply(provider, request) {
   const watch = new Watch(request.signal, request.first, request.idle);
-  try { yield* ADAPTERS[provider.api](provider, request, watch); } finally { watch.end(); watch.ac.abort(); }
+  try {
+    yield* ADAPTERS[provider.api](provider, request, watch);
+    if (watch.quota) yield { quota: watch.quota };
+  } catch (e) {
+    // A limit of the AI: said with the time it ends, so that another one can take over.
+    if (e instanceof AiError && !e.stopped) e.limit = limitOf(e);
+    throw e;
+  } finally { watch.end(); watch.ac.abort(); }
 }
 
 /** The models a connector offers, to fill the list in the interface. */

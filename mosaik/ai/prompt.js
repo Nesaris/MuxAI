@@ -1,6 +1,6 @@
 // What an AI is told: where it is, how to open a window on the canvas, what the
 // windows linked to it contain, and the conversation from its own side.
-import { AGENT_MARKER, LEAD_MARKER, MARKER, MISSED_MARKER, unquote } from './blocks.js';
+import { AGENT_MARKER, LEAD_MARKER, MARKER, MISSED_MARKER, RELAY_MARKER, unquote } from './blocks.js';
 
 const REFERENCE_MAX = 24_000;     // characters per linked window
 const TRANSCRIPT_MAX = 12_000;
@@ -40,6 +40,7 @@ const fenceFor = s => '`'.repeat(Math.max(3, ...(s.match(/`{3,}/g) || []).map(x 
 export const people = (content, names = new Map()) => content
   .replace(AGENT_MARKER, (_, id, text) => { const body = unquote(text.trim()), f = fenceFor(body); return `${f}agent "${names.get(id) || 'Agent'}"\n${body}\n${f}`; })
   .replace(LEAD_MARKER, (_, id) => `Lead: ${names.get(id) || '?'}`)
+  .replace(RELAY_MARKER, '')
   .replace(MISSED_MARKER, (_, n) => +n ? `[${n} of these changes ${+n === 1 ? 'was' : 'were'} not applied: the lines to replace are not in the window as written]` : '[These changes were not applied: no window with this title]');
 
 /**

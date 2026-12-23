@@ -2,11 +2,12 @@
 // window, group discussions, and the windows the AIs open as they write.
 import { EventEmitter } from 'node:events';
 import { ErreurHttp } from './core/index.js';
-import { Blocks, agentMarker, marker, missedMarker, quote, titleOf } from './ai/blocks.js';
+import { Blocks, agentMarker, marker, missedMarker, quote, relayMarker, titleOf } from './ai/blocks.js';
 import { Patch } from './ai/patch.js';
 import { build, people } from './ai/prompt.js';
 import { reply } from './ai/stream.js';
 import { SIZES, isGuide } from './canvas.js';
+import { Limits } from './limits.js';
 import { Team } from './team.js';
 
 const DELTA_MS = 45, SAVE_MS = 2000;
@@ -20,6 +21,7 @@ export class Runs {
     this.active = new Map();          // window id → { ac, canvas, done }
     this.running = 0; this.queue = [];
     this.live = new Map();            // version id → { text, emitter, done } while it is being written
+    this.limits = new Limits({ changed: limits => events.all('limits', { limits }) });
   }
   busy(win) { return this.active.has(win); }
   get count() { return this.active.size; }
@@ -87,7 +89,7 @@ export class Runs {
   async target(m, w) {
     const agent = m.agent ? this.agents.get(m.agent) : null;
     const t = await this.ais.resolve(agent?.ai || m.ai, agent?.model || m.model);
-    return { ...t, instructions: agent?.instructions || m.brief || '', name: m.name || agent?.name || t.name };
+    return { ...t, ref: agent?.ai || m.ai, ai: t.name, instructions: agent?.instructions || m.brief || '', name: m.name || agent?.name || t.name };
   }
 
   reserve(w) {
@@ -153,7 +155,8 @@ export class Runs {
 
   // ---- one reply ----
   // team, see, delegate: for the members of a team (team.js). finish: last touch to the text.
-  async answer(w, m, turn, signal, { until, task = '', conclusion = false, team = '', see = null, delegate = null, finish = null } = {}) {
+  // relay: gives the AI that writes instead of one at its limit, the ones already tried left out.
+  async answer(w, m, turn, signal, { until, task = '', conclusion = false, team = '', see = null, delegate = null, finish = null, relay = null } = {}) {
     const c = this.canvases, canvas = w.canvas;
     let t = m.target, unavailable = null;
     if (!t) try { t = await this.target(m, w); } catch (e) { unavailable = e; t = { name: m.name, label: m.model, instructions: '' }; }
@@ -162,7 +165,7 @@ export class Runs {
     this.events.canvas(canvas, 'message', { message });
     const started = Date.now();
     let content = '', sent = 0, saved = 0, usage = null, timer = null, slot = false, total = 0;
-    const blocks = new Blocks({ agents: !!delegate });
+    let blocks = new Blocks({ agents: !!delegate });
     let given = null;                   // the task being written for an agent
     let current = null, opened = 0;     // the window being written
 
@@ -208,29 +211,56 @@ export class Runs {
       }
     };
 
+    // Another AI of the team takes the reply over, from its start: what was written is set aside.
+    const tried = new Set(); let handed = '';
+    const pass = () => {
+      if (!relay || !t.ref) return false;
+      tried.add(t.ref);
+      const next = relay(tried);
+      if (!next) return false;
+      if (current) close('stopped');
+      given = null; delegate?.reset?.();
+      handed = relayMarker(t.ai || t.label, next.ai || next.label, this.limits.blocked(t.ref));
+      t = { ...next, name: t.name, instructions: t.instructions };     // the same member, written by another AI
+      blocks = new Blocks({ agents: !!delegate }); total = 0; usage = null; opened = 0;
+      content = handed + '\n'; sent = content.length;
+      message.model = conclusion ? `${t.label} · conclusion` : t.label; message.content = content;
+      c.q('UPDATE messages SET model = ? WHERE id = ?').run(message.model, message.id);
+      c.writeMessage(message.id, content, { state: message.state });
+      this.events.canvas(canvas, 'message', { message });
+      return true;
+    };
+
     let state = 'done', error = null;
-    try {
+    for (;;) try {
       if (unavailable) throw unavailable;
-      await this.slot(signal); slot = true;
+      if (this.limits.blocked(t.ref) && !tried.has(t.ref)) pass();
+      if (!slot) { await this.slot(signal); slot = true; }
       message.state = 'running';
-      c.writeMessage(message.id, '', { state: 'running' });
+      c.writeMessage(message.id, content, { state: 'running' });
       this.events.canvas(canvas, 'message', { message });
       const request = build({ kind: w.kind, me: { id: m.id, name: t.name, instructions: t.instructions }, others: (w.data.members || []).filter(x => x.id !== m.id).map(x => x.name), history, refs, windows, versionText: id => c.version(id)?.content, family: t.family, task, team, names: this.names(w) });
       if (t.viaHub && t.family !== 'local') delete request.contextTokens;
       for await (const e of this.stream(t.provider, { ...request, model: t.model, signal })) {
         if (e.usage) { usage = e.usage; continue; }
+        if (e.quota) { this.limits.note(t.ref, t.ai, e.quota); continue; }
         total += e.text.length;
         if (total > REPLY_MAX) throw new Error('The reply is too long.');
         apply(blocks.feed(e.text)); later();
       }
       if (!total) throw new Error('The AI returned an empty reply.');
       apply(blocks.end());
+      this.limits.clear(t.ref);
+      break;
     } catch (e) {
       if (signal.aborted || e.stopped) state = 'stopped';
-      else { state = 'error'; error = String(e.message || 'Error').slice(0, 500); this.log?.warn?.(`[ai] ${t.name}: ${error}`); }
-    } finally {
-      if (slot) this.release();
+      else {
+        if (e.limit) { this.limits.note(t.ref, t.ai, e.limit); if (pass()) continue; }
+        state = 'error'; error = String(e.message || 'Error').slice(0, 500); this.log?.warn?.(`[ai] ${t.name}: ${error}`);
+      }
+      break;
     }
+    if (slot) this.release();
     const windowWas = current;
     apply(blocks.end().filter(e => !e.close && !e.agentEnd));
     if (given?.text.trim()) line(quote(given.text));

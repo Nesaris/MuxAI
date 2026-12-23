@@ -46,7 +46,7 @@ export function createApi({ socle, cfg, canvases, ais, agents, runs, events }) {
     const s = viewer(ctx);
     return { version: VERSION, me: { id: s.compte, name: s.compteLigne.identifiant, role: s.compteLigne.role },
       canvases: canvases.list(s), projects: canvases.projects(s), agents: agents.list(s.compte), ais: await ais.list(),
-      hub: !!cfg.hubAi, busy: [...runs.active].filter(([, x]) => canvases.right(s, canvasOf(x.canvas))).map(([window, x]) => ({ window, canvas: x.canvas })) };
+      hub: !!cfg.hubAi, limits: runs.limits.view(), busy: [...runs.active].filter(([, x]) => canvases.right(s, canvasOf(x.canvas))).map(([window, x]) => ({ window, canvas: x.canvas })) };
   });
   r.get('/api/events', ctx => { events.open(ctx, viewer(ctx)); });
   r.get('/api/ais', async ctx => { viewer(ctx); return { ais: await ais.list(ctx.q.refresh === '1') }; }, { query: { refresh: { type: 'chaine', parmi: ['1'] } } });
@@ -250,7 +250,7 @@ export function createApi({ socle, cfg, canvases, ais, agents, runs, events }) {
     const s = editor(ctx), b = await body(ctx, { member: id() }), w = teamOf(ctx, s);
     if (b.member && !w.data.members?.some(m => m.id === b.member)) throw new ErreurHttp(404, 'Participant not found.');
     const was = w.data.team;
-    canvases.setTeam(w.id, b.member ? { lead: b.member, used: [...(was?.used || []), ...(was?.lead && was.lead !== b.member ? [was.lead] : [])].filter((x, i, all) => x !== b.member && all.indexOf(x) === i) } : null);
+    canvases.setTeam(w.id, b.member ? { lead: b.member, by: 'user', used: [...(was?.used || []), ...(was?.lead && was.lead !== b.member ? [was.lead] : [])].filter((x, i, all) => x !== b.member && all.indexOf(x) === i) } : null);
     return teamChanged(w);
   });
   r.patch('/api/windows/:id/team/:agent', async ctx => { const s = editor(ctx), b = await body(ctx, { ai: ref(true), model: model(true) }), w = teamOf(ctx, s); if (!canvases.setCrew(w.id, ctx.params.agent, b)) throw new ErreurHttp(404, 'Agent not found.'); return teamChanged(w); });

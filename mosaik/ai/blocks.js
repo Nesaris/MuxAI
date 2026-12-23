@@ -156,6 +156,10 @@ export const unquote = s => s.replace(/^> ?/gm, '').trim();
 export const leadMarker = id => `[[lead:${id}]]`;
 export const LEAD_MARKER = /\[\[lead:([\w-]{12})\]\]/g;
 // Changes an AI wrote that found nothing to replace; 0: the window itself was not found.
+// Another AI wrote in place of one at its limit: [[relay:until:From>To]], until in seconds, 0 when unknown.
+const plainName = s => String(s || '').replace(/[\[\]>:\n]/g, ' ').trim().slice(0, 60);
+export const relayMarker = (from, to, until = 0) => `[[relay:${Math.floor(until / 1000)}:${plainName(from)}>${plainName(to)}]]`;
+export const RELAY_MARKER = /\[\[relay:(\d{1,12}):([^\]>]{0,60})>([^\]>]{0,60})\]\]/g;
 export const missedMarker = n => `[[missed:${n}]]`;
 export const MISSED_MARKER = /\[\[missed:(\d{1,3})\]\]/g;
 export const LEAD_LINE = /^[\s>*_#-]*lead[\s*_]*[:：][\s*_"“«]*([^\n]+?)[\s*_"”».]*$/im;

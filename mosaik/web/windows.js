@@ -6,7 +6,8 @@ import { markdown } from './markdown.js';
 import { t } from './i18n.js';
 
 const MARK = /^\[\[window:([\w-]{12}):([\w-]{12})\]\]$/;
-const ORDER = /^\[\[agent:([\w-]{12})\]\]$/, VOTE = /^\[\[lead:([\w-]{12})\]\]$/, MISSED = /^\[\[missed:(\d{1,3})\]\]$/;
+const ORDER = /^\[\[agent:([\w-]{12})\]\]$/, VOTE = /^\[\[lead:([\w-]{12})\]\]$/, MISSED = /^\[\[missed:(\d{1,3})\]\]$/, RELAY = /^\[\[relay:(\d{1,12}):([^\]>]*)>([^\]>]*)\]\]$/;
+const clock = ms => new Date(ms).toLocaleString([], ms - Date.now() > 72_000_000 ? { weekday: 'short', hour: '2-digit', minute: '2-digit' } : { hour: '2-digit', minute: '2-digit' });
 const short = m => String(m || '').split('/').pop();
 /** A note the linked AIs follow: written by a person, unless it was set otherwise. */
 export const isGuide = w => w.kind === 'note' && (w.data.guide ?? !w.data.from);
@@ -70,6 +71,8 @@ class Chat extends View {
   }
   destroy() { if (this.input.value.trim()) this.ctx.drafts.set(this.w.id, this.input.value); }
   aiOf(ref) { return this.ctx.state.ais.find(a => a.ref === ref); }
+  /** The time until which this AI is at its limit, or 0. */
+  held(ref) { const l = (this.ctx.state.limits || []).find(x => x.ai === ref); return l && l.until > Date.now() ? l.until : 0; }
   sign() { const d = this.w.data; return !this.group && d.ai ? [this.aiOf(d.ai), d.model] : null; }
   agent() { return this.ctx.state.agents.find(a => a.id === this.w.data.agent); }
   name() { return this.agent()?.name || this.ctx.state.ais.find(a => a.ref === this.w.data.ai)?.name || (this.w.data.ai ? t('AI unavailable') : ''); }
@@ -110,7 +113,7 @@ class Chat extends View {
   pick() { aiMenu(this.chipB, this.ctx, { current: this.w.data, onPick: x => this.ctx.patch(this.w.id, { data: { ai: x.ai, model: x.model, agent: x.agent, ...(x.color !== undefined ? { color: x.color } : {}) }, ...(this.w.title === this.name() ? { title: x.name } : {}) }) }); }
   modes() {
     const d = this.w.data, set = data => this.ctx.patch(this.w.id, { data }), mode = d.mode || 'together';
-    const lead = d.team?.lead, last = this.team ? [{ title: t('Led by') }, { label: t('Whoever they choose'), on: !lead, act: () => this.setLead(null) }, ...this.list().map(m => ({ label: m.name, color: m.color, on: lead === m.id, act: () => this.setLead(m.id) }))]
+    const lead = d.team?.lead, pinned = d.team?.by === 'user' && lead, last = this.team ? [{ title: t('Led by') }, { label: t('Whoever they choose'), note: lead && !pinned ? this.who(lead)?.name : undefined, on: !pinned, act: () => this.setLead(null) }, ...this.list().map(m => ({ label: m.name, color: m.color, on: pinned === m.id, act: () => this.setLead(m.id) }))]
       : [{ title: t('Conclusion written by') }, { label: t('Nobody'), on: !d.synthesis, act: () => set({ synthesis: '' }) }, ...this.list().map(m => ({ label: m.name, color: m.color, on: d.synthesis === m.id, act: () => set({ synthesis: m.id }) }))];
     menu(this.chipB, [{ title: t('How they answer') }, { label: t('As a team'), note: t('a lead, agents, one result'), on: mode === 'team', act: () => set({ mode: 'team' }) }, { label: t('Together'), note: t('at the same time'), on: mode === 'together', act: () => set({ mode: 'together' }) }, { label: t('In turn'), note: t('each reads the others'), on: mode === 'inturn', act: () => set({ mode: 'inturn' }) },
       ...[2, 3, 4].map(n => ({ label: t('Debate, {n} rounds', { n }), on: mode === 'debate' && (d.rounds || 2) === n, act: () => set({ mode: 'debate', rounds: n }) })), ...last]);
@@ -144,10 +147,10 @@ class Chat extends View {
   tree() {
     if (!this.team) return; const { lead } = this, said = { working: t('writing…'), queued: t('waiting'), done: t('done'), error: t('failed'), stopped: t('Stopped') };
     const mark = s => s === 'working' ? h('i', { class: 'live' }) : s === 'queued' ? dot(0) : s === 'done' ? icon('verifie', 13) : s === 'error' ? icon('alerte', 13) : null;
-    const node = m => { const s = this.state(m.id), kids = this.under(m.id), top = m === lead, note = top ? t('Leads the team') : firstLine(m.brief) || short(m.model); const mk = mark(s); if (s === 'queued') mk.className = 'dot none';
-      return h('li', {}, h('button', { class: `node ${s}${top ? ' chief' : ''}${this.only === m.id ? ' on' : ''}`, type: 'button', title: [m.name, short(m.model), m.brief].filter(Boolean).join('\n').slice(0, 600), onclick: e => this.nodeMenu(e.currentTarget, m) }, face(m.color, this.aiOf(m.ai), m.model, 16), h('span', {}, h('b', { text: m.name }), h('small', { text: note })), said[s] ? h('em', { role: 'img', 'aria-label': said[s], title: said[s] }, mk) : null), kids.length ? h('ul', {}, kids.map(node)) : null); };
+    const node = m => { const s = this.state(m.id), kids = this.under(m.id), top = m === lead, held = this.held(m.ai), note = held ? t('At its limit until {time}', { time: clock(held) }) : top ? t('Leads the team') : firstLine(m.brief) || short(m.model); const mk = mark(s); if (s === 'queued') mk.className = 'dot none';
+      return h('li', {}, h('button', { class: `node ${s}${held ? ' held' : ''}${top ? ' chief' : ''}${this.only === m.id ? ' on' : ''}`, type: 'button', title: [m.name, short(m.model), m.brief].filter(Boolean).join('\n').slice(0, 600), onclick: e => this.nodeMenu(e.currentTarget, m) }, face(m.color, this.aiOf(m.ai), m.model, 16), h('span', {}, h('b', { text: m.name }), h('small', { text: note })), said[s] ? h('em', { role: 'img', 'aria-label': said[s], title: said[s] }, mk) : null), kids.length ? h('ul', {}, kids.map(node)) : null); };
     const used = new Set([lead?.id, ...(this.w.data.team?.used || [])]), rest = this.list().filter(m => !lead || !used.has(m.id)), n = this.crew.length;
-    const chip = m => h('button', { class: 'member' + (this.only === m.id ? ' on' : ''), type: 'button', title: `${m.name} · ${short(m.model)}`, onclick: e => this.nodeMenu(e.currentTarget, m) }, face(m.color, this.aiOf(m.ai), m.model, 14), h('span', { text: m.name }));
+    const chip = m => h('button', { class: 'member' + (this.only === m.id ? ' on' : '') + (this.held(m.ai) ? ' held' : ''), type: 'button', title: [`${m.name} · ${short(m.model)}`, this.held(m.ai) ? t('At its limit until {time}', { time: clock(this.held(m.ai)) }) : ''].filter(Boolean).join('\n'), onclick: e => this.nodeMenu(e.currentTarget, m) }, face(m.color, this.aiOf(m.ai), m.model, 14), h('span', { text: m.name }));
     const keep = this.side.scrollTop; this.side.classList.toggle('shut', !this.unfolded);
     this.side.replaceChildren(h('button', { class: 'crewbar', type: 'button', 'aria-expanded': String(!!this.unfolded), onclick: () => { this.unfolded = !this.unfolded; this.tree(); this.bottom(); } }, icon('team', 14), h('b', { text: t('Team') }), h('span', { class: 'faces' }, [lead, ...this.crew].filter(Boolean).slice(0, 7).map(m => face(m.color, this.aiOf(m.ai), m.model, 14))), icon('down', 13)),
       h('div', { class: 'crewin' }, lead ? h('ul', { class: 'tree' }, node(lead)) : h('p', { class: 'crewnote', text: t('With the first goal, they choose who leads. The hierarchy then builds itself here.') }),
@@ -163,7 +166,7 @@ class Chat extends View {
   nodeMenu(b, m) {
     const mine = this.crew.includes(m), { busy } = this.w, url = `/api/windows/${this.w.id}/team/${m.id}`, spoke = [...this.rows.values()].some(r => r.m.member === m.id), lead = this.lead?.id === m.id;
     menu(b, [{ title: `${this.aiOf(m.ai)?.name || t('AI unavailable')} · ${short(m.model)}` }, { icon: 'chat', label: t('See its work'), off: !spoke, act: () => this.reveal(m.id) }, ...(!this.edit ? [] : [this.only === m.id ? { icon: 'team', label: t('Ask the whole team'), act: () => this.everybody() } : { icon: 'at', label: t('Ask only {name}', { name: m.name }), act: () => { this.only = m.id; this.sync(); this.focus(); } },
-      mine ? undefined : lead ? { icon: 'retry', label: t('Let them choose the lead again'), off: busy, act: () => this.setLead(null) } : { icon: 'team', label: t('Make {name} the lead', { name: m.name }), off: busy, act: () => this.setLead(m.id) },
+      mine ? undefined : lead && this.w.data.team?.by === 'user' ? { icon: 'retry', label: t('Let them choose the lead again'), off: busy, act: () => this.setLead(null) } : { icon: 'team', label: t('Make {name} the lead', { name: m.name }), off: busy, act: () => this.setLead(m.id) },
       { icon: 'ai', label: t('Change the AI'), off: busy, act: () => setTimeout(() => mine ? aiMenu(b, this.ctx, { current: m, agents: false, onPick: x => this.setTeam(() => this.ctx.api.patch(url, { ai: x.ai, model: x.model })) }) : this.changeAi(b, m)) },
       mine ? { icon: 'agent', label: t('Keep in Agents'), act: async () => { if (await attempt(() => this.ctx.api.post('/api/agents', { name: m.name, color: m.color, ai: m.ai, model: m.model, instructions: m.brief, shared: false }))) say(t('Saved in Agents.')); } } : undefined,
       null, { icon: 'croix', label: t('Remove from the team'), off: busy, danger: true, act: () => mine ? this.setTeam(() => this.ctx.api.del(url)) : this.dropMember(m) }])]);
@@ -184,7 +187,7 @@ class Chat extends View {
   }
   text() { return `# ${this.w.title}\n\n` + [...this.rows.values()].map(r => r.m).filter(m => m.content).map(m => `**${m.name}**\n\n${this.plain(m.content)}`).join('\n\n---\n\n') + '\n'; }
   /** Without the markers: a window leaves nothing, an agent and a vote their name. */
-  plain(s) { const n = id => this.who(id)?.name || t('Agent'); return s.replace(/\[\[(window|missed):[^\]]+\]\]\n?/g, '').replace(/\[\[agent:([^\]]+)\]\]/g, (_, id) => `**${n(id)}**`).replace(/\[\[lead:([^\]]+)\]\]/g, (_, id) => t('Votes for {name}', { name: n(id) })).trim(); }
+  plain(s) { const n = id => this.who(id)?.name || t('Agent'); return s.replace(/\[\[(window|missed|relay):[^\]]+\]\]\n?/g, '').replace(/\[\[agent:([^\]]+)\]\]/g, (_, id) => `**${n(id)}**`).replace(/\[\[lead:([^\]]+)\]\]/g, (_, id) => t('Votes for {name}', { name: n(id) })).trim(); }
 
   // ---- messages ----
   reset(list) { this.rows.clear(); this.thread.replaceChildren(); this.more = list.length >= 100; for (const m of list) this.message(m, true); if (this.team) for (const r of this.rows.values()) this.paint(r); if (!list.length) this.empty(); this.bottom(true); }
@@ -208,6 +211,7 @@ class Chat extends View {
     line = line.trim(); if (!line.startsWith('[[')) return null; const o = ORDER.exec(line), v0 = VOTE.exec(line), p = (o || v0) && this.who((o || v0)[1]);
     if (o) return h('button', { class: 'order', type: 'button', disabled: !p, title: p ? t('See its work') : '', onclick: () => this.reveal(p.id) }, p ? face(p.color, this.aiOf(p.ai), p.model) : icon('agent', 15), h('b', { text: p?.name || t('Agent removed') }), h('small', { text: p ? this.aiOf(p.ai)?.name || short(p.model) : '' }));
     if (v0) return h('span', { class: 'vote' }, p ? face(p.color, this.aiOf(p.ai), p.model, 14) : null, h('span', { text: t('Votes for {name}', { name: p?.name || '?' }) }));
+    const rl = RELAY.exec(line); if (rl) return h('span', { class: 'vote relay' }, icon('retry', 14), h('span', { text: +rl[1] ? t('{to} takes over: {from} is at its limit until {time}', { to: rl[3], from: rl[2], time: clock(+rl[1] * 1000) }) : t('{to} takes over: {from} is at its limit', { to: rl[3], from: rl[2] }) }));
     const lost = MISSED.exec(line); if (lost) return h('span', { class: 'vote missed' }, icon('alerte', 14), h('span', { text: +lost[1] > 1 ? t('{n} changes were not applied', { n: +lost[1] }) : +lost[1] ? t('1 change was not applied') : t('No window to change with this title') }));
     const x = MARK.exec(line); if (!x) return null; const w = this.ctx.window(x[1]), v = w?.versions?.find(o => o.id === x[2]);
     return h('button', { class: 'made', type: 'button', disabled: !w, onclick: () => { this.ctx.board.go(w.id); w.view.choose?.(x[2]); } }, icon(w?.kind === 'note' ? 'note' : 'preview', 15), h('span', { text: w ? w.title : t('Window closed') }), h('small', { text: v ? (v.state === 'running' ? t('writing…') : t('version {n}', { n: v.n })) : '' }));

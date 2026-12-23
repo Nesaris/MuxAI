@@ -39,33 +39,44 @@ export class Team {
   async start() {
     const lead = await this.elect();
     if (!lead || this.signal.aborted) return;
+    const before = this.c.get(this.w.id)?.data.team;
+    // Chosen by the user, the lead stays whatever happens; chosen by the team, it gives way when its AI is at its limit.
+    this.by = before?.lead === lead.id ? before.by : undefined;
     for (const m of this.members) this.nodes.set(m.id, { ...m, parent: m.id === lead.id ? null : lead.id });
     for (const a of this.c.crew(this.w.id)) this.nodes.set(a.id, { ...a, crew: true });
     for (const n of this.nodes.values()) if (n.crew && !this.nodes.has(n.parent)) n.parent = lead.id;
-    const before = this.c.get(this.w.id)?.data.team;
     this.used = new Set((before?.used || []).filter(id => this.nodes.has(id) && id !== lead.id));
     this.lead = this.nodes.get(lead.id);
     this.keep();
     await this.work(this.lead, null);
   }
-  keep() { this.c.setTeam(this.w.id, { lead: this.lead.id, used: [...this.used] }); this.tell(); }
+  keep() { this.c.setTeam(this.w.id, { lead: this.lead.id, used: [...this.used], ...(this.by ? { by: this.by } : {}) }); this.tell(); }
+  free(m) { return !this.runs.limits.blocked(m.target.ref); }
+  /** The AI that writes instead of one at its limit: the least used of those still available. */
+  stand(tried) {
+    const pool = this.members.filter(m => !tried.has(m.target.ref) && this.free(m)), n = m => this.crew.filter(a => a.ai === m.ai && a.model === m.model).length;
+    return pool.length ? pool.reduce((best, m) => n(m) < n(best) ? m : best).target : null;
+  }
 
   // The lead stays the same from one goal to the next; the user can change it.
   async elect() {
-    const kept = this.members.find(m => m.id === this.c.get(this.w.id)?.data.team?.lead);
-    if (kept || this.members.length === 1) return kept || this.members[0];
-    const votes = new Map(), until = this.runs.lastSeq(this.w.id), names = this.members.map(m => m.name);
+    const data = this.c.get(this.w.id)?.data.team, kept = this.members.find(m => m.id === data?.lead);
+    // Those at their limit neither vote nor lead, unless nobody else is left.
+    const able = this.members.filter(m => this.free(m)), voters = able.length ? able : this.members;
+    if (kept && (data.by === 'user' || voters.includes(kept))) return kept;
+    if (voters.length === 1) return voters[0];
+    const votes = new Map(), until = this.runs.lastSeq(this.w.id), names = voters.map(m => m.name);
     // The line given as a model names somebody else for each voter: no name is favoured.
     const task = i => `Nobody leads this team yet. In three sentences at most, tell the others how you would reach the goal and which part you would take. Then, on a last line of its own, name the one best placed to lead, among ${names.join(', ')}, written exactly like this:\nLead: ${names[(i + 1) % names.length]}`;
-    this.count += this.members.length;
-    const out = await Promise.all(this.members.map((m, i) => this.runs.answer(this.w, m, this.turn, this.signal, { until, task: task(i), team: this.about(m), finish: s => s.replace(LEAD_LINE, (line, who) => {
-      const chosen = this.members.find(x => same(x.name, who)) || this.members.find(x => who.toLowerCase().includes(x.name.toLowerCase()));
+    this.count += voters.length;
+    const out = await Promise.all(voters.map((m, i) => this.runs.answer(this.w, m, this.turn, this.signal, { until, task: task(i), team: this.about(m), finish: s => s.replace(LEAD_LINE, (line, who) => {
+      const chosen = voters.find(x => same(x.name, who)) || voters.find(x => who.toLowerCase().includes(x.name.toLowerCase()));
       if (!chosen) return line;
       votes.set(m.id, chosen.id);
       return leadMarker(chosen.id);
     }) })));
     // Only those who answered can lead; a tie goes to the first of the list.
-    const there = this.members.filter((m, i) => out[i]?.state === 'done'), n = m => [...votes.values()].filter(v => v === m.id).length;
+    const there = voters.filter((m, i) => out[i]?.state === 'done'), n = m => [...votes.values()].filter(v => v === m.id).length;
     return there.reduce((best, m) => !best || n(m) > n(best) ? m : best, null);
   }
 
@@ -79,7 +90,8 @@ export class Team {
         if (this.todo.delete(node.id)) this.tell();
         const out = await this.runs.answer(this.w, { ...node, target: null }, this.turn, this.signal, {
           team: this.about(node, room), task: this.ask(node, order, round, room, failed, alone), see: this.sees(node, order),
-          delegate: room ? { open: h => this.order(node, h, orders, refused, room), close: (o, text) => this.brief(o, text) } : null,
+          delegate: room ? { open: h => this.order(node, h, orders, refused, room), close: (o, text) => this.brief(o, text), reset: () => this.undo(orders, refused) } : null,
+          relay: tried => this.stand(tried),
         });
         if (out.state !== 'done' || this.signal.aborted) { for (const o of orders) if (o.isNew) this.dismiss(o.node); return out; }
         if (!orders.length && !refused.length) return out;
@@ -131,6 +143,8 @@ export class Team {
     if (!who.crew) { this.used.add(who.id); this.keep(); } else this.tell();
     return o;
   }
+  /** The reply that gave this work is written again by another AI. */
+  undo(orders, refused) { for (const o of orders) if (o.isNew) this.dismiss(o.node); this.count -= orders.length; orders.length = 0; refused.length = 0; }
   brief(o, text) {
     o.task = text.trim() || 'Do the part of the goal that your name says.';
     if (!o.isNew) return;
@@ -141,9 +155,9 @@ export class Team {
   /** Only the AIs the user put in the window; without a clear choice, the least used one. */
   brain(using) {
     const named = using && (this.members.find(m => same(m.name, using)) || this.members.find(m => same(m.target.name, using) || same(m.target.label, using)) || this.members.find(m => using.toLowerCase().includes(m.name.toLowerCase())));
-    if (named) return named;
-    const n = m => this.crew.filter(a => a.ai === m.ai && a.model === m.model).length;
-    return this.members.reduce((best, m) => n(m) < n(best) ? m : best);
+    if (named && this.free(named)) return named;
+    const able = this.members.filter(m => this.free(m)), n = m => this.crew.filter(a => a.ai === m.ai && a.model === m.model).length;
+    return (able.length ? able : this.members).reduce((best, m) => n(m) < n(best) ? m : best);
   }
 
   // ---- what each one is told ----
