@@ -1,5 +1,11 @@
 # Security — MuxAI
 
+## Follow-up 0.42.7
+
+The last full model list of each connector is now stored with it: model names and labels only, never a key. It is used when the provider or the machine does not answer, is dropped when the connector's source changes, and is never part of the connector's public view. The followed list of conversations also carries the identifiers of the connectors whose machine is offline, limited to the connectors the signed-in account may use. No new permission or route.
+
+An answer now returns fewer files: sources used on the way are left on the machine. The rules on what may never be returned (hidden folders, keys, MuxAI's own data) are unchanged and applied first, then again when each file is read.
+
 ## Follow-up 0.42.4
 
 The page now follows the list of conversations every 4 seconds while it is visible. Same route and same rule as before (`GET /api/conversations`, the signed-in account's own conversations, incognito ones left out); with `vu`, the version the page already has, the server answers with that version alone when nothing changed. The version is a hash of that account's own list, compared and never stored. No new permission or stored data.

@@ -1,5 +1,10 @@
 [
   {
+    "version": "0.42.7",
+    "date": "2026-12-23",
+    "points": ["The model list no longer disappears after a restart: MuxAI keeps each connector's last full list, even when the machine is offline, the provider does not answer or the server restarts.", "A machine that goes offline or comes back shows it within seconds, without reloading the page.", "A reply gives you the finished result only: a video comes back as its MP4, without the scripts and styles used to make it. A reply stopped halfway no longer leaves its working files."]
+  },
+  {
     "version": "0.42.6",
     "date": "2026-12-22",
     "points": ["You can retry a Claude message after a quota reset. When Claude responds successfully, MuxAI clears the old limit."]
