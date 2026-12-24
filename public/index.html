@@ -3533,7 +3533,7 @@ function questionsLive() {
 function liveNode() {
   const l = S.live, last = l.tools.at(-1), vue = (l.captures || []).find(f => f.id === (l.tools.findLast(t => t.img) || {}).img) || (l.captures || []).at(-1);
   return h('div', { class: 'a', id: 'live' }, who(l.head), planNode(l.plan, { debut: l.debut || Date.now(), outil: last }), toolsNode(l.tools, l.captures), h('div', { class: 'md', html: mdSources(lisible(l.text, S.cur && S.cur.conv.design, true)) }),
-    h('div', { class: 'status' + (l.head && l.head.attente ? ' attend' : '') }, h('i'), l.head && l.head.attente ? 'En attente de ta réponse' : last ? `${last.name} ${last.detail}`.slice(0, 90) : l.text ? 'Écriture…' : l.head && l.head.providerType === 'image' ? 'Génération de l’image…' : 'En attente de la réponse…'),
+    h('div', { class: 'status' + (l.head && l.head.attente ? ' attend' : '') }, h('i'), l.head && l.head.attente ? 'En attente de ta réponse' : last ? `${last.name} ${last.detail}`.slice(0, 90) : l.text ? 'Écriture…' : l.head && l.head.providerType === 'image' ? 'Génération de l’image…' : ['L’IA réfléchit… ', l.debut ? h('span', { 'data-debut': l.debut }, chrono(Date.now() - l.debut)) : null]),
     // The last image it looked at, in clear under the action in progress; the whole set stays folded with the actions.
     vue ? vueNode(vue, 'vuelive', h('img', { src: urlCapture(vue, true), alt: vue.name }), h('span', {}, h('b', {}, last && last.img === vue.id ? 'Image consultée' : 'Dernière image consultée'), h('small', {}, vue.name))) : null);
 }
@@ -4119,6 +4119,7 @@ document.addEventListener('visibilitychange', () => suivreListe());
 addEventListener('online', resync);
 addEventListener('pageshow', e => { if (e.persisted) resync(); });
 function stopListening() { if (S.ac) { S.ac.abort(); S.ac = null; } }
+const versLive = ev => ({ text: ev.text, tools: ev.tools.slice(), captures: (ev.captures || []).slice(), head: ev.head || {}, plan: ev.plan || null, ...(ev.debut && ev.maintenant ? { debut: Date.now() - (ev.maintenant - ev.debut) } : {}) });
 async function openConv(id, essai = 0) {
   quitterIncognito(id);
   stopListening();
@@ -4130,9 +4131,16 @@ async function openConv(id, essai = 0) {
     const autre = !S.cur || S.cur.conv.id !== id; if (autre) rangerBrouillon();
     S.cur = { conv: j.conv, messages: j.messages, partages: j.partages || [], publications: j.publications || [], apercu: j.apercu || '' }; if (autre) reprendreBrouillon(); S.draftAgent = undefined;
     if (providerById(j.conv.providerId)) S.pick = { providerId: j.conv.providerId, model: j.conv.model, label: j.conv.modelLabel };
-    S.live = j.conv.running ? { convId: id, text: '', tools: [], head: {} } : null;
+    // What the reply already holds comes with the conversation: shown at once, even if its stream is slow to open.
+    S.live = j.conv.running ? { convId: id, ...(j.direct ? versLive(j.direct) : { text: '', tools: [], head: {} }) } : null;
     go('chat');
-    if (S.live) listen(fetch(`/api/conversations/${id}/stream`, { signal: (S.ac = new AbortController()).signal }), id);
+    if (S.live) {
+      const ac = S.ac = new AbortController(), flux = fetch(`/api/conversations/${id}/stream`, { signal: ac.signal });
+      // A stream that does not open within 12 s: the conversation is read again, so the text keeps moving.
+      const garde = setTimeout(() => { if (S.ac === ac && S.live && S.cur && S.cur.conv.id === id && S.view === 'chat') openConv(id); }, 12000);
+      flux.then(() => clearTimeout(garde), () => clearTimeout(garde));
+      listen(flux, id);
+    }
   } catch (e) {
     if (S.ouverture !== tour) return;
     S.ouverture = null;
@@ -4185,7 +4193,7 @@ async function delConv(id) {
 }
 function onEvent(ev, id) {
   if (!S.live || S.live.convId !== id) return;
-  if (ev.t === 'snapshot') { S.live.text = ev.text; S.live.tools = ev.tools.slice(); S.live.captures = (ev.captures || []).slice(); S.live.head = ev.head || {}; S.live.plan = ev.plan || null; if (ev.debut && ev.maintenant) S.live.debut = Date.now() - (ev.maintenant - ev.debut); if (S.live.head.attente && S.view === 'chat') renderMain(); else paintLive(); }
+  if (ev.t === 'snapshot') { Object.assign(S.live, versLive(ev)); if (S.live.head.attente && S.view === 'chat') renderMain(); else paintLive(); }
   else if (ev.t === 'plan') { S.live.plan = ev.plan; paintLive(); }
   else if (ev.t === 'capture') { (S.live.captures = S.live.captures || []).push(ev.fichier); paintLive(); }
   else if (ev.t === 'vue') { const o = S.live.tools[ev.i]; if (o) o.img = ev.img; paintLive(); }

@@ -1483,11 +1483,13 @@ function modelLabel(p, id) {
 
 /* ───────────── Exécutions : la génération continue même si le navigateur se ferme ───────────── */
 const runs = new Map();
+/** All a page needs to show a reply in progress: sent with the conversation, then first on its stream. */
+const instantane = run => ({ t: 'snapshot', text: run.text, tools: run.tools, captures: run.captures || [], head: run.head, plan: run.plan || null, debut: run.debut, maintenant: Date.now() });
 function attach(run, res) {
   res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no' });
   const sub = { send: ev => res.write('data: ' + JSON.stringify(ev) + '\n\n'), end: () => { clearInterval(hb); res.end(); } };
   const hb = setInterval(() => res.write(': hb\n\n'), 20000);
-  sub.send({ t: 'snapshot', text: run.text, tools: run.tools, captures: run.captures || [], head: run.head, plan: run.plan || null, debut: run.debut, maintenant: Date.now() });
+  sub.send(instantane(run));
   run.subs.add(sub);
   res.on('close', () => { clearInterval(hb); run.subs.delete(sub); });
 }
@@ -4461,7 +4463,7 @@ R('POST', '/api/conversations', c => {
 R('POST', '/api/conversations/:id/titre', async c => { const conv = own(db.convs, c); if (runs.has(conv.id)) bad('Wait for the answer to finish'); await renommer(conv, c.user); return convView(conv); });
 // The CI followed in this conversation (its message, redrawn while the page is open).
 R('GET', '/api/conversations/:id/ci', c => { const conv = own(db.convs, c), s = conv.ci; if (!s) return { suivi: false }; const l = loadMsgs(conv.id).filter(x => x.ci).slice(-12); return { suivi: true, message: l.find(x => x.id === s.id) || null, messages: l }; });
-R('GET', '/api/conversations/:id', c => { const conv = own(db.convs, c); return { conv: convView(conv), messages: loadMsgs(conv.id), partages: partagesDe(conv), publications: publicationsDe(conv), apercu: apercuHote() }; });
+R('GET', '/api/conversations/:id', c => { const conv = own(db.convs, c), run = runs.get(conv.id); return { conv: convView(conv), ...(run ? { direct: instantane(run) } : {}), messages: loadMsgs(conv.id), partages: partagesDe(conv), publications: publicationsDe(conv), apercu: apercuHote() }; });
 R('PATCH', '/api/conversations/:id', c => {
   const conv = own(db.convs, c);
   if ('title' in c.body) { conv.title = str(c.body.title, 120); delete conv.titreAuto; }
