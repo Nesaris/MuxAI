@@ -1523,7 +1523,7 @@ function pickLabel() {
   const p = providerById(k.providerId);
   if (!k.model) return isCli(p.type) ? p.name : 'Choisir un modèle';
   const data = S.models[k.providerId], m = data && data.models && data.models.find(x => x.id === k.model);
-  return m ? m.label : k.label || k.model;
+  return m ? m.label : String(k.label || k.model).replace(/ — dernière version$/, '');
 }
 function setPick(providerId, model, label) { S.pick = { providerId, model, label }; store.set('muxai.pick', S.pick); }
 /* A choice made in the menus is kept by the server: with the conversation, and with its project (the next conversation

@@ -1250,7 +1250,8 @@ const drivers = {
 
 /* ───────────── Modèles : liste, noms courts, familles ───────────── */
 function claudeLabel(id) {
-  if (/^(fable|mythos|opus|sonnet|haiku)$/i.test(id)) return cap(id) + ' — dernière version';
+  if (/\[1m\]$/.test(id)) return claudeLabel(id.slice(0, -4)) + ' (1M)';
+  if (/^(fable|mythos|opus|sonnet|haiku)$/i.test(id)) return cap(id.toLowerCase());
   const m = /^claude-(?:(\d+)-(\d+)-)?([a-z]+)(?:-(\d{1,2})(?=-|$))?(?:-(\d{1,2})(?=-|$))?/.exec(id);
   if (!m) return id;
   const ver = m[1] ? `${m[1]}.${m[2]}` : [m[4], m[5]].filter(Boolean).join('.');
@@ -1284,6 +1285,35 @@ async function codexModels(p) {
     .sort((a, b) => (Number(a.priority) || 999) - (Number(b.priority) || 999));
   return list.slice(0, 60).map(m => ({ id: m.slug.slice(0, 120), label: String(m.display_name || m.slug).slice(0, 80) }));
 }
+/* Claude Code signed in on its own machine (no key or account token kept here, or an API that refuses them): the CLI itself
+   gives the models of its account when a session opens, with their exact version. No prompt is sent, so no AI call. */
+async function claudeModels(p) {
+  let out = '';
+  const input = JSON.stringify({ type: 'control_request', request_id: 'models', request: { subtype: 'initialize' } }) + '\n';
+  const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--tools', '', '--strict-mcp-config'];
+  const { code, err } = await exec(p, { cmd: cliCmd(p), args, input }, AbortSignal.timeout(30000), c => { if (out.length < 8e6) out += c; });
+  let list = null;
+  for (const l of out.split('\n')) { try { const j = JSON.parse(l); if (j.type === 'control_response') list = j.response?.response?.models; } catch { /* not a message */ } }
+  if (!Array.isArray(list)) throw new Error((code !== 0 && err) || 'Claude Code gave no model list');
+  const vus = new Set(), res = [];
+  for (const m of list.slice(0, 60)) {
+    if (!m || typeof m.value !== 'string' || m.value === 'default') continue;
+    const exact = /^claude-[\w.-]+(\[1m\])?$/.test(m.resolvedModel || '') ? m.resolvedModel : '', id = (exact || m.value).slice(0, 120);
+    // An older CLI names only the family: its version opens the description ("Opus 5.5 · …").
+    const dit = /^((?:fable|mythos|opus|sonnet|haiku) \d+(?:\.\d+)?)\b/i.exec(String(m.description || ''));
+    if (vus.has(id)) continue;
+    vus.add(id);
+    res.push({ id, label: exact ? claudeLabel(id) : dit ? dit[1] : String(m.displayName || id).slice(0, 80) });
+  }
+  return res;
+}
+/** The lists given, one after the other, each model once; the exact models already chosen in conversations close it. */
+function reunirModeles(p, ...listes) {
+  const choisis = db.convs.filter(c => c.providerId === p.id && /^claude-[\w.-]+(\[1m\])?$/.test(c.model || '')).map(c => ({ id: c.model }));
+  const vus = new Set();
+  return [...listes.flat(), ...choisis].filter(m => m.id && !vus.has(m.id) && vus.add(m.id));
+}
+const alias = m => /^(fable|mythos|opus|sonnet|haiku)$/i.test(m.id) && !m.label;
 const nomAppareil = p => ((db.devices.find(d => d.id === p.deviceId) || {}).name || 'this device');
 const codexPasConnecte = p => `Codex is not signed in on « ${nomAppareil(p)} »: Connectors → Codex → Sign in with ChatGPT.`;
 /** true: Codex on its machine is signed in (ChatGPT account or API key); false: it is not; null: cannot tell. */
@@ -1299,8 +1329,13 @@ function decorate(p, list) {
   for (const m of list) {
     if (!m.label) m.label = claude ? claudeLabel(m.id) : m.id;
     const seen = claude && p.seen && p.seen[m.id || 'default'];
-    if (seen) m.label = m.id ? `${seen} — dernière version` : `Modèle par défaut (${seen})`;
+    if (seen) m.label = m.id ? seen : `Modèle par défaut (${seen})`;
     if (claude && m.id) { const f = /(fable|mythos|opus|sonnet|haiku)/i.exec(m.label + ' ' + m.id); m.family = f ? cap(f[1]) : 'Autres'; }
+  }
+  if (claude) {   // the newest version of a family first
+    const v = m => (/(\d+(?:\.\d+)?)/.exec(m.label) || [])[1]?.split('.').reduce((a, n, i) => a + Number(n) / (i ? 100 : 1), 0) || 0;
+    const rang = [...new Set(list.map(m => m.family))];
+    list.sort((a, b) => rang.indexOf(a.family) - rang.indexOf(b.family) || v(b) - v(a));
   }
   // Group Codex models by family. The picker handles the display order.
   if (p.type === 'codex') { for (const m of list) if (m.id) { const f = /(sol|luna|astra|terra)\b/i.exec(m.label + ' ' + m.id); m.family = f ? cap(f[1].toLowerCase()) : 'Autres'; } return list; }
@@ -1324,6 +1359,7 @@ async function listeModeles(p) {
   catch (e) {
     let models = modelesConnus(p); const connue = models.length > 0;
     if (!connue && CLI.has(p.type)) models = manualModels(p);
+    if (p.type === 'claude-code' && !p.ollama) models = reunirModeles(p, models);
     if (CLI.has(p.type)) models.unshift({ id: '', label: 'Modèle par défaut' });
     return { ok: false, connue, models: decorate(p, models), info: e.name === 'TimeoutError' ? 'Pas de réponse (délai dépassé)' : (e.cause && e.cause.code ? `Injoignable (${e.cause.code})` : e.message) };
   }
@@ -1416,10 +1452,18 @@ async function lireModeles(p) {
       try { const list = await apiModels(p, signal); if (list.length) { models = list; complete = true; retenirModeles(p, models); } }
       catch (e) { complete = false; console.log(`[modèles] ${p.name} : ${e.message.slice(0, 200)}`); if (p.apiKey) noteApi = ' — liste des modèles non chargée : ' + e.message.slice(0, 120); }
     }
+    // No list from the account: Claude Code on its machine gives it (a list written by hand with exact models is left as it is).
+    if (p.type === 'claude-code' && !p.ollama && !(complete && (p.apiKey || viaAccount)) && manualModels(p).every(alias)) {
+      await version;
+      if (p.deviceId && !panne) try {
+        const list = await claudeModels(p);
+        if (list.length) { models = reunirModeles(p, list, modelesConnus(p)); complete = true; retenirModeles(p, models); }
+      } catch (e) { complete = false; console.log(`[modèles] ${p.name} : ${String(e.message).slice(0, 200)}`); }
+    }
     info = (await version) + noteApi;
     if (panne) throw panne;
     // Its own list did not come this time: the last known one is shown, and asked again soon.
-    if (!complete) { partielle = true; const connus = modelesConnus(p); if (connus.length) models = connus; }
+    if (!complete) { partielle = true; const connus = modelesConnus(p); if (connus.length) models = connus; if (p.type === 'claude-code') models = reunirModeles(p, models); }
     models.unshift({ id: '', label: 'Modèle par défaut' });
     // Codex on a linked machine: installed is not enough, it must be signed in to an account (or have a key).
     if (p.type === 'codex' && p.deviceId && !p.apiKey) {
