@@ -1,5 +1,13 @@
 # Security — MuxAI
 
+## Follow-up 0.44.1
+
+Publication requests waiting together share one card, but each keeps its own decision: the same route and checks as before, the press and hold for an ordinary release, the 6-digit code sent on Telegram for a sensitive one. Nothing approves several requests at once.
+
+Files returned with an answer are compared by name and SHA-256 within that answer, so identical copies are stored once. The rules on what may be returned are unchanged.
+
+When the account's model list cannot be read, MuxAI asks Claude Code on the linked machine for it: a session opened with no prompt, no tool and no MCP server, closed at once. Its credentials stay on that machine; only model names come back, checked and limited in number and length.
+
 ## Follow-up 0.43.0
 
 Agents opens Mosaik, a canvas of AI windows served by MuxAI itself under `/mosaik/`. Every route goes through the MuxAI session first: no session, no page, no API. Each account sees its own canvases and those shared with it; its requests are limited (1200 a minute, 30 messages a minute). Mosaik uses only the connectors the signed-in account may use, of the Ollama and OpenAI-compatible kinds; their keys stay on the server and are never sent to the page.

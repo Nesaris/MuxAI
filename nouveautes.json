@@ -1,5 +1,10 @@
 [
   {
+    "version": "0.44.1",
+    "date": "2026-12-24",
+    "points": ["The Claude Code menu names the real models with their version (Opus 5.5, Sonnet 5.5…): when the account list cannot be read, Claude Code on the linked machine gives it.", "Several publication requests waiting in a conversation show as one card: unfold each one for its details, then approve or refuse it on its own.", "When several releases are approved in a row, the pipeline of each one is followed to the end.", "A file no longer shows twice under a reply when the AI reached it by two different paths."]
+  },
+  {
     "version": "0.44.0",
     "date": "2026-12-23",
     "points": ["When a security flaw is found in the version you run, the service says so to its administrators as soon as it is known, even before a fix exists: its number, its severity, and whether the fix is being worked on or already in the available update."]
