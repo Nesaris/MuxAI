@@ -2,7 +2,7 @@
   {
     "version": "0.44.1",
     "date": "2026-12-24",
-    "points": ["The Claude Code menu names the real models with their version (Opus 5.5, Sonnet 5.5…): when the account list cannot be read, Claude Code on the linked machine gives it.", "Several publication requests waiting in a conversation show as one card: unfold each one for its details, then approve or refuse it on its own.", "When several releases are approved in a row, the pipeline of each one is followed to the end.", "A file no longer shows twice under a reply when the AI reached it by two different paths."]
+    "points": ["The Claude Code menu names the real models with their version (Opus 5.5, Sonnet 5.5…): when the account list cannot be read, Claude Code on the linked machine gives it.", "Opening a conversation whose reply is being written shows what is already there at once, even when the live connection is slow; before the first words, it says the AI is thinking and for how long.", "Several publication requests waiting in a conversation show as one card: unfold each one for its details, then approve or refuse it on its own.", "When several releases are approved in a row, the pipeline of each one is followed to the end.", "A file no longer shows twice under a reply when the AI reached it by two different paths."]
   },
   {
     "version": "0.44.0",
