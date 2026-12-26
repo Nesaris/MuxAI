@@ -138,12 +138,13 @@ function clientIp(req) {
 function isHttps(req) { return process.env.MUXAI_SECURE === '1' || !!req.socket.encrypted || (viaProxy(req) && req.headers['x-forwarded-proto'] === 'https'); }
 /* Sessions : jeton de 256 bits dont seule l'empreinte est gardée, durée bornée et fermeture après inactivité. */
 const SESSION_TTL = (Number(process.env.MUXAI_SESSION_HOURS) || 12) * 3600 * 1000, SESSION_IDLE = (Number(process.env.MUXAI_IDLE_MINUTES) || 60) * 60 * 1000;
-function setSession(req, res, user) {
+// garder = false: a cookie that ends with the browser. The server-side limits are the same either way.
+function setSession(req, res, user, garder = true) {
   const token = crypto.randomBytes(32).toString('base64url'), https = isHttps(req);
   db.sessions[sha(token)] = { u: user.id, exp: Date.now() + SESSION_TTL, seen: Date.now() };
   save();
   // En HTTPS, le préfixe __Host- interdit à un sous-domaine voisin d'écraser le cookie.
-  res.setHeader('Set-Cookie', [`${https ? '__Host-' : ''}muxai_sid=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_TTL / 1000}${https ? '; Secure' : ''}`, ...(https ? ['muxai_sid=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'] : [])]);
+  res.setHeader('Set-Cookie', [`${https ? '__Host-' : ''}muxai_sid=${token}; HttpOnly; SameSite=Strict; Path=/${garder ? `; Max-Age=${SESSION_TTL / 1000}` : ''}${https ? '; Secure' : ''}`, ...(https ? ['muxai_sid=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'] : [])]);
 }
 const clearCookies = res => res.setHeader('Set-Cookie', ['muxai_sid=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0', '__Host-muxai_sid=; HttpOnly; SameSite=Strict; Secure; Path=/; Max-Age=0']);
 // En HTTPS, seul le cookie préfixé compte : un sous-domaine voisin ne peut pas en poser un (pas de session imposée).
@@ -2646,18 +2647,178 @@ R('POST', '/api/auth/register', async c => {
   db.users.push(user); setSession(c.req, c.res, user);
   return bootData(user);
 }, { pub: true });
+/* ── Two-step sign-in (TOTP) and passkeys (WebAuthn) ──
+   The checks live in acces/, the code already used by the Hub. What MuxAI keeps on the account: the TOTP secret and
+   the last step accepted (a code serves once), the fingerprints of the backup codes, the public keys of the passkeys. */
+const acces = Promise.all(['webauthn', 'totp', 'qr', 'outils'].map(f => import(`./acces/${f}.mjs`))).then(([webauthn, totp, qr, outils]) => ({ webauthn, totp, qr, outils }));
+const PASSKEYS_MAX = 10, CODES_SECOURS = 10;
+const petite = (m, max) => { const t = Date.now(); for (const [k, v] of m) if (v.exp < t) m.delete(k); while (m.size >= max) m.delete(m.keys().next().value); };
+// Password accepted, code still missing: five minutes, five tries, no session until then.
+const etapes = new Map();
+function attendre2(user, garder) { petite(etapes, 5000); const j = crypto.randomBytes(32).toString('base64url'); etapes.set(sha(j), { u: user.id, pw: user.pw, garder, essais: 0, exp: Date.now() + 300000 }); return j; }
+// WebAuthn challenges: made here, used once, two minutes, tied to what they were asked for.
+const defis = new Map();
+function nouveauDefi(pour, u) { petite(defis, 5000); const d = crypto.randomBytes(32).toString('base64url'); defis.set(d, { pour, u, exp: Date.now() + 150000 }); return d; }
+function prendreDefi(reponse, pour, u) {
+  let d = ''; try { d = String(JSON.parse(Buffer.from(String(reponse.response.clientDataJSON), 'base64url').toString('utf8')).challenge); } catch {}
+  const e = defis.get(d); defis.delete(d);
+  return e && e.exp > Date.now() && e.pour === pour && e.u === u ? d : '';
+}
+// The passkey belongs to the address MuxAI is opened at: its host name, over HTTPS (localhost excepted, as browsers do).
+function siteDe(req) {
+  const h = hostOf(req).toLowerCase(), id = h.replace(/:\d+$/, '');
+  return { id, origines: ['https://' + h, ...(id === 'localhost' ? ['http://' + h] : [])] };
+}
+const handleDe = u => Buffer.from('muxai:' + u.id).toString('base64url');
+const secours = (u, v) => sha(`secours:${u.id}:${v}`);
+/* A 6-digit code from the app, or a backup code (used once). Says which, or '' . */
+function codeValable(totp, user, saisi) {
+  const v = String(saisi || '').slice(0, 40).replace(/[\s-]/g, '').toUpperCase();
+  if (/^\d{6}$/.test(v)) {
+    const pas = totp.verifier(user.totp.secret, v, { dernierPas: user.totp.pas || 0 });
+    if (pas === null) return '';
+    user.totp.pas = pas; flush(); return 'code';
+  }
+  const i = (user.secours || []).indexOf(secours(user, v.replace(/[IL]/g, '1').replace(/O/g, '0')));
+  if (i < 0) return '';
+  user.secours.splice(i, 1); flush(); return 'backup code';
+}
+// The right code, but already used: said plainly, the next one comes within thirty seconds.
+const refusCode = (totp, user, v) => totp.verifier(user.totp.secret, v) !== null ? 'This code was already used: wait for the next one' : 'That code did not work. Check the time on your phone and try again.';
+async function nouveauxSecours(user) {
+  const { outils } = await acces, codes = Array.from({ length: CODES_SECOURS }, () => outils.crockford(10));
+  user.secours = codes.map(x => secours(user, x));
+  return codes.map(x => `${x.slice(0, 4)}-${x.slice(4, 8)}-${x.slice(8)}`);
+}
+function ouvrirSession(c, user, garder, moyen) {
+  audit('connexion', { ip: clientIp(c.req), compte: user.name, moyen });
+  const old = getToken(c.req); if (old) delete db.sessions[sha(old)];
+  setSession(c.req, c.res, user, garder);
+  return bootData(user);
+}
+function fermerAutres(c) { const keep = sha(getToken(c.req)); for (const k of Object.keys(db.sessions)) if (db.sessions[k].u === c.user.id && k !== keep) delete db.sessions[k]; }
+/* Changing how one signs in asks again for the password, and for a code when two-step sign-in is on: an open session
+   left on a desk is not enough to plant a passkey or turn the second step off. */
+async function reconfirmer(c) {
+  const key = 'pw:' + c.user.id; throttle(key);
+  if (!(await checkPw(String(c.body.password || '').slice(0, 1024), c.user.pw))) { failed(key); bad('Current password is wrong', 403); }
+  if (!c.user.totp) return;
+  const { totp } = await acces;
+  if (!codeValable(totp, c.user, c.body.code)) { failed(key); bad(refusCode(totp, c.user, c.body.code), 403); }
+}
+// Back to the password alone: what an administrator, or the Hub with a new password, does for someone locked out.
+function oublierFacteurs(u) { const avait = !!(u.totp || (u.passkeys || []).length); delete u.totp; delete u.secours; delete u.passkeys; return avait; }
+const securiteVue = c => ({
+  totp: !!c.user.totp, depuis: c.user.totp?.depuis || null, secours: (c.user.secours || []).length,
+  passkeys: (c.user.passkeys || []).map(k => ({ id: k.id, nom: k.nom, adresse: k.rpId, ts: k.ts, vue: k.vue || null })), max: PASSKEYS_MAX,
+});
+R('GET', '/api/security', securiteVue);
+const secretsProposes = new Map();
+R('POST', '/api/security/totp/start', async c => {
+  if (c.user.totp) bad('Two-step sign-in is already on', 409);
+  await reconfirmer(c);
+  const { totp, qr } = await acces, secret = totp.nouveauSecret();
+  petite(secretsProposes, 1000); secretsProposes.set(c.user.id, { secret, exp: Date.now() + 900000 });
+  const compte = encodeURIComponent(c.user.name).length > 120 ? 'account' : c.user.name;
+  return { secret, qr: qr.svg(totp.uriOtpauth({ emetteur: 'MuxAI', compte, secret }), { taille: 200 }) };
+});
+R('POST', '/api/security/totp/confirm', async c => {
+  const key = 'code:' + c.user.id; throttle(key);
+  const { totp } = await acces, p = secretsProposes.get(c.user.id);
+  if (c.user.totp || !p || p.exp < Date.now()) bad('This setup has expired: start again', 409);
+  const pas = totp.verifier(p.secret, c.body.code);
+  if (pas === null) { failed(key); bad('That code did not work. Check the time on your phone and try again.', 403); }
+  secretsProposes.delete(c.user.id);
+  c.user.totp = { secret: p.secret, pas, depuis: Date.now() };
+  const codes = await nouveauxSecours(c.user);
+  fermerAutres(c); flush(); audit('deux-etapes.active', { compte: c.user.name });
+  return { codes, ...securiteVue(c) };
+});
+R('POST', '/api/security/totp/off', async c => {
+  if (!c.user.totp) bad('Two-step sign-in is off', 409);
+  await reconfirmer(c);
+  delete c.user.totp; delete c.user.secours; flush(); audit('deux-etapes.coupe', { compte: c.user.name });
+  return securiteVue(c);
+});
+R('POST', '/api/security/codes', async c => {
+  if (!c.user.totp) bad('Two-step sign-in is off', 409);
+  await reconfirmer(c);
+  const codes = await nouveauxSecours(c.user); flush(); audit('codes-de-secours.renouveles', { compte: c.user.name });
+  return { codes, ...securiteVue(c) };
+});
+R('POST', '/api/security/passkeys/start', async c => {
+  if ((c.user.passkeys || []).length >= PASSKEYS_MAX) bad('10 passkeys at most: remove one first', 409);
+  await reconfirmer(c);
+  const { webauthn } = await acces, site = siteDe(c.req);
+  return webauthn.optionsCreation({ rp: { id: site.id, nom: 'MuxAI' }, utilisateur: { handle: handleDe(c.user), nom: c.user.name }, defi: nouveauDefi('ajout', c.user.id), exclure: (c.user.passkeys || []).filter(k => k.rpId === site.id).map(k => k.credId) });
+});
+R('POST', '/api/security/passkeys', async c => {
+  const { webauthn } = await acces, site = siteDe(c.req), defi = prendreDefi(c.body.reponse || {}, 'ajout', c.user.id);
+  let k;
+  try { k = webauthn.verifierCreation({ reponse: c.body.reponse, defi, origines: site.origines, rpId: site.id }); }
+  catch (e) { audit('cle-acces.refusee', { compte: c.user.name, raison: e.message }); bad('This passkey was not accepted', 400); }
+  if (db.users.some(u => (u.passkeys || []).some(x => x.credId === k.credId))) bad('This passkey is already registered', 409);
+  const l = c.user.passkeys = c.user.passkeys || [];
+  if (l.length >= PASSKEYS_MAX) bad('10 passkeys at most: remove one first', 409);
+  l.push({ id: newId(), nom: str(c.body.nom, 40) || 'Passkey', rpId: site.id, credId: k.credId, spki: k.spki, alg: k.alg, compteur: k.compteur, ts: Date.now() });
+  flush(); audit('cle-acces.ajoutee', { compte: c.user.name });
+  return securiteVue(c);
+}, { max: 65536 });
+R('POST', '/api/security/passkeys/:id/remove', async c => {
+  await reconfirmer(c);
+  if (!(c.user.passkeys || []).some(k => k.id === c.p.id)) bad('Not found', 404);
+  c.user.passkeys = c.user.passkeys.filter(k => k.id !== c.p.id); flush(); audit('cle-acces.retiree', { compte: c.user.name });
+  return securiteVue(c);
+});
+
 R('POST', '/api/auth/login', async c => {
   const name = str(c.body.name, 40).toLowerCase(), pw = String(c.body.password || '').slice(0, 1024), ip = 'ip:' + clientIp(c.req), acct = 'u:' + name;
   throttle(ip, acct);
   const user = db.users.find(u => u.name.toLowerCase() === name);
   const ok = user ? await checkPw(pw, user.pw) : (await checkDecoy(pw), false);
   if (!ok) { failed(ip, acct); audit('connexion.refusee', { ip: ip.slice(3), compte: name.slice(0, 40), connu: !!user }); bad('Wrong name or password', 401); }
-  audit('connexion', { ip: ip.slice(3), compte: user.name });
-  if (!pwCurrent(user.pw)) { try { user.pw = await hashPw(pw); } catch {} }
-  const old = getToken(c.req); if (old) delete db.sessions[sha(old)];
-  setSession(c.req, c.res, user);
-  return bootData(user);
+  if (!pwCurrent(user.pw)) { try { user.pw = await hashPw(pw); save(); } catch {} }
+  const garder = c.body.garder !== false;
+  if (user.totp) return { etape: 'code', jeton: attendre2(user, garder) };
+  return ouvrirSession(c, user, garder, 'mot de passe');
 }, { pub: true });
+R('POST', '/api/auth/code', async c => {
+  const ip = 'ip:' + clientIp(c.req); throttle(ip);
+  const cle = sha(String(c.body.jeton || '').slice(0, 100)), e = etapes.get(cle), user = e && e.exp > Date.now() && db.users.find(u => u.id === e.u);
+  // The password may have been reset, or two-step sign-in turned off, in the meantime: start over.
+  if (!user || !user.totp || user.pw !== e.pw) { etapes.delete(cle); bad('This sign-in has expired: enter your password again', 401); }
+  const k2 = 'code:' + user.id; throttle(k2);
+  const { totp } = await acces;
+  // No await between the check and the marking: a code sent twice at once passes once.
+  const moyen = etapes.has(cle) && codeValable(totp, user, c.body.code);
+  if (!moyen) {
+    failed(ip, k2); audit('connexion.code-refuse', { ip: ip.slice(3), compte: user.name });
+    if (++e.essais >= 5) { etapes.delete(cle); bad('Too many wrong codes: enter your password again', 401); }
+    bad(refusCode(totp, user, c.body.code), 403);
+  }
+  etapes.delete(cle);
+  return ouvrirSession(c, user, e.garder, moyen);
+}, { pub: true });
+R('POST', '/api/auth/passkey/start', async c => {
+  throttle('ip:' + clientIp(c.req));
+  const { webauthn } = await acces, site = siteDe(c.req);
+  return webauthn.optionsAuthentification({ rpId: site.id, defi: nouveauDefi('connexion', null) });
+}, { pub: true });
+R('POST', '/api/auth/passkey', async c => {
+  const ip = 'ip:' + clientIp(c.req); throttle(ip);
+  const { webauthn } = await acces, site = siteDe(c.req), reponse = c.body.reponse || {};
+  const id = String(reponse.id || '').slice(0, 1500), defi = prendreDefi(reponse, 'connexion', null);
+  const user = db.users.find(u => (u.passkeys || []).some(k => k.credId === id)), cle = user && user.passkeys.find(k => k.credId === id);
+  try {
+    if (!cle || !defi) throw new Error(cle ? 'challenge' : 'unknown key');
+    const r = webauthn.verifierAuthentification({ reponse, defi, origines: site.origines, rpId: site.id, cle: { ...cle, handle: handleDe(user) } });
+    cle.compteur = r.compteur; cle.vue = Date.now();
+  } catch (e) {
+    failed(ip); audit('connexion.cle-refusee', { ip: ip.slice(3), compte: user ? user.name : '', raison: e.message });
+    bad('This passkey was not accepted', 401);
+  }
+  return ouvrirSession(c, user, c.body.garder !== false, 'passkey');
+}, { pub: true, max: 16384 });
 R('POST', '/api/auth/logout', c => {
   const t = getToken(c.req); if (t) { delete db.sessions[sha(t)]; save(); }
   clearCookies(c.res);
@@ -2674,7 +2835,7 @@ R('POST', '/api/auth/password', async c => {
 });
 
 /* Comptes (admin) */
-R('GET', '/api/users', () => db.users.map(userView), { admin: true });
+R('GET', '/api/users', () => db.users.map(u => ({ ...userView(u), totp: !!u.totp, passkeys: (u.passkeys || []).length })), { admin: true });
 R('POST', '/api/users', async c => {
   checkName(c.body.name);
   const pw = await hashPw(checkPassword(c.body.password));
@@ -2690,6 +2851,14 @@ function supprimerCompte(id, par) {
   db.users = db.users.filter(u => u.id !== id);
   save(); return { ok: true };
 }
+// Someone lost their phone: back to their password alone, sessions closed. One's own account goes through /api/security.
+R('POST', '/api/users/:id/reset-security', c => {
+  if (c.p.id === c.user.id) bad('Change your own sign-in in Settings');
+  const u = any(db.users, c); oublierFacteurs(u);
+  for (const k of Object.keys(db.sessions)) if (db.sessions[k].u === u.id) delete db.sessions[k];
+  flush(); audit('facteurs.effaces', { par: c.user.name, compte: u.name });
+  return { ok: true };
+}, { admin: true });
 R('DELETE', '/api/users/:id', c => {
   if (c.p.id === c.user.id) bad('You cannot delete your own account');
   any(db.users, c);
@@ -2758,7 +2927,9 @@ R('POST', '/api/hub/comptes/:id/motdepasse', async c => {
   const u = any(db.users, c);
   u.pw = await hashPw(checkPassword(c.body.password));
   for (const k of Object.keys(db.sessions)) if (db.sessions[k].u === u.id) delete db.sessions[k];
-  save(); audit('mot-de-passe.change', { par: parHub(c), compte: u.name });
+  // The way back in for someone who lost their phone, the owner included: a password set from the Hub clears the second step and the passkeys.
+  const facteurs = oublierFacteurs(u);
+  save(); audit('mot-de-passe.change', { par: parHub(c), compte: u.name, facteurs: facteurs ? 'effaces' : undefined });
   return { ok: true };
 }, { hub: true });
 R('DELETE', '/api/hub/comptes/:id', c => {
@@ -5418,6 +5589,12 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && (url.pathname === '/icone-180.png' || url.pathname === '/icone-512.png')) {
       res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' });
       return res.end(fs.readFileSync(path.join(__dirname, 'public', url.pathname.slice(1))));
+    }
+    // The fonts of the sign-in page: four fixed names.
+    const police = req.method === 'GET' && /^\/polices\/((?:hanken-[456]00|geist-mono-400)\.woff2)$/.exec(url.pathname);
+    if (police) {
+      res.writeHead(200, { 'Content-Type': 'font/woff2', 'Cache-Control': 'public, max-age=604800' });
+      return res.end(fs.readFileSync(path.join(__dirname, 'public', 'polices', police[1])));
     }
     if (req.method === 'GET' && url.pathname === '/agent.js') {
       res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' });

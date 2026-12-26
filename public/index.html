@@ -29,7 +29,6 @@ aside{background:var(--side);border-right:1px solid #161616;display:flex;flex-di
 .top{display:flex;align-items:center;gap:4px;padding:14px 10px 10px 14px}
 .brandbox{flex:1;display:flex;align-items:center;min-width:0}
 svg.brand{width:auto;height:20px;fill:currentColor;stroke:none;stroke-width:0}
-.auth .brandbox{margin-bottom:30px}.auth svg.brand{height:26px}
 .ib{display:grid;place-items:center;width:36px;height:36px;border-radius:8px;color:#cfcfcf;flex:none}
 .ib:hover{background:var(--hover)}
 .ib.armed{color:var(--bad);background:var(--hover)}
@@ -361,7 +360,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 .form textarea.code{font:13px/1.5 var(--mono)}
 .form input[type=checkbox]{width:16px;height:16px;accent-color:#fff;flex:none}
 .form fieldset{border:0;padding:0;margin:0;display:grid;gap:8px}.form .checkgrp{display:grid;gap:8px}.form .checkgrp>label.check b{font-weight:600}.form .checkgrp>label.check small{color:var(--muted)}.form .checksous{display:grid;gap:8px;padding-left:26px}.form legend{font-size:13px;font-weight:600;padding:0;margin-bottom:6px}
-.form .actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.form .actions,.secetape>.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .form .ferr{color:var(--bad);font-size:13px;min-height:1em}
 .okmsg{color:var(--ok);font-size:13px}
 .cmd{background:#0f0f0f;border:1px solid var(--line);border-radius:12px;padding:14px;font:13px/1.5 var(--mono);overflow-wrap:anywhere;white-space:pre-wrap;margin:10px 0 14px}
@@ -385,10 +384,133 @@ a.btn{text-decoration:none;color:inherit}a.btn.go{color:#000}a.btn[aria-disabled
 code.inl{font:13px var(--mono);background:#1a1a1a;border-radius:5px;padding:2px 6px;overflow-wrap:anywhere}
 .presets{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px}
 
-.auth{min-height:100%;display:grid;place-items:center;padding:24px}
-.auth>div{width:min(380px,100%)}
-.auth b{display:block;font-size:22px;font-weight:600;margin-bottom:28px}
-.auth h1{font-size:24px;font-weight:500;margin:0 0 4px}.auth p{color:var(--muted);margin:0 0 22px;font-size:14px}
+.secetape{border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 12px}.secetape>p{color:var(--muted);margin:4px 0 14px;font-size:14px}.secetape code{font-family:var(--mono);overflow-wrap:anywhere}
+.secqr{display:block;width:200px;height:200px;border-radius:12px;margin:0 0 14px}
+.secours{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin:0 0 16px}.secours code{background:var(--pill);border-radius:8px;padding:8px 10px;text-align:center;font-size:14px}
+/* Sign-in page */
+.cx{--font:"Hanken Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"Geist Mono",ui-monospace,SFMono-Regular,Menlo,monospace;--r-s:8px;--r-m:12px;--r-l:20px;}
+.cx[data-theme=light]{color-scheme:light;--bg:#F4F4F6;--surface:#FFFFFF;--sunk:#ECECEF;--line:rgba(17,17,19,.09);--line-2:rgba(17,17,19,.16);--ink:#111113;--ink-2:#55565E;--ink-3:#8A8B93;--accent:#4A6AF0;--accent-ink:#3550D6;--accent-soft:rgba(74,106,240,.12);--btn:#111113;--btn-ink:#FFFFFF;--btn-hover:#2A2B30;--stage:#E7E7EB;--pane:#FFFFFF;--pane-head:#F7F7F9;--ok:#1F8A4C;--bad:#C2362B;--warn:#A86A00;--shadow:0 1px 2px rgba(17,17,19,.05),0 8px 24px rgba(17,17,19,.06);}
+.cx[data-theme=dark]{color-scheme:dark;--bg:#0E0E10;--surface:#16161A;--sunk:#1D1D22;--line:rgba(246,246,248,.08);--line-2:rgba(246,246,248,.16);--ink:#F3F3F5;--ink-2:#A6A7B0;--ink-3:#6E6F78;--accent:#7D97FF;--accent-ink:#9DB0FF;--accent-soft:rgba(125,151,255,.14);--btn:#F3F3F5;--btn-ink:#111113;--btn-hover:#D9D9DE;--stage:#121215;--pane:#18181C;--pane-head:#1C1C21;--ok:#4CC27E;--bad:#F0776B;--warn:#E0A43A;--shadow:none;}
+.cx{min-height:100%;background:var(--bg);color:var(--ink);font:400 15px/1.5 var(--font);-webkit-font-smoothing:antialiased;transition:background .25s,color .25s}
+.cx a{color:var(--ink);text-decoration:none;border-bottom:1px solid var(--line-2)}
+.cx a:hover{border-color:var(--ink)}
+.cx :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.cx .cx-page{display:grid;grid-template-columns:minmax(380px,520px) 1fr;min-height:100vh;min-height:100dvh}
+.cx .cx-side{display:flex;flex-direction:column;padding:28px 40px;background:var(--surface);border-right:1px solid var(--line)}
+.cx .cx-top{display:flex;align-items:center;justify-content:space-between;height:36px}
+.cx .cx-brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:16px;letter-spacing:-.01em}
+.cx .cx-brand svg{width:26px;height:26px;color:var(--ink)}
+.cx .cx-tools{display:flex;gap:8px}
+.cx .cx-chip{height:32px;border:1px solid var(--line);background:transparent;border-radius:var(--r-s);padding:0 10px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:var(--ink-2);font-size:13px}
+.cx .cx-chip:hover{border-color:var(--line-2);color:var(--ink)}
+.cx .cx-chip svg{width:16px;height:16px}
+.cx .cx-chip select{appearance:none;background:transparent;border:0;padding:0 2px;cursor:pointer;font-size:13px;color:inherit}
+.cx .cx-chip select:focus{outline:none}
+.cx .cx-icon-btn{width:32px;padding:0;justify-content:center}
+.cx .cx-main{flex:1;display:flex;align-items:center}
+.cx .cx-form-wrap{width:100%;max-width:360px;margin:0 auto;padding:48px 0}
+.cx .cx-step{display:none}
+.cx .cx-step.cx-on{display:block;animation:cx-in .32s cubic-bezier(.2,.7,.2,1)}
+@keyframes cx-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.cx.cx-calm .cx-step.cx-on{animation:none}
+.cx .cx-progress{display:flex;gap:6px;margin-bottom:28px}
+.cx .cx-progress i{flex:1;height:3px;border-radius:3px;background:var(--sunk)}
+.cx .cx-progress i.cx-on{background:var(--ink)}
+.cx h1{font-size:28px;line-height:1.15;font-weight:600;letter-spacing:-.02em;margin:0 0 8px}
+.cx .cx-lede{color:var(--ink-2);margin:0 0 28px}
+.cx .cx-field{margin-bottom:16px}
+.cx .cx-field label{display:block;font-size:13px;font-weight:500;margin-bottom:6px}
+.cx .cx-input{position:relative}
+.cx .cx-input input{width:100%;height:44px;border:1px solid var(--line-2);background:var(--surface);border-radius:var(--r-m);padding:0 14px;font-size:15px;transition:border-color .15s,box-shadow .15s}
+.cx .cx-input input::placeholder{color:var(--ink-3)}
+.cx .cx-input input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.cx .cx-input input[aria-invalid=true]{border-color:var(--bad)}
+.cx .cx-input .cx-eye{position:absolute;right:6px;top:6px;width:32px;height:32px;border:0;background:transparent;border-radius:var(--r-s);color:var(--ink-3);cursor:pointer;display:grid;place-items:center}
+.cx .cx-input .cx-eye:hover{color:var(--ink);background:var(--sunk)}
+.cx .cx-input .cx-eye svg{width:18px;height:18px}
+.cx .cx-input.cx-pw input{padding-right:44px}
+.cx .cx-row{display:flex;align-items:center;justify-content:space-between;margin:4px 0 24px;font-size:14px}
+.cx .cx-check{display:flex;align-items:center;gap:8px;color:var(--ink-2);cursor:pointer}
+.cx .cx-check input{width:16px;height:16px;margin:0;accent-color:var(--ink)}
+.cx .cx-btn{width:100%;height:44px;border-radius:var(--r-m);border:1px solid transparent;font-weight:500;font-size:15px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:background .15s,border-color .15s}
+.cx .cx-btn svg{width:18px;height:18px}
+.cx .cx-btn.cx-primary{background:var(--btn);color:var(--btn-ink)}
+.cx .cx-btn.cx-primary:hover{background:var(--btn-hover)}
+.cx .cx-btn.cx-ghost{background:transparent;border-color:var(--line-2);color:var(--ink)}
+.cx .cx-btn.cx-ghost:hover{background:var(--sunk)}
+.cx .cx-btn[disabled]{opacity:.6;cursor:progress}
+.cx .cx-or{display:flex;align-items:center;gap:12px;color:var(--ink-3);font-size:13px;margin:16px 0}
+.cx .cx-or::before,.cx .cx-or::after{content:"";flex:1;height:1px;background:var(--line)}
+.cx .cx-err{display:none;gap:8px;align-items:flex-start;color:var(--bad);font-size:14px;margin:-4px 0 16px}
+.cx .cx-err.cx-on{display:flex}
+.cx .cx-err svg{width:16px;height:16px;flex:none;margin-top:3px}
+.cx .cx-code{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-bottom:16px}
+.cx .cx-code input{width:100%;min-width:0;padding:0;height:52px;text-align:center;font:500 20px var(--mono);border:1px solid var(--line-2);border-radius:var(--r-m);background:var(--surface)}
+.cx .cx-code input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.cx .cx-code.cx-bad input{border-color:var(--bad)}
+.cx .cx-links{display:flex;justify-content:space-between;margin-top:20px;font-size:14px}
+.cx .cx-back{border:0;background:none;padding:0;color:var(--ink-2);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.cx .cx-back:hover{color:var(--ink)}
+.cx .cx-back svg{width:16px;height:16px}
+.cx .cx-who{display:inline-flex;align-items:center;gap:8px;padding:4px 10px 4px 4px;border:1px solid var(--line);border-radius:999px;font-size:13px;color:var(--ink-2);margin-bottom:20px}
+.cx .cx-who b{width:22px;height:22px;border-radius:50%;background:var(--sunk);display:grid;place-items:center;font-size:11px;font-weight:600;color:var(--ink)}
+.cx .cx-done{text-align:left}
+.cx .cx-done .cx-tick{width:44px;height:44px;border-radius:50%;background:var(--accent-soft);color:var(--accent-ink);display:grid;place-items:center;margin-bottom:20px}
+.cx .cx-done .cx-tick svg{width:22px;height:22px}
+.cx .cx-bar{height:3px;background:var(--sunk);border-radius:3px;overflow:hidden;margin-top:24px}
+.cx .cx-bar i{display:block;height:100%;width:0;background:var(--ink);transition:width 1.6s cubic-bezier(.4,0,.2,1)}
+.cx .cx-foot{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--ink-3);height:24px}
+.cx .cx-foot span{display:inline-flex;align-items:center;gap:6px}
+.cx .cx-foot svg{width:13px;height:13px}
+.cx .cx-hint{font-size:12px;color:var(--ink-3);margin-top:16px}
+.cx .cx-stage{position:relative;padding:28px;display:flex;flex-direction:column;background:var(--stage);overflow:hidden}
+.cx .cx-panes{flex:1;display:grid;grid-template-columns:1.25fr 1fr;grid-template-rows:1fr 1fr;gap:12px;min-height:0}
+.cx .cx-pane{background:var(--pane);border:1px solid var(--line);border-radius:var(--r-m);display:flex;flex-direction:column;min-height:0;box-shadow:var(--shadow);transition:border-color .3s}
+.cx .cx-pane.cx-big{grid-row:span 2}
+.cx .cx-pane.cx-active{border-color:var(--accent)}
+.cx .cx-ph{display:flex;align-items:center;gap:10px;height:40px;padding:0 14px;border-bottom:1px solid var(--line);background:var(--pane-head);border-radius:var(--r-m) var(--r-m) 0 0;font-size:13px}
+.cx .cx-ph .cx-dot{width:7px;height:7px;border-radius:50%;background:var(--ink-3)}
+.cx .cx-pane.cx-busy .cx-dot{background:var(--accent)}
+.cx .cx-pane.cx-idle .cx-dot{background:var(--ok)}
+.cx .cx-ph b{font-weight:500}
+.cx .cx-ph .cx-dev{margin-left:auto;font:400 12px var(--mono);color:var(--ink-3)}
+.cx .cx-pb{flex:1;overflow:hidden;padding:14px 16px;font:400 13px/1.65 var(--mono);color:var(--ink-2);display:flex;flex-direction:column;justify-content:flex-end}
+.cx .cx-pb p{margin:0;white-space:pre-wrap;word-break:break-word}
+.cx .cx-pb .cx-you{color:var(--ink)}
+.cx .cx-pb .cx-you::before{content:"› ";color:var(--accent-ink)}
+.cx .cx-pb .cx-ok{color:var(--ok)}
+.cx .cx-pb .cx-warn{color:var(--warn)}
+.cx .cx-caret{display:inline-block;width:7px;height:15px;background:var(--ink);vertical-align:-3px;margin-left:1px;animation:cx-blink 1s steps(1) infinite}
+@keyframes cx-blink{50%{opacity:0}}
+.cx.cx-calm .cx-caret{animation:none}
+.cx .cx-status{margin-top:12px;height:32px;display:flex;align-items:center;gap:16px;padding:0 4px;font:400 12px var(--mono);color:var(--ink-3)}
+.cx .cx-status .cx-tab{display:inline-flex;gap:6px}
+.cx .cx-status .cx-tab.cx-on{color:var(--ink)}
+.cx .cx-status .cx-tab.cx-on::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--accent);align-self:center}
+.cx .cx-status .cx-r{margin-left:auto}
+.cx .cx-caption{display:flex;align-items:baseline;gap:12px;height:36px;margin-bottom:12px;padding:0 4px}
+.cx .cx-caption strong{font-size:16px;font-weight:600;letter-spacing:-.01em}
+.cx .cx-caption span{color:var(--ink-3);font-size:14px}
+.cx .cx-pb .cx-old{opacity:.55}
+@media (max-width:1100px){.cx .cx-panes{grid-template-columns:1fr;grid-template-rows:1.4fr 1fr}
+.cx .cx-pane.cx-big{grid-row:auto}
+.cx .cx-pane:nth-child(3){display:none}}
+@media (max-width:860px){.cx .cx-page{grid-template-columns:1fr}
+.cx .cx-stage{display:none}
+.cx .cx-side{border-right:0;padding:20px}
+.cx .cx-form-wrap{padding:32px 0}}
+@media (max-width:380px){.cx .cx-code{gap:6px}
+.cx .cx-code input{height:46px;font-size:18px}}
+
+.cx svg{stroke-width:1.5}
+.cx h1,.cx p{text-wrap:pretty}
+.cx .cx-err.cx-info{color:var(--ink-2)}
+.cx .cx-field small{display:block;font-size:12px;color:var(--ink-3);margin-top:6px}
+.cx .cx-lnk{border:0;border-bottom:1px solid var(--line-2);padding:0;color:var(--ink);font-size:14px}
+.cx .cx-lnk:hover{border-color:var(--ink)}
+.cx .cx-hide{display:none!important}
+.cx .cx-chip select option{background:var(--surface);color:var(--ink)}
+.cx .cx-secours{font-family:var(--mono);letter-spacing:.04em;text-transform:uppercase}
 #toast{position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);pointer-events:none;box-shadow:0 4px 18px rgba(0,0,0,.35);background:#fff;color:#000;border-radius:10px;padding:8px 14px;font-size:14px;z-index:20;max-width:90vw}
 #toast:empty{display:none}
 .shade{display:none}
@@ -829,6 +951,8 @@ const P = {
   x: 'M6 6l12 12M18 6L6 18', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', pen: 'M4 20h4L19 9l-4-4L4 16z', copy: 'M9 9h11v11H9zM5 15V5a1 1 0 0 1 1-1h9',
   doc: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5', sorties: 'M6.5 4.5h11a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-11a3 3 0 0 1-3-3v-9a3 3 0 0 1 3-3zM14.5 4.5v15',
   image: 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM4 16l5-5 4 4 2-2 5 5M15.5 8.5h.01', design: 'M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM4 9h16M10 9v11',
+  key: 'M11.5 12.5L20 4M16.5 7.5l2.5 2.5M8 11.5a4 4 0 100 8 4 4 0 000-8z',
+  bouclier: 'M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6zM9 12l2 2 4-4',
   phone: 'M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2', tablet: 'M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2', expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
   redo: 'M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6', clock: 'M12 21a9 9 0 1 0 0-18a9 9 0 0 0 0 18zM12 7v5l3 2', pause: 'M9 6v12M15 6v12', play: 'M8 5.5v13a.6.6 0 0 0 .9.5l10.4-6.5a.6.6 0 0 0 0-1L8.9 5a.6.6 0 0 0-.9.5z', sliders: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', share: 'M12 15V4M8 8l4-4 4 4M5 12v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6', text: 'M5 6V5h14v1M12 5v14M9 19h6', box: 'M4 6h16v4H4zM6 10v9h12v-9M10 14h4', save: 'M12 4v11M7 11l5 5 5-5M5 20h14',
 };
@@ -851,7 +975,7 @@ const estReseau = e => !!e && (e.reseau || (e.name === 'TypeError' && /load fail
 async function api(method, url, body) {
   let r;
   for (let essai = 0; ; essai++) {
-    try { r = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined }); break; }
+    try { r = await fetch(url, { method, headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(langueApi ? { 'X-MuxAI-Lang': langueApi } : {}) }, body: body ? JSON.stringify(body) : undefined }); break; }
     catch (e) {
       if (!estReseau(e)) throw e;
       if (method !== 'GET' || essai >= 2) throw Object.assign(new Error(RESEAU), { reseau: true });
@@ -860,7 +984,7 @@ async function api(method, url, body) {
   }
   const j = await r.json().catch(() => ({}));
   if (r.status === 401 && S.me) { S.me = null; render(); }
-  if (!r.ok) throw new Error(j.error || 'Erreur ' + r.status);
+  if (!r.ok) throw Object.assign(new Error(j.error || 'Erreur ' + r.status), { statut: r.status });
   return j;
 }
 let toastTimer;
@@ -1608,35 +1732,155 @@ function form(fields, vals, o) {
 }
 
 /* ───────── Connexion ───────── */
+/* The sign-in page, in the reader's language, light or dark. Its own classes (cx-) and colours: nothing here touches the app. */
+const CX_T = {
+  en: {"title": "Sign in to MuxAI", "lede": "Your conversations with Claude Code, Codex and Ollama, on every linked device.", "user": "Username", "pw": "Password", "pwPh": "Your password", "show": "Show password", "keep": "Keep me signed in", "forgot": "Forgot password?", "signin": "Sign in", "or": "or", "passkey": "Use a passkey", "t2": "Two-step verification", "l2": "Enter the 6-digit code from your authenticator app.", "verify": "Verify", "back": "Back", "backup": "Use a backup code", "t3": "Signed in", "l3": "Opening your conversations", "secure": "Encrypted connection", "capT": "Every AI you use, one place", "capL": "Start a task on one machine, follow it from your phone or Telegram.", "eEmpty": "Enter your username and password.", "eCode": "That code did not work. Check the time on your phone and try again.", "eShort": "Enter all 6 digits.", "forgotMsg": "An admin resets passwords from the Hub, in Service accounts.", "noHub": "Ask an administrator of this server to help you back in.", "pkNone": "No passkey was used. Add one in Settings after signing in, or try again.", "pkHttps": "Passkeys need MuxAI to be opened over HTTPS.", "backupT": "Backup code", "backupL": "Enter one of the codes you saved when you turned on two-step verification. Each one works once.", "appBack": "Use the app code", "eBackup": "Enter a backup code.", "setupT": "Create the administrator account", "setupL": "First start: this account will manage the connectors, the devices and the other accounts.", "regT": "Create an account", "regL": "Sign-ups are open on this server.", "create": "Create account", "have": "I already have an account", "pw12": "At least 12 characters.", "token": "Setup token", "tokenH": "The one chosen at installation (MUXAI_SETUP_TOKEN). Otherwise it is in the server log, written at start-up.", "hubT": "Create your account from the Hub", "hubL": "Your Hub manages this MuxAI. Open the Hub, then Service accounts → MuxAI, and create the account: the first one is the administrator.", "hubB": "Done, sign me in", "theme": "Light or dark", "lang": "Language"},
+  fr: {"title": "Connexion à MuxAI", "lede": "Tes conversations avec Claude Code, Codex et Ollama, sur tous tes appareils reliés.", "user": "Identifiant", "pw": "Mot de passe", "pwPh": "Ton mot de passe", "show": "Afficher le mot de passe", "keep": "Rester connecté", "forgot": "Mot de passe oublié ?", "signin": "Se connecter", "or": "ou", "passkey": "Utiliser une clé d’accès", "t2": "Vérification en deux étapes", "l2": "Saisis le code à 6 chiffres de ton application d’authentification.", "verify": "Vérifier", "back": "Retour", "backup": "Utiliser un code de secours", "t3": "Connecté", "l3": "Ouverture de tes conversations", "secure": "Connexion chiffrée", "capT": "Toutes tes IA, au même endroit", "capL": "Lance une tâche sur une machine, suis-la depuis ton téléphone ou Telegram.", "eEmpty": "Saisis ton identifiant et ton mot de passe.", "eCode": "Ce code n’a pas marché. Vérifie l’heure de ton téléphone et réessaie.", "eShort": "Saisis les 6 chiffres.", "forgotMsg": "Un administrateur réinitialise les mots de passe depuis le Hub, dans Comptes des services.", "noHub": "Demande à un administrateur de ce serveur de t’aider à revenir.", "pkNone": "Aucune clé d’accès utilisée. Ajoute-en une dans Réglages après connexion, ou réessaie.", "pkHttps": "Les clés d’accès demandent d’ouvrir MuxAI en HTTPS.", "backupT": "Code de secours", "backupL": "Saisis un des codes gardés à l’activation de la vérification en deux étapes. Chacun sert une seule fois.", "appBack": "Utiliser le code de l’application", "eBackup": "Saisis un code de secours.", "setupT": "Créer le compte administrateur", "setupL": "Premier lancement : ce compte gérera les connecteurs, les appareils et les autres comptes.", "regT": "Créer un compte", "regL": "Les inscriptions sont ouvertes sur ce serveur.", "create": "Créer le compte", "have": "J’ai déjà un compte", "pw12": "12 caractères minimum.", "token": "Jeton d’installation", "tokenH": "Celui choisi à l’installation (MUXAI_SETUP_TOKEN). Sinon, il est écrit dans le journal du serveur au démarrage.", "hubT": "Crée ton compte depuis le Hub", "hubL": "Ce MuxAI est géré par ton Hub. Ouvre le Hub, puis Comptes des services → MuxAI, et crée le compte : le premier est administrateur.", "hubB": "C’est fait, me connecter", "theme": "Clair ou sombre", "lang": "Langue"},
+  es: {"title": "Inicia sesión en MuxAI", "lede": "Tus conversaciones con Claude Code, Codex y Ollama, en todos tus dispositivos vinculados.", "user": "Usuario", "pw": "Contraseña", "pwPh": "Tu contraseña", "show": "Mostrar contraseña", "keep": "Mantener la sesión", "forgot": "¿Olvidaste la contraseña?", "signin": "Iniciar sesión", "or": "o", "passkey": "Usar una llave de acceso", "t2": "Verificación en dos pasos", "l2": "Introduce el código de 6 dígitos de tu app de autenticación.", "verify": "Verificar", "back": "Volver", "backup": "Usar un código de respaldo", "t3": "Sesión iniciada", "l3": "Abriendo tus conversaciones", "secure": "Conexión cifrada", "capT": "Todas tus IA, en un solo lugar", "capL": "Empieza una tarea en una máquina y síguela desde el móvil o Telegram.", "eEmpty": "Introduce tu usuario y tu contraseña.", "eCode": "Ese código no funcionó. Revisa la hora del móvil e inténtalo de nuevo.", "eShort": "Introduce los 6 dígitos.", "forgotMsg": "Un administrador restablece las contraseñas desde el Hub, en Cuentas de servicios.", "noHub": "Pide a un administrador de este servidor que te ayude a volver.", "pkNone": "No se usó ninguna llave de acceso. Añade una en Ajustes tras iniciar sesión, o inténtalo de nuevo.", "pkHttps": "Las llaves de acceso requieren abrir MuxAI por HTTPS.", "backupT": "Código de respaldo", "backupL": "Introduce uno de los códigos que guardaste al activar la verificación en dos pasos. Cada uno sirve una sola vez.", "appBack": "Usar el código de la app", "eBackup": "Introduce un código de respaldo.", "setupT": "Crear la cuenta de administrador", "setupL": "Primer inicio: esta cuenta gestionará los conectores, los dispositivos y las demás cuentas.", "regT": "Crear una cuenta", "regL": "Los registros están abiertos en este servidor.", "create": "Crear cuenta", "have": "Ya tengo una cuenta", "pw12": "12 caracteres como mínimo.", "token": "Token de instalación", "tokenH": "El elegido en la instalación (MUXAI_SETUP_TOKEN). Si no, está en el registro del servidor, escrito al arrancar.", "hubT": "Crea tu cuenta desde el Hub", "hubL": "Tu Hub gestiona este MuxAI. Abre el Hub, luego Cuentas de servicios → MuxAI, y crea la cuenta: la primera es administradora.", "hubB": "Listo, iniciar sesión", "theme": "Claro u oscuro", "lang": "Idioma"},
+  de: {"title": "Bei MuxAI anmelden", "lede": "Deine Unterhaltungen mit Claude Code, Codex und Ollama, auf allen verknüpften Geräten.", "user": "Benutzername", "pw": "Passwort", "pwPh": "Dein Passwort", "show": "Passwort anzeigen", "keep": "Angemeldet bleiben", "forgot": "Passwort vergessen?", "signin": "Anmelden", "or": "oder", "passkey": "Passkey verwenden", "t2": "Zwei-Schritt-Bestätigung", "l2": "Gib den 6-stelligen Code aus deiner Authenticator-App ein.", "verify": "Bestätigen", "back": "Zurück", "backup": "Backup-Code verwenden", "t3": "Angemeldet", "l3": "Deine Unterhaltungen werden geöffnet", "secure": "Verschlüsselte Verbindung", "capT": "Alle deine KIs an einem Ort", "capL": "Starte eine Aufgabe auf einem Rechner und verfolge sie am Handy oder in Telegram.", "eEmpty": "Gib Benutzername und Passwort ein.", "eCode": "Der Code hat nicht funktioniert. Prüfe die Uhrzeit deines Handys und versuche es erneut.", "eShort": "Gib alle 6 Ziffern ein.", "forgotMsg": "Ein Admin setzt Passwörter im Hub unter Dienstkonten zurück.", "noHub": "Bitte einen Administrator dieses Servers um Hilfe.", "pkNone": "Kein Passkey verwendet. Füge nach der Anmeldung einen in den Einstellungen hinzu oder versuche es erneut.", "pkHttps": "Für Passkeys muss MuxAI über HTTPS geöffnet sein.", "backupT": "Backup-Code", "backupL": "Gib einen der Codes ein, die du beim Aktivieren der Zwei-Schritt-Bestätigung gespeichert hast. Jeder gilt einmal.", "appBack": "App-Code verwenden", "eBackup": "Gib einen Backup-Code ein.", "setupT": "Administratorkonto erstellen", "setupL": "Erster Start: Dieses Konto verwaltet die Connectoren, die Geräte und die anderen Konten.", "regT": "Konto erstellen", "regL": "Auf diesem Server kann man sich registrieren.", "create": "Konto erstellen", "have": "Ich habe schon ein Konto", "pw12": "Mindestens 12 Zeichen.", "token": "Installations-Token", "tokenH": "Das bei der Installation gewählte (MUXAI_SETUP_TOKEN). Sonst steht es im Serverprotokoll vom Start.", "hubT": "Erstelle dein Konto im Hub", "hubL": "Dein Hub verwaltet dieses MuxAI. Öffne im Hub Dienstkonten → MuxAI und erstelle das Konto: Das erste ist Administrator.", "hubB": "Erledigt, anmelden", "theme": "Hell oder dunkel", "lang": "Sprache"},
+  pt: {"title": "Entrar no MuxAI", "lede": "As tuas conversas com Claude Code, Codex e Ollama, em todos os dispositivos ligados.", "user": "Utilizador", "pw": "Palavra-passe", "pwPh": "A tua palavra-passe", "show": "Mostrar palavra-passe", "keep": "Manter sessão iniciada", "forgot": "Esqueceste a palavra-passe?", "signin": "Entrar", "or": "ou", "passkey": "Usar uma chave de acesso", "t2": "Verificação em dois passos", "l2": "Introduz o código de 6 dígitos da tua app de autenticação.", "verify": "Verificar", "back": "Voltar", "backup": "Usar um código de recuperação", "t3": "Sessão iniciada", "l3": "A abrir as tuas conversas", "secure": "Ligação cifrada", "capT": "Todas as tuas IA, num só lugar", "capL": "Inicia uma tarefa numa máquina e acompanha-a no telemóvel ou no Telegram.", "eEmpty": "Introduz o utilizador e a palavra-passe.", "eCode": "Esse código não funcionou. Verifica a hora do telemóvel e tenta de novo.", "eShort": "Introduz os 6 dígitos.", "forgotMsg": "Um administrador repõe as palavras-passe no Hub, em Contas dos serviços.", "noHub": "Pede ajuda a um administrador deste servidor.", "pkNone": "Nenhuma chave de acesso usada. Adiciona uma nas Definições depois de entrar, ou tenta de novo.", "pkHttps": "As chaves de acesso exigem abrir o MuxAI por HTTPS.", "backupT": "Código de recuperação", "backupL": "Introduz um dos códigos guardados ao ativar a verificação em dois passos. Cada um serve uma só vez.", "appBack": "Usar o código da app", "eBackup": "Introduz um código de recuperação.", "setupT": "Criar a conta de administrador", "setupL": "Primeiro arranque: esta conta vai gerir os conectores, os dispositivos e as outras contas.", "regT": "Criar uma conta", "regL": "As inscrições estão abertas neste servidor.", "create": "Criar conta", "have": "Já tenho uma conta", "pw12": "12 caracteres no mínimo.", "token": "Token de instalação", "tokenH": "O escolhido na instalação (MUXAI_SETUP_TOKEN). Caso contrário, está no registo do servidor, escrito no arranque.", "hubT": "Cria a tua conta no Hub", "hubL": "O teu Hub gere este MuxAI. Abre o Hub, depois Contas dos serviços → MuxAI, e cria a conta: a primeira é administradora.", "hubB": "Feito, entrar", "theme": "Claro ou escuro", "lang": "Idioma"},
+  it: {"title": "Accedi a MuxAI", "lede": "Le tue conversazioni con Claude Code, Codex e Ollama, su ogni dispositivo collegato.", "user": "Nome utente", "pw": "Password", "pwPh": "La tua password", "show": "Mostra password", "keep": "Resta connesso", "forgot": "Password dimenticata?", "signin": "Accedi", "or": "oppure", "passkey": "Usa una passkey", "t2": "Verifica in due passaggi", "l2": "Inserisci il codice a 6 cifre della tua app di autenticazione.", "verify": "Verifica", "back": "Indietro", "backup": "Usa un codice di backup", "t3": "Accesso effettuato", "l3": "Apertura delle tue conversazioni", "secure": "Connessione cifrata", "capT": "Tutte le tue IA, in un solo posto", "capL": "Avvia un’attività su una macchina e seguila dal telefono o da Telegram.", "eEmpty": "Inserisci nome utente e password.", "eCode": "Il codice non ha funzionato. Controlla l’ora del telefono e riprova.", "eShort": "Inserisci tutte e 6 le cifre.", "forgotMsg": "Un amministratore reimposta le password dal Hub, in Account dei servizi.", "noHub": "Chiedi aiuto a un amministratore di questo server.", "pkNone": "Nessuna passkey usata. Aggiungine una nelle Impostazioni dopo l’accesso, o riprova.", "pkHttps": "Le passkey richiedono di aprire MuxAI in HTTPS.", "backupT": "Codice di backup", "backupL": "Inserisci uno dei codici salvati quando hai attivato la verifica in due passaggi. Ognuno vale una volta.", "appBack": "Usa il codice dell’app", "eBackup": "Inserisci un codice di backup.", "setupT": "Crea l’account amministratore", "setupL": "Primo avvio: questo account gestirà i connettori, i dispositivi e gli altri account.", "regT": "Crea un account", "regL": "Le iscrizioni sono aperte su questo server.", "create": "Crea account", "have": "Ho già un account", "pw12": "Almeno 12 caratteri.", "token": "Token di installazione", "tokenH": "Quello scelto all’installazione (MUXAI_SETUP_TOKEN). Altrimenti è nel registro del server, scritto all’avvio.", "hubT": "Crea il tuo account dall’Hub", "hubL": "Il tuo Hub gestisce questo MuxAI. Apri l’Hub, poi Account dei servizi → MuxAI, e crea l’account: il primo è amministratore.", "hubB": "Fatto, accedi", "theme": "Chiaro o scuro", "lang": "Lingua"},
+};
+const CX_HTML = `<div class="cx-page"><section class="cx-side"><header class="cx-top"><div class="cx-brand"><svg viewBox="9 9 238 238" aria-hidden="true"><clipPath id="cx-v"><path d="M69.6 40H186.4L170 122.6L128 194L86 122.6Z"/></clipPath><path fill="currentColor" stroke="currentColor" stroke-width="10" stroke-linejoin="round" d="M28 52L76 52L128 140L180 52L228 52L198 204L154 204L172.97 107.9L128 184L83.03 107.9L102 204L58 204Z"/><g clip-path="url(#cx-v)"><path fill="var(--accent)" stroke="var(--accent)" stroke-width="10" stroke-linejoin="round" d="M28 52L76 52L128 140L180 52L228 52L198 204L154 204L172.97 107.9L128 184L83.03 107.9L102 204L58 204Z"/></g></svg>MuxAI</div><div class="cx-tools"><label class="cx-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg><select data-i="lang" data-al="lang"><option value="en">EN</option><option value="fr">FR</option><option value="es">ES</option><option value="de">DE</option><option value="pt">PT</option><option value="it">IT</option></select></label><button class="cx-chip cx-icon-btn" data-i="theme" type="button" data-al="theme"><svg class="cx-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button></div></header><div class="cx-main"><div class="cx-form-wrap"><form class="cx-step cx-on" data-i="s1" novalidate><div class="cx-progress" aria-hidden="true"><i class="cx-on"></i><i></i></div><h1 data-i="title"></h1><p class="cx-lede" data-i="lede"></p><div class="cx-err" data-i="e1" role="alert"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg><span></span></div><div class="cx-field"><label for="cx-user" data-t="user"></label><div class="cx-input"><input data-i="user" id="cx-user" name="username" autocomplete="username" spellcheck="false" autocapitalize="none"></div></div><div class="cx-field"><label for="cx-pw" data-t="pw"></label><div class="cx-input cx-pw"><input data-i="pw" id="cx-pw" type="password" name="password" autocomplete="current-password" data-ph="pwPh"><button class="cx-eye" type="button" data-i="eye" data-al="show"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div><small class="cx-hide" data-i="pw12" data-t="pw12"></small></div><div class="cx-field cx-hide" data-i="champJeton"><label for="cx-jeton" data-t="token"></label><div class="cx-input"><input id="cx-jeton" data-i="jeton" type="password" autocomplete="off"></div><small data-t="tokenH"></small></div><div class="cx-row" data-i="row"><label class="cx-check"><input type="checkbox" data-i="keep" checked> <span data-t="keep"></span></label><button class="cx-lnk" type="button" data-i="forgot" data-t="forgot"></button></div><button class="cx-btn cx-primary" type="submit" data-i="go1"></button><div class="cx-or" data-i="or" data-t="or"></div><button class="cx-btn cx-ghost" type="button" data-i="passkey"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8.5" cy="8.5" r="3.5"/><path d="M2.5 20c0-3.3 2.7-6 6-6 1.6 0 3 .6 4.1 1.6M15 13.5a2.5 2.5 0 1 1 3.5 2.3V20l-1 1-1-1 .7-.8-.7-.7.7-.8-.7-.7v-1.2A2.5 2.5 0 0 1 15 13.5z"/></svg><span data-t="passkey"></span></button><div class="cx-links" data-i="autre"><button class="cx-lnk" type="button" data-i="bascule"></button></div></form><form class="cx-step" data-i="s2" novalidate><div class="cx-progress" aria-hidden="true"><i class="cx-on"></i><i class="cx-on"></i></div><div class="cx-who"><b data-i="ini">A</b><span data-i="whoName"></span></div><h1 id="cx-t2" data-i="t2"></h1><p class="cx-lede" data-i="l2"></p><div class="cx-code" data-i="code"><input inputmode="numeric" maxlength="1" autocomplete="one-time-code" aria-label="1"><input inputmode="numeric" maxlength="1" aria-label="2"><input inputmode="numeric" maxlength="1" aria-label="3"><input inputmode="numeric" maxlength="1" aria-label="4"><input inputmode="numeric" maxlength="1" aria-label="5"><input inputmode="numeric" maxlength="1" aria-label="6"></div><div class="cx-field cx-hide" data-i="secours"><div class="cx-input"><input class="cx-secours" data-i="sec" autocomplete="off" spellcheck="false" maxlength="20" placeholder="7KQ2-M9XF-4D" aria-labelledby="cx-t2"></div></div><div class="cx-err" data-i="e2" role="alert"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg><span></span></div><button class="cx-btn cx-primary" type="submit" data-t="verify"></button><div class="cx-links"><button class="cx-back" type="button" data-i="back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg><span data-t="back"></span></button><button class="cx-lnk" type="button" data-i="backup"></button></div></form><div class="cx-step cx-done" data-i="s3" aria-live="polite"><div class="cx-tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div><h1 data-t="t3"></h1><p class="cx-lede" data-t="l3"></p><div class="cx-bar"><i data-i="bar"></i></div></div></div></div><footer class="cx-foot"><span data-i="chiffre"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg><span data-t="secure"></span></span><span>MuxAI</span></footer></section><div class="cx-stage" aria-hidden="true"><div class="cx-caption"><strong data-t="capT"></strong><span data-t="capL"></span></div><div class="cx-panes"><div class="cx-pane cx-big" data-i="p0"><div class="cx-ph"><span class="cx-dot"></span><b>Claude Code</b><span class="cx-dev">workstation</span></div><div class="cx-pb"></div></div><div class="cx-pane" data-i="p1"><div class="cx-ph"><span class="cx-dot"></span><b>Codex</b><span class="cx-dev">build-01</span></div><div class="cx-pb"></div></div><div class="cx-pane" data-i="p2"><div class="cx-ph"><span class="cx-dot"></span><b>Ollama</b><span class="cx-dev">qwen3 · local</span></div><div class="cx-pb"></div></div></div><div class="cx-status"><span class="cx-tab cx-on" data-tab="0">1 claude</span><span class="cx-tab" data-tab="1">2 codex</span><span class="cx-tab" data-tab="2">3 ollama</span><span class="cx-r" data-i="clock">3 agents · 2 devices</span></div></div></div>`;
+const CX_SOLEIL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>', CX_LUNE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
+const CX_SCENES = [
+ [["you","Fix the failing CI on the release branch"],["","Reading .github/workflows/publish.yml"],["","Image scan: Node 24.22.3 has 2 high CVEs"],["","Bumping base image to node:24.24.0-bookworm-slim"],["","Running tests…"],["ok","69 passed, 0 failed"],["ok","Ready for review on release/2.15.1"],
+  ["you","Now update the changelog"],["","Editing nouveautes.json (+6)"],["ok","Done. Commit 4fdc086, waiting for your approval"]],
+ [["you","Add a dark theme to the settings page"],["","Editing public/settings.css (+48 −12)"],["","Contrast check: 4.8 to 1"],["ok","Screenshots saved, light and dark"]],
+ [["you","Summarize last night's alerts"],["","3 alerts, 1 resolved"],["warn","nas-02 disk at 92 %, growing 1 GB a day"],["","ap-lobby rebooted at 03:14, back in 40 s"],["ok","Nothing else needs you"]]
+];
+const CX_AVANT = [
+ [["you","Which containers restarted this week?"],["","hub-vigie twice, after the 1.9.3 update"],["","nexarc-agent once, OOM at 512 MB"],["ok","Raised the nexarc-agent limit to 768 MB"],["you","Clean old images on build-01"],["ok","Removed 14 images, 9.2 GB freed"],["you","Why did the nightly backup fail?"],["","Reading /var/log/restic/nightly.log"],["warn","Repository locked since 02:10 by a stale process"],["","Removed the stale lock, backup restarted"],["ok","Backup finished in 6 min 12 s, 41.8 GB"],["you","Add a check so it can't happen again"],["","Editing scripts/backup.sh (+9)"],["ok","Lock older than 3 h is cleared before each run"]],
+ [["you","Rename the cache folder to .cache"],["","3 files changed, tests pass"],["ok","Pushed to feature/cache-path"]],
+ [["you","What changed on the network today?"],["","2 new devices on VLAN 30"],["","printer-3f renamed to printer-hall"],["ok","No unknown device online"]]
+];
+const b64o = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), x => x.charCodeAt(0)), ob64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const clesPossibles = () => !!(window.isSecureContext && window.PublicKeyCredential && navigator.credentials);
+// A passkey ceremony: the server's options go to the browser, its answer comes back as text. null = the person closed the window.
+async function ceremonie(o, creer) {
+  const l = x => (x || []).map(k => ({ ...k, id: b64o(k.id) }));
+  const publicKey = { ...o, challenge: b64o(o.challenge), ...(creer ? { user: { ...o.user, id: b64o(o.user.id) }, excludeCredentials: l(o.excludeCredentials) } : { allowCredentials: l(o.allowCredentials) }) };
+  let k;
+  try { k = await navigator.credentials[creer ? 'create' : 'get']({ publicKey }); }
+  catch (e) { if (e.name === 'NotAllowedError' || e.name === 'AbortError') return null; if (e.name === 'InvalidStateError') throw new Error('Cet appareil a déjà une clé d’accès pour ton compte.'); throw e; }
+  const r = k.response, out = { id: k.id, rawId: k.id, type: k.type, response: { clientDataJSON: ob64(r.clientDataJSON) } };
+  if (creer) Object.assign(out.response, { attestationObject: ob64(r.attestationObject), transports: r.getTransports ? r.getTransports() : [] });
+  else Object.assign(out.response, { authenticatorData: ob64(r.authenticatorData), signature: ob64(r.signature), userHandle: r.userHandle ? ob64(r.userHandle) : null });
+  return out;
+}
+// The page's fonts, fetched from this server and handed over as bytes: the security policy stays as strict as before.
+let cxPolices;
+const chargerPolices = () => cxPolices ||= Promise.all([['Hanken Grotesk', 400, 'hanken-400'], ['Hanken Grotesk', 500, 'hanken-500'], ['Hanken Grotesk', 600, 'hanken-600'], ['Geist Mono', 400, 'geist-mono-400']].map(async ([f, weight, n]) => { try { const r = await fetch(`/polices/${n}.woff2`); if (r.ok) document.fonts.add(await new FontFace(f, await r.arrayBuffer(), { weight: String(weight) }).load()); } catch {} }));
+let langueApi = '';
 function renderAuth() {
-  let mode = S.setup ? 'register' : 'login';
-  const pane = h('div');
-  const draw = () => {
-    const reg = mode === 'register';
-    // Géré par le Hub : le premier compte se crée là-bas, pas ici.
-    if (S.setup && S.hub) {
-      put(pane, brand(),
-        h('h1', {}, 'Crée ton compte depuis le Hub'),
-        h('p', {}, 'Ce MuxAI est géré par ton Hub. Ouvre le Hub, puis Comptes services → MuxAI, et crée le compte : le premier est administrateur.'),
-        h('div', { class: 'actions' }, h('button', { class: 'btn go', type: 'button', onclick: async () => { Object.assign(S, await api('GET', '/api/boot')); render(); } }, 'C’est fait, me connecter')));
-      return;
-    }
-    put(pane, brand(),
-      h('h1', {}, S.setup ? 'Créer le compte administrateur' : reg ? 'Créer un compte' : 'Connexion'),
-      h('p', {}, S.setup ? 'Premier lancement : ce compte gérera les connecteurs, les appareils et les autres comptes.' : reg ? 'Les inscriptions sont ouvertes sur ce serveur.' : 'Tes conversations restent sur ce serveur.'),
-      form([
-        { k: 'name', label: 'Nom d’utilisateur', ac: 'username' },
-        { k: 'password', label: 'Mot de passe', type: 'password', ac: reg ? 'new-password' : 'current-password', hint: reg && '12 caractères minimum.' },
-        ...(S.setup && S.setupToken ? [{ k: 'setupToken', label: 'Jeton d’installation', type: 'password', ac: 'off', hint: 'Celui choisi à l’installation (MUXAI_SETUP_TOKEN). Sinon, il est écrit dans le journal du serveur au démarrage.' }] : []),
-      ], {}, {
-        submit: reg ? 'Créer le compte' : 'Se connecter',
-        onSubmit: async v => { Object.assign(S, await api('POST', reg ? '/api/auth/register' : '/api/auth/login', v)); render(); },
-        extra: !S.setup && S.openSignup && h('button', { class: 'btn', type: 'button', onclick: () => { mode = reg ? 'login' : 'register'; draw(); } }, reg ? 'J’ai déjà un compte' : 'Créer un compte'),
-      }));
-    $('input', pane).focus();
+  const calme = matchMedia('(prefers-reduced-motion: reduce)').matches, prefs = store.get('muxai.connexion') || {};
+  let L = [prefs.langue, ...(navigator.languages || [navigator.language])].map(x => String(x || '').slice(0, 2).toLowerCase()).find(x => CX_T[x]) || 'en';
+  const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+  const cx = h('div', { class: 'cx' + (calme ? ' cx-calm' : ''), html: CX_HTML });
+  cx.dataset.theme = prefs.theme === 'light' || prefs.theme === 'dark' ? prefs.theme : dark ? 'dark' : 'light';
+  const $i = n => cx.querySelector(`[data-i="${n}"]`), cacher = (n, oui) => $i(n).classList.toggle('cx-hide', !!oui), boites = [...$i('code').querySelectorAll('input')];
+  let mode = S.setup ? 'register' : 'login', secours = false, jeton = '';
+  const t = k => CX_T[L][k];
+  const dire = (id, msg, info) => { const e = $i(id); e.classList.toggle('cx-on', !!msg); e.classList.toggle('cx-info', !!info); e.querySelector('span').textContent = msg || ''; };
+  const parHub = () => S.setup && S.hub;
+  const peindre = () => {
+    cx.lang = L; langueApi = L; $i('lang').value = L;
+    for (const e of cx.querySelectorAll('[data-t]')) e.textContent = t(e.dataset.t);
+    for (const e of cx.querySelectorAll('[data-ph]')) e.placeholder = t(e.dataset.ph);
+    for (const e of cx.querySelectorAll('[data-al]')) e.setAttribute('aria-label', t(e.dataset.al));
+    const reg = mode === 'register', hub = parHub();
+    $i('title').textContent = t(hub ? 'hubT' : S.setup ? 'setupT' : reg ? 'regT' : 'title');
+    $i('lede').textContent = t(hub ? 'hubL' : S.setup ? 'setupL' : reg ? 'regL' : 'lede');
+    $i('go1').textContent = t(hub ? 'hubB' : reg ? 'create' : 'signin');
+    for (const e of cx.querySelectorAll('[data-i=s1] > .cx-field:not([data-i])')) e.classList.toggle('cx-hide', !!hub);
+    cacher('champJeton', !(S.setup && S.setupToken && !hub)); cacher('pw12', !reg); $i('pw').autocomplete = reg ? 'new-password' : 'current-password';
+    cx.querySelector('[data-i=s1] .cx-progress').classList.toggle('cx-hide', reg); cacher('row', reg); cacher('or', reg); cacher('passkey', reg);
+    cacher('autre', S.setup || !S.openSignup); $i('bascule').textContent = t(reg ? 'have' : 'regT');
+    $i('t2').textContent = t(secours ? 'backupT' : 't2'); $i('l2').textContent = t(secours ? 'backupL' : 'l2'); $i('backup').textContent = t(secours ? 'appBack' : 'backup');
+    cacher('code', secours); cacher('secours', !secours); cacher('chiffre', location.protocol !== 'https:');
+    $i('theme').innerHTML = cx.dataset.theme === 'dark' ? CX_SOLEIL : CX_LUNE;
   };
-  put($('#root'), h('div', { class: 'auth' }, pane));
-  draw();
+  const aller = n => { for (const s of ['s1', 's2', 's3']) $i(s).classList.toggle('cx-on', s === 's' + n); const f = n === 1 ? (parHub() ? $i('go1') : $i('user')) : n === 2 ? (secours ? $i('sec') : boites[0]) : null; if (f) setTimeout(() => f.focus(), 50); };
+  const garder = () => store.set('muxai.connexion', { langue: L, theme: cx.dataset.theme });
+  const entrer = async boot => {
+    aller(3); requestAnimationFrame(() => requestAnimationFrame(() => { $i('bar').style.width = '100%'; }));
+    await new Promise(r => setTimeout(r, calme ? 0 : 650)); langueApi = ''; Object.assign(S, boot); render();
+  };
+  const occupe = async (b, f) => { if (b.disabled) return; b.disabled = true; try { await f(); } finally { b.disabled = false; } };
+  $i('lang').onchange = e => { L = e.target.value; dire('e1'); dire('e2'); peindre(); garder(); };
+  $i('theme').onclick = () => { cx.dataset.theme = cx.dataset.theme === 'dark' ? 'light' : 'dark'; peindre(); garder(); };
+  $i('eye').onclick = () => { const p = $i('pw'); p.type = p.type === 'password' ? 'text' : 'password'; };
+  $i('forgot').onclick = () => dire('e1', t(S.hub ? 'forgotMsg' : 'noHub'), true);
+  $i('bascule').onclick = () => { mode = mode === 'register' ? 'login' : 'register'; dire('e1'); peindre(); aller(1); };
+  $i('passkey').onclick = e => occupe(e.currentTarget, async () => {
+    dire('e1');
+    if (!clesPossibles()) return dire('e1', t(window.isSecureContext ? 'pkNone' : 'pkHttps'), true);
+    try {
+      const reponse = await ceremonie(await api('POST', '/api/auth/passkey/start'));
+      if (!reponse) return dire('e1', t('pkNone'), true);
+      await entrer(await api('POST', '/api/auth/passkey', { reponse, garder: $i('keep').checked }));
+    } catch (x) { dire('e1', x.message); }
+  });
+  $i('s1').onsubmit = e => { e.preventDefault(); occupe($i('go1'), async () => {
+    dire('e1');
+    if (parHub()) { Object.assign(S, await api('GET', '/api/boot')); if (!S.setup) mode = 'login'; peindre(); return aller(1); }
+    const name = $i('user').value.trim(), password = $i('pw').value;
+    $i('user').setAttribute('aria-invalid', !name); $i('pw').setAttribute('aria-invalid', !password);
+    if (!name || !password) { dire('e1', t('eEmpty')); return (name ? $i('pw') : $i('user')).focus(); }
+    try {
+      const r = mode === 'register' ? await api('POST', '/api/auth/register', { name, password, setupToken: $i('jeton').value }) : await api('POST', '/api/auth/login', { name, password, garder: $i('keep').checked });
+      if (r.etape !== 'code') return await entrer(r);
+      jeton = r.jeton; secours = false; $i('pw').value = ''; $i('whoName').textContent = name; $i('ini').textContent = name[0].toUpperCase();
+      vider(); dire('e2'); peindre(); aller(2);
+    } catch (x) { dire('e1', x.message); $i('pw').setAttribute('aria-invalid', 'true'); $i('pw').focus(); }
+  }); };
+  const vider = () => { boites.forEach(b => { b.value = ''; }); $i('sec').value = ''; };
+  const remplir = (v, i = 0) => { [...v].slice(0, 6 - i).forEach((x, j) => { boites[i + j].value = x; }); boites[Math.min(i + v.length, 5)].focus(); if (boites.every(b => b.value)) $i('s2').requestSubmit(); };
+  boites.forEach((b, i) => {
+    // One digit per box; a phone that fills the whole code into the first one spreads it over the six.
+    b.removeAttribute('maxlength');
+    b.oninput = () => { const v = b.value.replace(/\D/g, ''); $i('code').classList.remove('cx-bad'); dire('e2'); b.value = ''; if (v) remplir(v.length > 2 ? v.slice(0, 6) : v.slice(-1), v.length > 2 ? 0 : i); };
+    b.onfocus = () => b.select();
+    b.onkeydown = e => { if (e.key === 'Backspace' && !b.value && i) { boites[i - 1].value = ''; boites[i - 1].focus(); e.preventDefault(); } if (e.key === 'ArrowLeft' && i) { boites[i - 1].focus(); e.preventDefault(); } if (e.key === 'ArrowRight' && i < 5) { boites[i + 1].focus(); e.preventDefault(); } };
+    b.onpaste = e => { const v = (e.clipboardData.getData('text') || '').replace(/\D/g, '').slice(0, 6); if (v) { e.preventDefault(); vider(); remplir(v); } };
+  });
+  let envoi = false;
+  $i('s2').onsubmit = async e => {
+    e.preventDefault(); if (envoi) return; dire('e2');
+    const code = secours ? $i('sec').value.trim() : boites.map(x => x.value).join('');
+    if (secours ? !code : code.length < 6) return dire('e2', t(secours ? 'eBackup' : 'eShort'));
+    envoi = true; const b = $i('s2').querySelector('.cx-primary'); b.disabled = true;
+    try {
+      const boot = await api('POST', '/api/auth/code', { jeton, code }); jeton = ''; await entrer(boot);
+    } catch (x) {
+      vider();
+      if (x.statut === 401) { dire('e1', x.message); aller(1); } else { $i('code').classList.add('cx-bad'); dire('e2', x.message); (secours ? $i('sec') : boites[0]).focus(); }
+    } finally { envoi = false; b.disabled = false; }
+  };
+  $i('back').onclick = () => { jeton = ''; vider(); dire('e2'); aller(1); };
+  $i('backup').onclick = () => { secours = !secours; vider(); $i('code').classList.remove('cx-bad'); dire('e2'); peindre(); aller(2); };
+  chargerPolices(); put($('#root'), cx); peindre(); aller(1); animerVolets(cx, calme);
+}
+/* The three sessions typing beside the form: made-up text, no data of this server. Stops once the page is gone or not shown. */
+function animerVolets(cx, calme) {
+  const p = (cls, txt) => h('p', { class: cls.split(' ').filter(Boolean).map(x => 'cx-' + x).join(' ') }, txt), plus = (f, ms) => setTimeout(() => { if (cx.isConnected) f(); }, ms);
+  const volets = [0, 1, 2].map(i => { const el = cx.querySelector(`[data-i="p${i}"]`); return { el, corps: el.querySelector('.cx-pb'), i, n: 0 }; });
+  const actif = i => { volets.forEach(v => v.el.classList.toggle('cx-active', v.i === i)); cx.querySelectorAll('[data-tab]').forEach(x => x.classList.toggle('cx-on', +x.dataset.tab === i)); };
+  volets.forEach(v => v.corps.append(...CX_AVANT[v.i].map(l => p(l[0] + ' old', l[1]))));
+  if (calme) { volets.forEach(v => { v.corps.append(...CX_SCENES[v.i].map(l => p(l[0], l[1]))); v.el.classList.add('cx-idle'); }); return actif(0); }
+  const ligne = (v, [cls, txt], fini) => {
+    const el = p(cls, ''), c = h('span', { class: 'cx-caret' }); el.append(c); v.corps.append(el);
+    while (v.corps.children.length > 22) v.corps.firstChild.remove();
+    if (cls !== 'you') return plus(() => { el.textContent = txt; fini(); }, 180 + Math.random() * 260);
+    let k = 0; const frappe = () => { k++; el.replaceChildren(txt.slice(0, k), c); if (k < txt.length) plus(frappe, 28 + Math.random() * 50); else { c.remove(); plus(fini, 350); } }; frappe();
+  };
+  const jouer = v => {
+    const s = CX_SCENES[v.i];
+    if (v.n >= s.length) { v.el.classList.replace('cx-busy', 'cx-idle'); return plus(() => { v.n = 0; v.corps.replaceChildren(); v.el.classList.remove('cx-idle'); jouer(v); }, 7000 + v.i * 1500); }
+    v.el.classList.add('cx-busy'); if (s[v.n][0] === 'you') actif(v.i);
+    ligne(v, s[v.n], () => { v.n++; plus(() => jouer(v), 500 + Math.random() * 900); });
+  };
+  volets.forEach((v, j) => plus(() => jouer(v), 400 + j * 1400));
 }
 
 /* ───────── Structure ───────── */
@@ -4410,6 +4654,42 @@ async function exportConv(id) {
 
 /* ───────── Pages ───────── */
 const head = (title, addLabel, onAdd) => h('div', { class: 'ph' }, h('h2', {}, title), addLabel && h('button', { class: 'btn', type: 'button', onclick: onAdd }, icon('plus'), addLabel));
+/* Two-step sign-in and passkeys, in the settings. Every change asks for the password again (and a code once the second step is on). */
+function securiteCarte() {
+  const zone = h('div', {}, h('div', { class: 'none' }, 'Chargement…'));
+  let v = null;
+  const mot = () => [{ k: 'password', label: 'Mot de passe actuel', type: 'password', ac: 'current-password' }, ...(v.totp ? [{ k: 'code', label: 'Code de l’application, ou code de secours', ac: 'one-time-code' }] : [])];
+  const etape = (titre, texte, ...suite) => { put(zone, h('div', { class: 'secetape' }, h('b', {}, titre), texte && h('p', {}, texte), suite)); const f = !mobile() && $('input', zone); if (f) f.focus(); };
+  const demander = (titre, texte, submit, faire, plus = []) => etape(titre, texte, form([...plus, ...mot()], {}, { submit, onCancel: peindre, onSubmit: faire }));
+  const bouton = (txt, f, cls = '') => h('button', { class: 'btn ' + cls, type: 'button', onclick: f }, txt);
+  const codes = (r, titre) => { v = r; etape(titre, 'Garde ces codes de secours hors de ton téléphone : chacun remplace une fois le code de l’application si tu le perds. Ils ne seront plus affichés.',
+    h('div', { class: 'secours' }, r.codes.map(c => h('code', {}, c))), h('div', { class: 'actions' }, bouton('Copier', async () => { await copyText(r.codes.join('\n')); toast('Codes copiés'); }), bouton('Je les ai gardés', peindre, 'go'))); };
+  const activer = () => demander('Activer la double authentification (A2F)', 'Il te faut une application d’authentification sur ton téléphone. Étape 1 sur 2 : confirme ton mot de passe.', 'Continuer', async x => {
+    const r = await api('POST', '/api/security/totp/start', x);
+    etape('Scanne ce code avec ton application', 'Étape 2 sur 2 : scanne, puis saisis le code à 6 chiffres affiché.',
+      h('img', { class: 'secqr', alt: 'QR code de la double authentification', src: 'data:image/svg+xml,' + encodeURIComponent(r.qr) }),
+      h('p', {}, 'Tu ne peux pas scanner ? Saisis cette clé : ', h('code', {}, r.secret.replace(/(.{4})(?=.)/g, '$1 '))),
+      form([{ k: 'code', label: 'Code à 6 chiffres', ac: 'one-time-code' }], {}, { submit: 'Activer', onCancel: peindre, onSubmit: async y => codes(await api('POST', '/api/security/totp/confirm', y), 'Double authentification activée') }));
+  });
+  const appareil = () => { const u = navigator.userAgent; return /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android' : /Mac/.test(u) ? 'Mac' : /Windows/.test(u) ? 'Windows' : 'Linux'; };
+  const ajouter = () => demander('Ajouter une clé d’accès', 'Ton appareil te demandera ensuite ton empreinte, ton visage ou son code.', 'Continuer', async x => {
+    const { nom, ...preuve } = x, reponse = await ceremonie(await api('POST', '/api/security/passkeys/start', preuve), true);
+    if (!reponse) throw new Error('Aucune clé créée : la fenêtre de l’appareil a été fermée.');
+    v = await api('POST', '/api/security/passkeys', { reponse, nom: nom || appareil() }); peindre(); toast('Clé d’accès ajoutée');
+  }, [{ k: 'nom', label: 'Nom', ph: appareil() }]);
+  function peindre() {
+    put(zone,
+      row(icon('bouclier'), 'Double authentification (A2F)', v.totp ? `Activée · ${v.secours} code${v.secours > 1 ? 's' : ''} de secours restant${v.secours > 1 ? 's' : ''}` : 'Un code de ton téléphone en plus du mot de passe.',
+        v.totp ? [bouton('Nouveaux codes', () => demander('Nouveaux codes de secours', 'Les anciens ne marcheront plus.', 'Créer les codes', async x => codes(await api('POST', '/api/security/codes', x), 'Nouveaux codes de secours'))),
+          bouton('Désactiver', () => demander('Désactiver la double authentification', 'Le mot de passe suffira de nouveau pour entrer.', 'Désactiver', async x => { v = await api('POST', '/api/security/totp/off', x); peindre(); }))]
+          : bouton('Activer', activer, 'go')),
+      v.passkeys.map(k => row(icon('key'), k.nom, `Clé d’accès · ${k.adresse}${k.vue ? ' · utilisée ' + quand(k.vue) : ''}`, bouton('Retirer', () => demander(`Retirer la clé « ${k.nom} »`, 'Elle ne permettra plus d’entrer. Pense à l’effacer aussi de ton appareil.', 'Retirer', async x => { v = await api('POST', `/api/security/passkeys/${k.id}/remove`, x); peindre(); })))),
+      row(icon('key'), v.passkeys.length ? 'Ajouter une autre clé d’accès' : 'Clé d’accès (passkey)', clesPossibles() ? 'Entre avec ton empreinte, ton visage ou une clé de sécurité, sans mot de passe.' : 'Ouvre MuxAI en HTTPS, dans un navigateur récent, pour en ajouter une.',
+        clesPossibles() && v.passkeys.length < v.max && bouton('Ajouter', ajouter, v.passkeys.length ? '' : 'go')));
+  }
+  api('GET', '/api/security').then(x => { v = x; peindre(); }).catch(e => put(zone, h('div', { class: 'none' }, e.message)));
+  return [h('h3', {}, 'Sécurité de la connexion'), zone];
+}
 const row = (lead, title, meta, ...right) => h('div', { class: 'row' }, lead, h('span', { class: 'n' }, h('div', {}, title), meta && h('small', {}, meta)), right);
 const back = view => () => go(view);
 async function saved(view) { await reload(); go(view); }
@@ -5144,11 +5424,13 @@ const pages = {
       { k: 'role', label: 'Rôle', type: 'select', options: [['user', 'Utilisateur'], ['admin', 'Administrateur']] },
     ], {}, { submit: 'Créer le compte', onCancel: back('settings'), onSubmit: async v => { await api('POST', '/api/users', v); await saved('settings'); } })];
     const ok = h('span', { class: 'okmsg' }), users = h('div', {}, h('div', { class: 'none' }, 'Chargement…'));
-    if (isAdmin()) api('GET', '/api/users').then(l => put(users, ...l.map(u => row(h('span', { class: 'av' }, u.name.slice(0, 2)), u.name, u.role === 'admin' ? 'Administrateur' : 'Utilisateur', u.id !== S.me.id && del('Supprimer le compte et ses données', '/api/users/' + u.id, 'settings'))))).catch(e => { users.textContent = e.message; });
+    if (isAdmin()) api('GET', '/api/users').then(l => put(users, ...l.map(u => row(h('span', { class: 'av' }, u.name.slice(0, 2)), u.name, (u.role === 'admin' ? 'Administrateur' : 'Utilisateur') + (u.totp ? ' · A2F' : '') + (u.passkeys ? ` · ${u.passkeys} clé${u.passkeys > 1 ? 's' : ''} d’accès` : ''),
+      u.id !== S.me.id && (u.totp || u.passkeys > 0) && h('button', { class: 'btn', type: 'button', title: 'Téléphone perdu : son mot de passe suffira de nouveau', onclick: async () => { if (!confirm(`Effacer la double authentification et les clés d’accès de ${u.name} ?`)) return; try { await api('POST', `/api/users/${u.id}/reset-security`); toast('Fait'); renderMain(); } catch (e) { toast(e.message); } } }, 'Réinitialiser l’accès'), u.id !== S.me.id && del('Supprimer le compte et ses données', '/api/users/' + u.id, 'settings'))))).catch(e => { users.textContent = e.message; });
     return [head('Réglages'), updates?.settings, h('p', {}, `Connecté en tant que ${S.me.name}.`),
       isAdmin() && githubCarte(),
       memoireCarte(),
       !mobile() && h('h3', {}, 'Raccourcis'), !mobile() && h('div', { class: 'keys' }, RACCOURCIS.map(([k, d]) => h('div', {}, h('kbd', {}, k), h('span', {}, d)))),
+      securiteCarte(),
       h('h3', {}, 'Mot de passe'), form([
         { k: 'current', label: 'Mot de passe actuel', type: 'password', ac: 'current-password' },
         { k: 'next', label: 'Nouveau mot de passe', type: 'password', ac: 'new-password', hint: '12 caractères minimum. Les autres sessions ouvertes seront déconnectées.' },
