@@ -3,8 +3,9 @@
 // of what is inside a window.
 import { calm, h, icon, phone } from './ui.js';
 import { t } from './i18n.js';
+import { GAP, arrange } from './arrange.js';
 
-const MIN = 0.1, MAX = 2, GRID = 56, GAP = 48, NS = 'http://www.w3.org/2000/svg';
+const MIN = 0.1, MAX = 2, GRID = 56, NS = 'http://www.w3.org/2000/svg';
 const LEAST = { chat: [300, 300], discussion: [420, 360], preview: [280, 220], note: [240, 180] };
 const svg = (tag, a = {}) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); return e; };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -84,22 +85,9 @@ export class Board {
   changed(ids) { if (!this.edit) return; for (const id of ids) this.dirty.add(id); clearTimeout(this.saving); this.saving = setTimeout(() => this.flush(), 350); }
   flush() { if (!this.dirty.size) return; const list = [...this.dirty].map(id => this.items.get(id)).filter(Boolean).map(w => ({ id: w.id, x: w.x, y: w.y, w: w.w, h: w.h, z: w.z })); this.dirty.clear(); if (list.length) this.on.layout(list); }
 
-  // Chats side by side, what they made above them, the discussions below with
-  // theirs on their right: no link has to pass behind a window.
+  // Where each window goes is decided in arrange.js.
   tidy() {
-    const all = [...this.items.values()], order = (a, b) => a.y - b.y || a.x - b.x, chats = all.filter(w => w.kind === 'chat').sort((a, b) => a.x - b.x || a.y - b.y), talks = all.filter(w => w.kind === 'discussion').sort(order), made = all.filter(w => w.kind === 'preview' || w.kind === 'note').sort(order);
-    if (!all.length) return; const per = chats.length <= 8 ? 8 : Math.ceil(Math.sqrt(chats.length * 2.4)), first = chats.slice(0, per), to = new Map(); let y = 0, right = 0;
-    const row = (list, y0) => { let x = 0, hh = 0; for (const w of list) { to.set(w, [x, y0]); x += w.w + GAP; hh = Math.max(hh, w.h); } return [x - GAP, hh]; };
-    for (let i = 0; i < chats.length; i += per) { const [wd, hh] = row(chats.slice(i, i + per), y); right = Math.max(right, wd); y += hh + GAP; }
-    const near = w => [...this.links.values()].flatMap(l => l.a === w.id ? [l.b] : l.b === w.id ? [l.a] : []), maker = new Map(made.map(w => [w, first.find(c => near(w).includes(c.id))]));
-    const above = made.filter(w => maker.get(w)).sort((a, b) => first.indexOf(maker.get(a)) - first.indexOf(maker.get(b)) || order(a, b)), rest = made.filter(w => !maker.get(w));
-    if (above.length) {
-      let x = -Infinity, off = 0; const at = above.map(w => { const c = maker.get(w), want = to.get(c)[0] + (c.w - w.w) / 2; const l = Math.max(want, x); x = l + w.w + GAP; off += want - l; return l; });
-      above.forEach((w, i) => to.set(w, [at[i] + off / above.length, -GAP * 1.75 - w.h]));
-    }
-    if (talks.length) { if (chats.length) y += GAP * 0.75; const [wd] = row(talks, y), off = Math.max(0, (right - wd) / 2); for (const w of talks) to.get(w)[0] += off; right = off + wd; }
-    let x = right ? right + GAP * 1.75 : 0, col = 0; const top = talks.length || !chats.length ? y : 0, tall = Math.max(900, ...talks.map(w => w.h)); let yy = top;
-    for (const w of rest) { if (yy > top && yy + w.h > top + tall) { x += col + GAP; yy = top; col = 0; } to.set(w, [x, yy]); yy += w.h + GAP; col = Math.max(col, w.w); }
+    const all = [...this.items.values()]; if (!all.length) return; const to = arrange(all, [...this.links.values()]);
     for (const [w, [nx, ny]] of to) { const dx = w.x - nx, dy = w.y - ny; w.x = Math.round(nx); w.y = Math.round(ny); this.place(w); if (!calm()) w.el.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.8,.3,1)' }); }
     this.drawLinks(); this.changed(all.map(w => w.id)); this.fit();
   }
