@@ -1,5 +1,10 @@
 [
   {
+    "version": "0.45.0",
+    "date": "2026-12-26",
+    "points": ["A new sign-in page, light or dark, in six languages, that also works on a phone.", "Two-step sign-in: in Settings, scan a code with an authenticator app; MuxAI then asks for a 6-digit code after the password. Ten backup codes cover a lost phone.", "Passkeys: sign in with a fingerprint, a face or a security key, without typing a password. Add one per device in Settings.", "Someone locked out? An administrator can put their account back to the password alone; a new password set from the Hub does the same.", "Untick “Keep me signed in” on a shared computer: the session ends with the browser."]
+  },
+  {
     "version": "0.44.1",
     "date": "2026-12-24",
     "points": ["The Claude Code menu names the real models with their version (Opus 5.5, Sonnet 5.5…): when the account list cannot be read, Claude Code on the linked machine gives it.", "Opening a conversation whose reply is being written shows what is already there at once, even when the live connection is slow; before the first words, it says the AI is thinking and for how long.", "Several publication requests waiting in a conversation show as one card: unfold each one for its details, then approve or refuse it on its own.", "When several releases are approved in a row, the pipeline of each one is followed to the end.", "A file no longer shows twice under a reply when the AI reached it by two different paths."]

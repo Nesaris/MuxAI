@@ -98,6 +98,7 @@ Report a vulnerability privately through GitHub: **Security → Report a vulnera
 | Cross-site requests | Same origin required, `Sec-Fetch-Site` checked on every API route, JSON bodies only |
 | DNS rebinding | On a local install only `localhost` and `127.0.0.1` are accepted as host; `MUXAI_HOSTS` restricts a public one |
 | Client address | `X-Forwarded-For` is read right to left through trusted proxies only; `X-Forwarded-Proto` is ignored unless a trusted proxy sent it |
+| Second factor | Optional TOTP (RFC 6238, each code accepted once) with ten single-use backup codes, and passkeys (WebAuthn, user verification required, origin and address checked); see 0.45.0 below |
 | Access control | Every route checked without a session, as a member, and across accounts (`test/securite.test.js`) |
 | Data at rest | With `MUXAI_KEY`, the database and conversations are sealed with AES-256-GCM; the key never touches the volume; files are `0600` |
 | Browser | Strict CSP (hashed script, no inline, no eval), no framing, `nosniff`, COOP/CORP, HSTS over HTTPS; assistant output is escaped before rendering |
@@ -110,7 +111,8 @@ The attacks are kept as regression tests: `npm test`.
 
 ## Known gaps
 
-- **No second factor.** No TOTP, no passkeys: the shared account module used by the other Nesaris services is not embedded yet. Until then, keep MuxAI behind the Hub or a VPN, not on the open internet.
+- **The second step is optional.** Each person turns it on in Settings; an administrator sees who has it, but cannot require it yet. A password alone still opens an account without it.
+- **Passkeys belong to one address.** A passkey added at one host name does not work at another; the password stays available.
 - **Account lock can be abused.** Ten wrong passwords lock an account for ten minutes, including for its owner. Open sessions keep working.
 - **GitHub token.** It is never handed to the CLIs, but it sits in the data directory in clear (`github.json`), where a CLI that went looking could read it. The per-repository list is a guard rail. For a hard limit, use a token restricted to the same repositories.
 - **Without `MUXAI_KEY`** connector keys and tokens are stored in clear in `db.json` (mode `0600`).
@@ -518,3 +520,15 @@ A signed-in user can confirm an ordinary chat send despite a cached Claude quota
 ## 0.44.0 · Security flaw notices
 
 The Hub notice can now also carry the known flaws of the running version, with or without an update: identifier, severity, score, and whether the offered update fixes them. Same channel and same rules: only the configured Hub can send it, only a signed-in administrator can read it, and it expires after three minutes without renewal. At most twenty entries are accepted, each field is checked against a strict format, a notice that does not fit is refused whole, and everything is displayed as text. The body limit of that single route goes from 2 to 4 KB.
+
+## 0.45.0 · Two-step sign-in and passkeys
+
+- **Two-step sign-in.** After the right password, an account with TOTP gets no session, only a pending token: 256 bits, five minutes, five tries, void as soon as the password changes. The last accepted time step is kept, so a code serves once, even sent twice at the same moment. Wrong codes count toward the existing per-address limit and a per-account one.
+- **Backup codes.** Ten codes of 50 random bits, shown once, kept only as SHA-256 fingerprints tied to the account, each accepted once.
+- **Passkeys.** Challenges are made by the server, used once, and expire after 150 seconds. Origin, address (RP ID), signature, user verification, account handle and signature counter are all checked. Only the public key is kept. No attestation is requested: MuxAI does not judge the brand of the device.
+- **Changing these settings** asks for the password again, and for a code once two-step sign-in is on. Turning it on closes the other sessions.
+- **Recovery.** An administrator can put someone else's account back to the password alone, which closes its sessions; a password set from the Hub does the same. Whoever controls the Hub or an administrator account can therefore bypass a second factor: protect those accounts first. Each of these actions is in the audit log.
+- **Storage.** The TOTP secret is in `db.json`, sealed when `MUXAI_KEY` is set and in clear otherwise (mode `0600`), like the connector keys. It never appears in an answer after the set-up screen.
+- **“Keep me signed in”** unticked gives a cookie that ends with the browser. The limits of a session (12 hours, 60 minutes idle) do not change.
+- **CSP unchanged.** The fonts of the sign-in page come from this server and are read by the page's own script; no `font-src` was added.
+- Checks: `test/connexion.test.js` (replay, simultaneous use, tries, wrong origin, address, challenge, signature and user, no secret in the answers, member against administrator).
