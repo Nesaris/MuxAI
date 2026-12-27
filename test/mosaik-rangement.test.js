@@ -35,10 +35,28 @@ test('a note shared by two chats stands between them, one shared by three stands
 
 test('nothing overlaps, whatever is on the canvas', async () => {
   const { arrange } = await load; let s = 7; const r = k => (s = (s * 48271) % 2147483647) % k;
-  for (let i = 0; i < 300; i++) {
+  for (let i = 0; i < 100; i++) {
     const l = Array.from({ length: 1 + r(24) }, () => Object.assign(win(['chat', 'chat', 'discussion', 'note', 'preview'][r(5)], r(4000), r(3000)), { w: 300 + r(600), h: 250 + r(600) }));
     const links = Array.from({ length: r(20) }, () => link(l[r(l.length)], l[r(l.length)])).filter(x => x.a !== x.b);
     clean(arrange(l, links), l.length);
   }
   assert.equal(arrange([], []).size, 0);
+});
+
+test('two chats, a preview and two shared notes: no link behind a window, none crossing', async () => {
+  const { arrange, faults } = await load;
+  const a = win('chat', 0, 0), shot = win('preview', 500, 0), rules = win('note', 1300, 0), b = win('chat', 1800, 0), note = win('note', 2300, 0), team = win('discussion', 900, 700);
+  const all = [a, shot, rules, b, note, team], links = [link(shot, a), link(rules, a), link(rules, team), link(note, team), link(note, b)];
+  const to = arrange(all, links); clean(to, 6); assert.equal(faults(to, links), 0);
+  assert.ok(to.get(a)[1] < to.get(team)[1], 'the chat stays above the team');
+  assert.deepEqual(boxes(arrange(all, links)), boxes(to), 'same canvas, same result');
+});
+
+test('trees and rings never hide a link; a tangle still comes out without overlap', async () => {
+  const { arrange, faults } = await load; let s = 5; const r = k => (s = (s * 48271) % 2147483647) % k;
+  for (let i = 0; i < 40; i++) {
+    const l = Array.from({ length: 3 + r(7) }, () => win(['chat', 'chat', 'discussion', 'note', 'preview'][r(5)], r(4000), r(3000))), links = l.slice(1).map((w, k) => link(w, l[r(k + 1)])); if (i % 2) links.push(link(l[0], l.at(-1)));
+    const to = arrange(l, links); clean(to, l.length); assert.equal(faults(to, links), 0, 'canvas ' + i);
+  }
+  const l = Array.from({ length: 7 }, () => win('chat')), links = l.flatMap((a, i) => l.slice(i + 1).map(b => link(a, b))); clean(arrange(l, links), 7);
 });

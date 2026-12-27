@@ -3,7 +3,7 @@
 // of what is inside a window.
 import { calm, h, icon, phone } from './ui.js';
 import { t } from './i18n.js';
-import { GAP, arrange } from './arrange.js';
+import { GAP, arrange, route } from './arrange.js';
 
 const MIN = 0.1, MAX = 2, GRID = 56, NS = 'http://www.w3.org/2000/svg';
 const LEAST = { chat: [300, 300], discussion: [420, 360], preview: [280, 220], note: [240, 180] };
@@ -101,15 +101,7 @@ export class Board {
   unlink(id) { const l = this.links.get(id); if (!l) return; l.path.remove(); l.hit.remove(); this.links.delete(id); if (this.cutting === id) this.pickLink(null); this.drawMap(); this.on.linked?.(l); }
   pickLink(id, p) { this.links.get(this.cutting)?.path.classList.remove('picked'); this.cutting = id; this.cut.hidden = !id; if (id) { this.links.get(id).path.classList.add('picked'); this.cut.style.left = p.x + 'px'; this.cut.style.top = p.y + 'px'; } }
   busy(id, on) { this.items.get(id)?.el.classList.toggle('busy', on); for (const l of this.links.values()) if (l.a === id || l.b === id) l.path.classList.toggle('flow', !!(this.items.get(l.a)?.busy || this.items.get(l.b)?.busy)); }
-  curve(a, b) {
-    const ax = a.x + a.w / 2, ay = a.y + a.h / 2, bx = b.x + b.w / 2, by = b.y + b.h / 2, gx = Math.max(a.x - b.x - b.w, b.x - a.x - a.w), gy = Math.max(a.y - b.y - b.h, b.y - a.y - a.h);
-    if (gx <= 0 && gy <= 0 && a.w && b.w) return '';
-    // Several links on one side spread along it instead of meeting in a point.
-    const slide = (c, half, o) => c + clamp((o - c) * 0.32, -half + 26, half - 26);
-    if (gy >= Math.min(gx, 40)) { const s = Math.sign(by - ay) || 1, x1 = a.w < b.w ? ax : slide(ax, a.w / 2, bx), x2 = b.w <= a.w ? bx : slide(bx, b.w / 2, ax), y1 = ay + s * a.h / 2, y2 = by - s * b.h / 2, d = clamp(Math.abs(y2 - y1) * 0.5, 14, 220); return `M${x1} ${y1}C${x1} ${y1 + s * d} ${x2} ${y2 - s * d} ${x2} ${y2}`; }
-    const s = Math.sign(bx - ax) || 1, y1 = a.h < b.h ? ay : slide(ay, a.h / 2, by), y2 = b.h <= a.h ? by : slide(by, b.h / 2, ay), x1 = ax + s * a.w / 2, x2 = bx - s * b.w / 2, d = clamp(Math.abs(x2 - x1) * 0.5, 14, 220);
-    return `M${x1} ${y1}C${x1 + s * d} ${y1} ${x2 - s * d} ${y2} ${x2} ${y2}`;
-  }
+  curve(a, b) { const c = route(a, b); return c ? `M${c[0]} ${c[1]}C${c.slice(2).join(' ')}` : ''; }
   drawLinks() { for (const l of this.links.values()) { const a = this.items.get(l.a), b = this.items.get(l.b), d = a && b ? this.curve(a, b) : ''; l.path.setAttribute('d', d); l.hit.setAttribute('d', d); } }
 
   // ---- the small map, only when something is out of sight ----
