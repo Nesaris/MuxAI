@@ -1,11 +1,11 @@
 // The canvas: windows placed in a world that pans and zooms, the links between
 // them, selection, guides, the small map and the full screen. It knows nothing
 // of what is inside a window.
-import { calm, h, icon, phone } from './ui.js';
+import { calm, h, icon, phone, touch } from './ui.js';
 import { t } from './i18n.js';
 import { GAP, arrange, route } from './arrange.js';
 
-const MIN = 0.1, MAX = 2, GRID = 56, NS = 'http://www.w3.org/2000/svg';
+const MIN = 0.1, MAX = 2, CLOSE = 0.6, GRID = 56, NS = 'http://www.w3.org/2000/svg';
 const LEAST = { chat: [300, 300], discussion: [420, 360], preview: [280, 220], note: [240, 180] };
 const svg = (tag, a = {}) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); return e; };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -23,9 +23,9 @@ export class Board {
     this.map = svg('svg', { class: 'minimap', role: 'img', 'aria-label': t('Map of the canvas') }); this.mapView = svg('rect', { class: 'mv' });
     this.el = h('div', { class: 'board', tabindex: '-1', dataset: { edit: edit ? '1' : '' } }, this.world, this.box, this.map);
     this.pointers = new Map(); this.listen();
-    this.ro = new ResizeObserver(() => this.draw()); this.ro.observe(this.el);
+    this.ro = new ResizeObserver(() => { this.draw(); this.typing(); }); this.ro.observe(this.el);
   }
-  destroy() { this.ro.disconnect(); cancelAnimationFrame(this.raf); clearTimeout(this.saving); this.flush(); document.removeEventListener('keydown', this.keys); document.removeEventListener('keyup', this.keysUp); this.el.remove(); }
+  destroy() { this.ro.disconnect(); cancelAnimationFrame(this.raf); cancelAnimationFrame(this.raf3); clearTimeout(this.saving); clearTimeout(this.holding); this.flush(); document.removeEventListener('keydown', this.keys); document.removeEventListener('keyup', this.keysUp); this.el.remove(); }
 
   // ---- the camera ----
   get rect() { return this.el.getBoundingClientRect(); }
@@ -41,12 +41,12 @@ export class Board {
     });
   }
   move(cam, smooth = false) {
-    cancelAnimationFrame(this.raf); const to = { ...cam, k: clamp(cam.k, MIN, MAX) };
+    cancelAnimationFrame(this.raf); this.gliding = false; const to = { ...cam, k: clamp(cam.k, MIN, MAX) };
     if (!smooth || calm() || document.hidden) { this.cam = to; this.draw(); return; }
     // The point in the middle travels straight, the scale geometrically.
     const from = this.cam, r = this.rect, cx = r.width / 2, cy = r.height / 2, t0 = performance.now(), mid = c => [(cx - c.x) / c.k, (cy - c.y) / c.k], a = mid(from), b = mid(to);
-    const step = now => { const p = clamp((now - t0) / 380, 0, 1), e = 1 - (1 - p) ** 3, k = from.k * (to.k / from.k) ** e; this.cam = p === 1 ? to : { k, x: cx - (a[0] + (b[0] - a[0]) * e) * k, y: cy - (a[1] + (b[1] - a[1]) * e) * k }; this.draw(); if (p < 1) this.raf = requestAnimationFrame(step); };
-    this.raf = requestAnimationFrame(step);
+    const step = now => { const p = clamp((now - t0) / 380, 0, 1), e = 1 - (1 - p) ** 3, k = from.k * (to.k / from.k) ** e; this.cam = p === 1 ? to : { k, x: cx - (a[0] + (b[0] - a[0]) * e) * k, y: cy - (a[1] + (b[1] - a[1]) * e) * k }; this.draw(); if (p < 1) this.raf = requestAnimationFrame(step); else { this.gliding = false; this.typing(); } };
+    this.gliding = true; this.raf = requestAnimationFrame(step);
   }
   zoom(f, at) { const r = this.rect, p = at || { x: r.width / 2, y: r.height / 2 }, k = clamp(this.cam.k * f, MIN, MAX), q = k / this.cam.k; this.touched = Date.now(); this.move({ k, x: p.x - (p.x - this.cam.x) * q, y: p.y - (p.y - this.cam.y) * q }, !at); }
   show(list, { max = 1, smooth = true, pad = 56 } = {}) {
@@ -62,6 +62,15 @@ export class Board {
     const x = clamp(w.x * k + this.cam.x, pad, r.width - pad - W), y = clamp(w.y * k + this.cam.y, Math.min(pad, r.height - foot - H), r.height - foot - H); this.select([w.id]); this.move({ k, x: x - w.x * k, y: y - w.y * k }, true); return true;
   }
   go(id) { const w = this.items.get(id); if (!w) return; if (this.full) { if (this.full === id) return; this.leave(); } this.select([id]); if (phone()) return this.enter(id); this.show([w], { max: 1, pad: 40 }); }
+
+  /** The keyboard of a tablet took the bottom of the canvas: the window being written in moves above it. */
+  typing() {
+    // Measured once the pending frame is drawn, or the same correction would count twice.
+    if (this.raf2) { cancelAnimationFrame(this.raf3); this.raf3 = requestAnimationFrame(() => this.typing()); return; }
+    const f = document.activeElement; if (!touch() || this.full || this.gliding || !f?.matches?.('textarea,input,[contenteditable]')) return;
+    const w = this.items.get(f.closest('.win')?.dataset.id), r = this.rect, b = f.getBoundingClientRect(); if (!w || b.bottom + 56 <= r.bottom) return;
+    this.move({ ...this.cam, y: this.cam.y - (Math.min(b.bottom, b.top + r.height * 0.6) + 56 - r.bottom) });
+  }
 
   // ---- windows ----
   add(w, { fresh = false } = {}) {
@@ -137,7 +146,7 @@ export class Board {
     el.addEventListener('lostpointercapture', e => { if (this.pointers.has(e.pointerId)) this.up(e, true); });
     el.addEventListener('wheel', e => this.wheel(e), { passive: false });
     el.addEventListener('dblclick', e => { if (!this.edit || this.full || e.target.closest('.win,.minimap,.cutlink')) return; this.on.create(this.at(e), e); });
-    el.addEventListener('contextmenu', e => { if (e.target.closest('.win,.minimap') || this.full) return; e.preventDefault(); if (this.edit) this.on.create(this.at(e), e); });
+    el.addEventListener('contextmenu', e => { if (e.target.closest('.win,.minimap') || this.full) return; e.preventDefault(); if (this.edit && !this.held) this.on.create(this.at(e), e); });
     this.map.addEventListener('pointerdown', e => { e.stopPropagation(); this.map.setPointerCapture(e.pointerId); const go = ev => { const p = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(this.map.getScreenCTM().inverse()), r = this.rect; this.touched = Date.now(); this.move({ k: this.cam.k, x: r.width / 2 - p.x * this.cam.k, y: r.height / 2 - p.y * this.cam.k }); }; go(e); this.map.onpointermove = go; this.map.onpointerup = this.map.onpointercancel = () => { this.map.onpointermove = null; }; });
     this.keys = e => this.key(e); this.keysUp = e => { if (e.key === ' ') { this.space = false; el.classList.remove('grab'); } };
     document.addEventListener('keydown', this.keys); document.addEventListener('keyup', this.keysUp);
@@ -156,7 +165,7 @@ export class Board {
   down(e) {
     if (this.full) return; const tgt = e.target, win = tgt.closest('.win'), w = win && this.items.get(win.dataset.id), control = tgt.closest('button,a,input,textarea,select,summary');
     this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY });
-    if (this.pointers.size === 2 && e.pointerType === 'touch') { this.cancel(); const [a, b] = [...this.pointers.values()], r = this.rect; this.act = { kind: 'pinch', d: Math.hypot(a.x - b.x, a.y - b.y), cam: { ...this.cam }, mx: (a.x + b.x) / 2 - r.left, my: (a.y + b.y) / 2 - r.top }; return; }
+    clearTimeout(this.holding); if (this.pointers.size === 2 && e.pointerType === 'touch') { this.cancel(); const [a, b] = [...this.pointers.values()], r = this.rect; this.act = { kind: 'pinch', d: Math.hypot(a.x - b.x, a.y - b.y), cam: { ...this.cam }, mx: (a.x + b.x) / 2 - r.left, my: (a.y + b.y) / 2 - r.top }; return; }
     if (this.act || e.button > 1) return;
     const start = act => { this.act = { id: e.pointerId, ...act }; };
     if (e.button === 1 || this.space) { e.preventDefault(); return start({ kind: 'pan', cam: { ...this.cam } }); }
@@ -164,7 +173,15 @@ export class Board {
       if (tgt.closest('.cutlink')) return; this.pickLink(null);
       if (e.shiftKey && this.edit) return start({ kind: 'marquee', p: this.at(e), was: new Set(this.sel) });
       if (document.activeElement !== document.body) document.activeElement?.blur?.();
+      // A long press adds a window, like the right click it stands for (iPad says nothing of it by itself).
+      this.held = false; if (e.pointerType === 'touch' && this.edit) this.holding = setTimeout(() => { if (this.act?.id !== e.pointerId || this.act.moved) return; this.cancel(); this.held = true; this.on.create(this.at(e), e); }, 480);
       return start({ kind: 'pan', cam: { ...this.cam }, clear: true });
+    }
+    // Too small to aim at with a finger: a tap comes closer, a drag moves the window by its bar, or the canvas.
+    if (e.pointerType === 'touch' && this.cam.k < CLOSE) {
+      const held = this.edit && (tgt.closest('.whead') || this.el.classList.contains('far'));
+      if (held && !this.sel.has(w.id)) this.select([w.id]);
+      return start({ kind: held ? 'drag' : 'pan', cam: { ...this.cam }, w, p: this.at(e), from: held ? [...this.sel].map(id => { const o = this.items.get(id); return { w: o, x: o.x, y: o.y }; }) : [], tap: true, closer: true });
     }
     const port = tgt.closest('.port'), grip = tgt.closest('.grip');
     if (port) { e.preventDefault(); return start({ kind: 'link', w }); }
@@ -181,7 +198,7 @@ export class Board {
     if (a.id !== e.pointerId) return; const dx = p.x - p.sx, dy = p.y - p.sy;
     if (!a.moved && Math.hypot(dx, dy) < (e.pointerType === 'touch' ? 8 : 3)) return;
     // Captured only once it really moves: a plain click keeps its own target.
-    if (!a.moved) { a.moved = true; try { this.el.setPointerCapture(e.pointerId); } catch { /* gone */ } this.moving = a.kind === 'drag' || a.kind === 'size'; this.el.classList.add('is-' + a.kind); }
+    if (!a.moved) { a.moved = true; clearTimeout(this.holding); try { this.el.setPointerCapture(e.pointerId); } catch { /* gone */ } this.moving = a.kind === 'drag' || a.kind === 'size'; this.el.classList.add('is-' + a.kind); }
     const { k } = this.cam;
     if (a.kind === 'pan') { this.touched = Date.now(); return this.move({ k: a.cam.k, x: a.cam.x + dx, y: a.cam.y + dy }); }
     if (a.kind === 'marquee') { const q = this.at(e), b = { x: Math.min(a.p.x, q.x), y: Math.min(a.p.y, q.y), w: Math.abs(a.p.x - q.x), h: Math.abs(a.p.y - q.y) }, s = this.box.style; this.box.hidden = false; s.left = b.x * k + this.cam.x + 'px'; s.top = b.y * k + this.cam.y + 'px'; s.width = b.w * k + 'px'; s.height = b.h * k + 'px'; this.select([...new Set([...a.was, ...[...this.items.values()].filter(w => w.x < b.x + b.w && b.x < w.x + w.w && w.y < b.y + b.h && b.y < w.y + w.h).map(w => w.id)])], { raise: false }); return; }
@@ -197,13 +214,14 @@ export class Board {
     }
   }
   up(e, dropped = false) {
-    this.pointers.delete(e.pointerId); const a = this.act; if (!a) return; if (a.kind === 'pinch') { if (this.pointers.size < 2) { this.act = null; for (const p of this.pointers.values()) { p.sx = p.x; p.sy = p.y; } } return; }
+    clearTimeout(this.holding); this.pointers.delete(e.pointerId); const a = this.act; if (!a) return; if (a.kind === 'pinch') { if (this.pointers.size < 2) { this.act = null; for (const p of this.pointers.values()) { p.sx = p.x; p.sy = p.y; } } return; }
     if (a.id !== e.pointerId) return; this.cancel(); this.moving = false;
     if (dropped && !a.moved) return;
     if (a.kind === 'pan' && !a.moved && a.clear) this.select([]);
-    if ((a.kind === 'drag' || a.kind === 'tap' || a.kind === 'pan') && !a.moved && a.tap) { if (phone() && e.pointerType === 'touch') {
-      // The click that follows this tap must not press a button of the window just opened.
-      const eat = c => { c.stopPropagation(); c.preventDefault(); }; document.addEventListener('click', eat, { capture: true, once: true }); setTimeout(() => document.removeEventListener('click', eat, true), 350); this.enter(a.w.id);
+    if ((a.kind === 'drag' || a.kind === 'tap' || a.kind === 'pan') && !a.moved && a.tap) { if (e.pointerType === 'touch' && (phone() || a.closer)) {
+      // What follows this tap must not press a button of the window just opened, nor write in it.
+      const eat = c => { c.stopPropagation(); c.preventDefault(); }, names = ['mousedown', 'click']; for (const n of names) document.addEventListener(n, eat, true); setTimeout(() => { for (const n of names) document.removeEventListener(n, eat, true); }, 350);
+      if (phone()) this.enter(a.w.id); else { this.select([a.w.id]); this.show([a.w], { max: 1, pad: 28 }); }
     } else if (this.el.classList.contains('far')) this.show([a.w], { max: 1, pad: 40 }); }
     if (a.kind === 'drag' && a.moved) { if (a.over && !dropped) this.beside(a.w, a.over, a.from[0]); this.changed(a.from.map(f => f.w.id)); if (a.over && !dropped) this.on.stick(a.w, a.over, a.from[0]); }
     if (a.kind === 'size' && a.moved) this.changed([a.w.id]);

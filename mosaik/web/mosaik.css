@@ -42,7 +42,7 @@ html:root[data-gamme="studio"] .mark>.find{display:grid}
 @media (max-width:1100px){
   html:root:not([data-disposition="haut"],[data-disposition="bas"]) nav.rail .railcard.exit{display:block;align-self:stretch}
 }
-@media (min-width:761px) and (max-width:1100px){
+@media (min-width:761px) and (max-width:1100px) and (pointer:fine){
   html:root:not([data-disposition="haut"],[data-disposition="bas"]) nav.rail .railcard.exit{padding:0;background:none;box-shadow:none}
   html:root:not([data-disposition="haut"],[data-disposition="bas"]) nav.rail .railcard.exit .work{display:none}
   /* The menu is a column of icons at this width: it takes the width of one, and so do its name and the way back. */
@@ -477,7 +477,7 @@ textarea.paper{font-size:13.5px;line-height:1.6;color:var(--ink);background:none
 :is(.tb,.ib,.nav,.pop-item,.idea,.member,.node,.order,.crewbar,.mchip,.forwhom,.go,.made,.cover,.start,.tab button,.templates button):focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 
 /* ---- narrower ---- */
-@media (min-width:761px) and (max-width:1100px){
+@media (min-width:761px) and (max-width:1100px) and (pointer:fine){
   .rail .lists,.mark .find,html:root[data-gamme="studio"] .mark>.find{display:none}
   .tb:not(.zoom) span{display:none}
   .tb:not(.zoom){padding:0;width:36px;justify-content:center}
@@ -515,6 +515,46 @@ html:is([data-disposition="haut"],[data-disposition="bas"]) .rail .mark .find{ma
   .palette{padding-top:16px}
 }
 @media (pointer:coarse){.msg.ai>footer{opacity:1}.tab .ib{opacity:1}.proj>.pm{opacity:1}}
+/* ---- tablets ----
+   Under 1100 px the menu is a whole drawer behind its button, canvases, projects and search included, where a mouse gets
+   a column of icons. */
+@media (pointer:coarse) and (min-width:761px) and (max-width:1100px){
+  html:root:not([data-disposition="haut"],[data-disposition="bas"]):root:root{--rail:300px}
+  html:root:not([data-disposition="haut"],[data-disposition="bas"]) nav.rail.rail.rail{position:fixed;inset:0 auto 0 0;width:min(300px,86vw);height:auto;margin:0;padding:calc(18px + env(safe-area-inset-top,0px)) 14px calc(18px + env(safe-area-inset-bottom,0px));align-items:stretch;background:var(--surface);border-radius:0 26px 26px 0;transform:translateX(-102%);visibility:hidden;transition:transform .22s var(--courbe),visibility .22s;box-shadow:var(--lift-hi)}
+  html:root[data-disposition="droite"] nav.rail.rail.rail{inset:0 0 0 auto;border-radius:26px 0 0 26px;transform:translateX(102%)}
+  html:root:not([data-disposition="haut"],[data-disposition="bas"]) .menu-ouvert nav.rail.rail.rail{transform:none;visibility:visible}
+  html:root:not([data-disposition="haut"],[data-disposition="bas"]) .menu-ouvert .voile-rail{display:block;position:fixed;inset:0;z-index:40;background:color-mix(in srgb,#000 38%,transparent)}
+  html:root:not([data-disposition="haut"],[data-disposition="bas"]) .top .menu{display:flex}
+  html:root[data-disposition="droite"] .top .menu{order:99}
+  html:root:not([data-disposition="haut"],[data-disposition="bas"]) nav.rail.rail.rail .mark{justify-content:flex-start;padding:2px 6px 14px;margin-bottom:0}
+  html:root:not([data-disposition="haut"],[data-disposition="bas"]) nav.rail.rail.rail :is(.nav span,.nav .cnt){display:revert}
+  html:root:not([data-disposition="haut"],[data-disposition="bas"]) nav.rail.rail.rail .grp>span{display:flex}
+  html:root:not([data-disposition="haut"],[data-disposition="bas"]) nav.rail.rail.rail .nav{justify-content:flex-start;padding:10px 12px}
+  html[data-gamme="lavande"]:root:not([data-disposition="haut"],[data-disposition="bas"]) nav.rail.rail.rail{background:var(--l-rail)}
+}
+/* A finger needs room: bigger buttons, and the edges and points of the chosen window only. */
+@media (pointer:coarse){
+  .ib{width:40px;height:40px;border-radius:11px}
+  .nav,.pop-item,.plist button{min-height:44px}
+  .grp>span .ib,.proj>.pm{width:40px;height:40px}
+  .tabs{gap:4px}.tab{height:42px;max-width:240px;border-radius:12px}.tab .ib{width:36px;height:36px;margin-right:3px}.tab .ib svg{width:14px;height:14px}.tab.home>button:first-child{padding-inline:14px}
+  .top .ghost,.top .who,html:root[data-gamme="studio"] .ghost,html:root[data-gamme="studio"] .who{width:42px;height:42px}
+  .btn,.btn.sm,html:root nav.rail .railcard .btn.sm,.field{min-height:42px}
+  .app.menu-ouvert .voile-rail{background:rgba(0,0,0,.42)}
+  .tb{height:44px}.tb.only{width:46px}.tb.zoom{width:60px;font-size:13px}
+  .win .whead{height:50px;padding-right:5px}.whead .ib+.ib,.wacts .ib+.ib{margin-left:0}.wacts{gap:0}
+  .idea{min-height:42px;padding:9px 15px}.mchip{height:38px;padding:0 11px}.go{width:40px;height:40px}.forwhom{height:42px}.ver{height:38px;padding:0 9px 0 12px}
+  .composer textarea,.pbox input,.pop-find,textarea.paper,.field{font-size:16px}
+  .snack button{min-height:40px}
+  .screen:has(.win :is(textarea,input,[contenteditable]):focus) :is(.toolbar,.minimap){display:none}
+  .cutlink{width:40px;height:40px;margin:-20px 0 0 -20px}.hit{stroke-width:30}
+}
+@media (pointer:coarse) and (min-width:761px){
+  .grip{display:none}.win.sel>.grip{display:block}
+  .g-n,.g-s{height:22px}.g-n{top:-20px}.g-s{bottom:-20px}.g-e,.g-w{width:22px}.g-e{right:-20px}.g-w{left:-20px}
+  .g-ne,.g-se,.g-sw,.g-nw{width:36px;height:36px}.g-ne{top:-24px;right:-24px}.g-se{bottom:-24px;right:-24px}.g-sw{bottom:-24px;left:-24px}.g-nw{top:-24px;left:-24px}
+  .port{width:18px;height:18px;margin:-9px}.port::before{inset:-13px}
+}
 @media (prefers-reduced-motion:reduce){.link.flow,.live,.pending i,.dot{animation:none!important}.pop{animation:none}}
 
 /* ---- the pages of the shared base, inside this frame ---- */

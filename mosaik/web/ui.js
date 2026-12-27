@@ -36,6 +36,8 @@ export const aiLogo = (ai, model, size = 16) => logo((model && (!ai?.brand || SE
 /** Who speaks: the logo of the AI, with the colour of its window as a small mark. */
 export const face = (color, ai, model, size = 16) => h('span', { class: 'face' }, aiLogo(ai, ai?.brand ? null : model, size), dot(color));
 export const phone = () => matchMedia('(max-width:760px)').matches;
+/** Fingers rather than a mouse: a tablet, a touch screen. */
+export const touch = () => matchMedia('(pointer:coarse)').matches;
 export const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
 export const fail = e => toast(t(e?.message || 'Something went wrong.'), true);
 export const say = m => toast(m);

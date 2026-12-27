@@ -7,7 +7,7 @@ import { updateNotice } from './socle/updates.js';
 import { Board, bounds } from './board.js';
 import { LANGS, lang, setLang, t } from './i18n.js';
 import { translateBase } from './socle-i18n.js';
-import { ago, aiLogo, ask, askText, attempt, button, closePop, dot, fail, h, icon, menu, phone, popover, say, snack } from './ui.js';
+import { ago, aiLogo, ask, askText, attempt, button, closePop, dot, fail, h, icon, menu, phone, popover, say, snack, touch } from './ui.js';
 import { aiMenu, isGuide, talks, view } from './windows.js';
 import { logo as brandLogo } from './logos.js';
 const SERVICE = 'Mosaik', NS = 'http://www.w3.org/2000/svg', PAGE = Math.random().toString(36).slice(2, 12);
@@ -43,6 +43,9 @@ const app = h('div', { class: 'app' },
 function accountMenu() {
   menu(who, [{ title: account.identifiant }, { icon: 'globe', label: t('Language'), note: LANGS[lang], act: () => setTimeout(() => menu(who, Object.entries(LANGS).map(([k, l]) => ({ label: l, on: k === lang, act: () => { setLang(k); location.reload(); } })), { end: true })) }, null, { icon: 'sortie', label: t('Back to MuxAI'), act: logout }], { end: true });
 }
+
+// Opened by itself, Mosaik makes room for the keyboard of a tablet; in its frame, MuxAI does it.
+if (!framed && window.visualViewport) for (const n of ['resize', 'scroll']) visualViewport.addEventListener(n, () => { const v = visualViewport, kb = Math.abs(v.scale - 1) < 0.02 && innerHeight - v.height > 120; app.style.cssText = kb ? `position:fixed;inset:0 0 auto;height:${v.height}px;transform:translateY(${Math.max(0, v.offsetTop)}px)` : ''; });
 
 const more = store.get('rail', {}), shut = new Set(store.get('shut', []));
 function nav(ic, label, href, { count = '', cls = '', extra = null, on = route.hash === href } = {}) { return h('button', { class: `nav ${cls}${on ? ' on' : ''}`, type: 'button', title: label, 'aria-current': on ? 'page' : null, onclick: () => go(href) }, ic ? icon(ic) : null, h('span', { text: label }), extra, count !== '' ? h('span', { class: 'cnt', text: count }) : null); }
@@ -197,7 +200,7 @@ function toolbar(edit, board) {
   const small = (ic, label, act, cls = '') => h('button', { class: 'tb only ' + cls, type: 'button', title: label, 'aria-label': label, onclick: act }, icon(ic, 17));
   return bar = h('div', { class: 'toolbar', role: 'toolbar', 'aria-label': t('Canvas') }, edit ? small('tidy', t('Tidy up'), () => board.tidy(), 'wide') : null, small('fit', t('See everything'), () => board.fit()), small('minus', t('Zoom out'), () => board.zoom(0.8), 'wide'), zoomB, small('plus', t('Zoom in'), () => board.zoom(1.25), 'wide'));
 }
-function hint() { if (!open) return; screen.querySelector('.hintbox')?.remove(); if (open.board.items.size) return; screen.append(h('div', { class: 'hintbox' }, h('b', { text: t('An empty canvas') }), h('p', { text: open.canvas.edit ? (phone() ? '+ · ' + t('Create') : t('Right-click or double-click to add a window.')) : t('Nothing has been added yet.') }))); }
+function hint() { if (!open) return; screen.querySelector('.hintbox')?.remove(); if (open.board.items.size) return; screen.append(h('div', { class: 'hintbox' }, h('b', { text: t('An empty canvas') }), h('p', { text: open.canvas.edit ? (phone() || touch() ? '+ · ' + t('Create') : t('Right-click or double-click to add a window.')) : t('Nothing has been added yet.') }))); }
 // A team: the chats of the canvas when there are several, else every AI there is.
 function newTeam(o = {}) {
   const chats = open.ctx.windows().filter(w => w.kind === 'chat' && w.data.ai).length, taken = new Set(), name = n => { let x = n.slice(0, 56), i = 2; while (taken.has(x.toLowerCase())) x = `${n.slice(0, 56)} ${i++}`; taken.add(x.toLowerCase()); return x; };
