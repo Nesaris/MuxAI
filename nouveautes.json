@@ -2,7 +2,7 @@
   {
     "version": "0.45.2",
     "date": "2026-12-28",
-    "points": ["The description of MuxAI, in the Hub and in its documentation, is simpler. Nothing else changes."]
+    "points": ["The description of MuxAI, in the Hub and in its documentation, is simpler.", "The logo beside the model name is that of its maker for Qwen, Gemma, Llama, DeepSeek, Kimi, GLM, Cohere and others too. Ollama’s own logo only shows for a model MuxAI does not know."]
   },
   {
     "version": "0.45.1",
