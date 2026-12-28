@@ -5528,11 +5528,13 @@ function demarrerTelegram() {
 /* ───────────── Serveur HTTP ───────────── */
 // Une page, ses scripts autorisés un par un (empreinte), rien qui vienne d'ailleurs, jamais dans un cadre.
 const pageCaches = new Map();
+// The logos of the AIs are those of Agents: the same file, put in the page as an expression.
+const LOGOS_IA = `(() => {${fs.readFileSync(path.join(__dirname, 'mosaik', 'web', 'logos.js'), 'utf8').replace(/^export /gm, '')}\nreturn { brandOf, logo };})()`;
 function page(fichier = INDEX) {
   const mtime = fs.statSync(fichier).mtimeMs, vu = pageCaches.get(fichier);
   if (vu && vu.mtime === mtime) return vu;
   // The translations go into the page itself: still one script per hash, nothing loaded from elsewhere.
-  const html = fs.readFileSync(fichier, 'utf8').replace('/*I18N*/null', () => JSON.stringify({ langs: I18N.LANGS, names: I18N.NAMES, t: I18N.T }));
+  const html = fs.readFileSync(fichier, 'utf8').replace('/*I18N*/null', () => JSON.stringify({ langs: I18N.LANGS, names: I18N.NAMES, t: I18N.T })).replace('/*LOGOS*/null', () => LOGOS_IA);
   const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => `'sha256-${crypto.createHash('sha256').update(m[1]).digest('base64')}'`);
   const csp = `default-src 'none'; script-src ${hashes.join(' ')}; style-src 'unsafe-inline'; img-src 'self' data:; media-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-src 'self'; frame-ancestors 'none'`;
   const p = { mtime, html, csp }; pageCaches.set(fichier, p); return p;

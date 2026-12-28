@@ -36,3 +36,14 @@ test('the model menu is not redrawn while nothing changed: a click in progress k
   assert.match(f, /m\.lignes/);
   assert.match(f, /outerHTML/);
 });
+
+test('the logo beside the model: its maker, the connector only when nobody knows it', () => {
+  const logos = fs.readFileSync(path.join(__dirname, '..', 'mosaik', 'web', 'logos.js'), 'utf8').replace(/^export /gm, '');
+  assert.ok(!logos.includes('</script'), 'fits in the page');
+  const c = { k: null };
+  vm.runInNewContext(`const LOGOS_IA = (() => {${logos}\nreturn { brandOf, logo: b => ({ b, removeAttribute() {} }) };})(), MARQUES = { openai: 1, 'claude-code': 1 }, BRANDS = ['claude-code', 'openai', 'xai', 'mistral', 'ollama'].map(k => ({ k }));
+    const pick = () => k, providerById = () => ({}), pickLabel = () => k.model, brandOf = () => BRANDS[4], marque = x => x, logo = b => b.k, h = (t, a, s) => s.b;
+    ${bloc('function logoModele(', '\nfunction modelBtnLabel')}; this.logoModele = logoModele;`, c);
+  const de = model => { c.k = { providerId: 'p', model }; return c.logoModele(); };
+  assert.deepEqual(['qwen3.8:9b', 'gemma3:4b', 'llama3.2:3b', 'deepseek-r1:8b', 'mistral-small', 'gpt-oss:20b', 'something-else:7b', ''].map(de), ['qwen', 'gemma', 'meta', 'deepseek', 'mistral', 'openai', 'ollama', 'ollama']);
+});
