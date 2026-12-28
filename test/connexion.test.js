@@ -34,7 +34,9 @@ before(async () => {
   const r = await admin.req('POST', '/api/auth/register', { name: 'admin', password: MOT, setupToken: 'jeton-installation' });
   assert.equal(r.code, 200, JSON.stringify(r.corps));
 });
-after(() => { proc.kill(); fs.rmSync(tmp, { recursive: true, force: true }); });
+// The server still writes on its way out: its folder goes only once it has ended.
+const arrete = p => new Promise(ok => { if (!p || p.exitCode !== null || p.signalCode) return ok(); p.once('exit', ok); p.kill(); });
+after(async () => { await arrete(proc); fs.rmSync(tmp, { recursive: true, force: true }); });
 
 test('« rester connecté » décoché : le cookie ne survit pas au navigateur', async () => {
   assert.match((await entrer('admin', MOT)).pose, /Max-Age=\d+/);
@@ -55,6 +57,8 @@ test('A2F : mot de passe redemandé, puis code, puis codes de secours', async ()
   const s = await admin.req('POST', '/api/security/totp/start', { password: MOT });
   secret = s.corps.secret; assert.match(s.corps.qr, /^<svg/);
   assert.equal((await admin.req('POST', '/api/security/totp/confirm', { code: '000000' })).code, 403);
+  // The previous code is accepted until the next 30-second step: not computed right before it.
+  const reste = 30000 - Date.now() % 30000; if (reste < 2000) await new Promise(ok => setTimeout(ok, reste + 50));
   const c = await admin.req('POST', '/api/security/totp/confirm', { code: code(secret, -1) });
   assert.equal(c.code, 200, JSON.stringify(c.corps)); codes = c.corps.codes;
   assert.equal(new Set(codes).size, 10); assert.equal(c.corps.totp, true);

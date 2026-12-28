@@ -41,7 +41,9 @@ before(async () => {
   const d = await req('POST', '/api/devices', { name: 'Poste-M' }); jeton = d.token;
   prov = (await req('POST', '/api/providers', { type: 'claude-code', name: 'Claude Poste-M', deviceId: d.id, env: 'CLAUDE_CODE_OAUTH_TOKEN=essai' })).id;
 });
-after(() => { relais = null; proc?.kill('SIGKILL'); api?.close(); fs.rmSync(dossier, { recursive: true, force: true }); });
+// The server still writes on its way out: its folder goes only once it has ended.
+const arrete = p => new Promise(ok => { if (!p || p.exitCode !== null || p.signalCode) return ok(); p.once('exit', ok); p.kill('SIGKILL'); });
+after(async () => { relais = null; await arrete(proc); api?.close(); fs.rmSync(dossier, { recursive: true, force: true }); });
 
 test('Offline machine, first list ever: the account still gives its models', async () => {
   const r = await modeles();

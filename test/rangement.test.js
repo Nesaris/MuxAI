@@ -28,7 +28,9 @@ before(async () => {
   base = 'http://127.0.0.1:' + port;
   await demarrer(); await connecter('/api/auth/register');
 });
-after(() => { proc?.kill('SIGKILL'); fs.rmSync(tmp, { recursive: true, force: true }); });
+// The server still writes on its way out: its folder goes only once it has ended.
+const arrete = p => new Promise(ok => { if (!p || p.exitCode !== null || p.signalCode) return ok(); p.once('exit', ok); p.kill('SIGKILL'); });
+after(async () => { await arrete(proc); fs.rmSync(tmp, { recursive: true, force: true }); });
 
 test('more than 40 skills install, their files live out of the main base and come back after a restart', async () => {
   const ids = [];

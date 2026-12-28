@@ -37,7 +37,9 @@ before(async () => {
   })();
   for (let i = 0; i < 100 && !(await req('GET', '/api/devices')).some(x => x.online); i++) await new Promise(r => setTimeout(r, 50));
 });
-after(() => { stop = true; proc?.kill('SIGKILL'); fs.rmSync(dossier, { recursive: true, force: true }); });
+// The server still writes on its way out: its folder goes only once it has ended.
+const arrete = p => new Promise(ok => { if (!p || p.exitCode !== null || p.signalCode) return ok(); p.once('exit', ok); p.kill('SIGKILL'); });
+after(async () => { stop = true; await arrete(proc); fs.rmSync(dossier, { recursive: true, force: true }); });
 
 const ATTENDU = [['claude-opus-5-5', 'Opus 5.5', 'Opus'], ['claude-opus-5-5[1m]', 'Opus 5.5 (1M)', 'Opus'], ['claude-haiku-5-5', 'Haiku 5.5', 'Haiku']];
 

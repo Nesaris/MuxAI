@@ -24,7 +24,9 @@ before(async () => {
   const r = await fetch(base + '/api/auth/register', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'admin', password: 'mot-de-passe-solide-1' }) });
   cookie = (r.headers.get('set-cookie') || '').split(';')[0];
 });
-after(() => { proc?.kill('SIGKILL'); ia?.closeAllConnections(); ia?.close(); fs.rmSync(dossier, { recursive: true, force: true }); });
+// The server still writes on its way out: its folder goes only once it has ended.
+const arrete = p => new Promise(ok => { if (!p || p.exitCode !== null || p.signalCode) return ok(); p.once('exit', ok); p.kill('SIGKILL'); });
+after(async () => { await arrete(proc); ia?.closeAllConnections(); ia?.close(); fs.rmSync(dossier, { recursive: true, force: true }); });
 
 test('The conversation carries the reply being written, only while it runs and only for its owner', async () => {
   const p = await req('POST', '/api/providers', { type: 'openai', name: 'Essai', baseUrl: `http://127.0.0.1:${ia.address().port}/v1` });
