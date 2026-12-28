@@ -41,7 +41,7 @@ test('the logo beside the model: its maker, the connector only when nobody knows
   const logos = fs.readFileSync(path.join(__dirname, '..', 'mosaik', 'web', 'logos.js'), 'utf8').replace(/^export /gm, '');
   assert.ok(!logos.includes('</script'), 'fits in the page');
   const c = { k: null };
-  vm.runInNewContext(`const LOGOS_IA = (() => {${logos}\nreturn { brandOf, logo: b => ({ b, removeAttribute() {} }) };})(), MARQUES = { openai: 1, 'claude-code': 1 }, BRANDS = ['claude-code', 'openai', 'xai', 'mistral', 'ollama'].map(k => ({ k }));
+  vm.runInNewContext(`const LOGOS_IA = (() => {${logos}\nreturn { brandOf, logo: b => ({ b, removeAttribute() {} }) };})(), S = { models: {} }, MARQUES = { openai: 1, 'claude-code': 1 }, BRANDS = ['claude-code', 'openai', 'xai', 'mistral', 'ollama'].map(k => ({ k }));
     const pick = () => k, providerById = () => ({}), pickLabel = () => k.model, brandOf = () => BRANDS[4], marque = x => x, logo = b => b.k, h = (t, a, s) => s.b;
     ${bloc('function logoModele(', '\nfunction modelBtnLabel')}; this.logoModele = logoModele;`, c);
   const de = model => { c.k = { providerId: 'p', model }; return c.logoModele(); };

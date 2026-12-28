@@ -8,6 +8,7 @@ const dns = require('node:dns');
 const net = require('node:net');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 const os = require('node:os');
 const crypto = require('node:crypto');
 const I18N = require('./i18n');
@@ -1325,8 +1326,32 @@ async function codexCompte(p) {
   if (/not logged in/i.test(t)) return false;
   return code === 0 ? true : null;
 }
+// The logos of the AIs, as one expression: read here for the names, put in the page for the drawings.
+const LOGOS_IA = `(() => {${fs.readFileSync(path.join(__dirname, 'mosaik', 'web', 'logos.js'), 'utf8').replace(/^export /gm, '')}\nreturn { brandOf, logo };})()`;
+/* Who makes a model of an Ollama server (Qwen, Gemma, Llama…): said by its name, else by what Ollama knows of it
+   (/api/show: the model it was made from). The menu groups them by maker and shows the maker's logo. */
+const FABRICANTS = { qwen: 'Qwen', gemma: 'Gemma', meta: 'Llama', deepseek: 'DeepSeek', mistral: 'Mistral', openai: 'OpenAI', anthropic: 'Claude', claudecode: 'Claude', codex: 'Codex', gemini: 'Gemini', xai: 'Grok', kimi: 'Kimi', cohere: 'Cohere', zai: 'GLM', perplexity: 'Perplexity' };
+const { brandOf: marqueDe } = vm.runInNewContext(`${LOGOS_IA}`);
+const fabricantDe = (...noms) => { for (const n of noms) { const b = marqueDe(String(n || '').split('/').pop()); if (b && FABRICANTS[b]) return b; } return ''; };
+const surOllama = p => p.type === 'ollama' || !!p.ollama;
+const origines = new Map();   // server + model → its maker ('' when Ollama does not say)
+async function chercherFabricants(base, headers, models) {
+  await Promise.all(models.filter(m => m.id && !fabricantDe(m.id) && (!m.family || m.family === 'local')).slice(0, 30).map(async m => {
+    const cle = base + ' ' + m.id;
+    if (!origines.has(cle)) try {
+      const r = await fetch(base + '/api/show', { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: m.id, name: m.id }), signal: AbortSignal.timeout(4000) });
+      if (!r.ok) return;
+      const j = await r.json(), d = j.details || {}, i = j.model_info || {};
+      // "llama" alone is only the shape of the file, shared by many makers.
+      origines.set(cle, fabricantDe(d.parent_model, i['general.base_model.0.name'], i['general.basename'], i['general.name'], d.family === 'llama' ? '' : d.family));
+      if (origines.size > 2000) origines.delete(origines.keys().next().value);
+    } catch { return; }
+    if (origines.get(cle)) m.brand = origines.get(cle);
+  }));
+}
 function decorate(p, list) {
   const claude = p.type === 'claude-code';
+  if (surOllama(p)) for (const m of list) if (m.id) { m.brand = m.brand || fabricantDe(m.id); m.maker = FABRICANTS[m.brand] || 'Autres'; }
   for (const m of list) {
     if (!m.label) m.label = claude ? claudeLabel(m.id) : m.id;
     const seen = claude && p.seen && p.seen[m.id || 'default'];
@@ -1340,7 +1365,7 @@ function decorate(p, list) {
   }
   // Group Codex models by family. The picker handles the display order.
   if (p.type === 'codex') { for (const m of list) if (m.id) { const f = /(sol|luna|astra|terra)\b/i.exec(m.label + ' ' + m.id); m.family = f ? cap(f[1].toLowerCase()) : 'Autres'; } return list; }
-  if (!claude && list.length > 12) for (const m of list) m.family = m.id.includes('/') ? m.id.split('/')[0] : m.id.split(/[-:.]/)[0];
+  if (!claude && !surOllama(p) && list.length > 12) for (const m of list) m.family = m.id.includes('/') ? m.id.split('/')[0] : m.id.split(/[-:.]/)[0];
   return list;
 }
 const modelCache = new Map();
@@ -1348,7 +1373,7 @@ const modelCache = new Map();
    up, an API that does not answer never shrink the menu to a few names. Another address, machine or manual list: another list. */
 const sourceModeles = p => sha(JSON.stringify([p.type, p.baseUrl || '', p.deviceId || '', p.ollama || '', p.models || '']));
 function retenirModeles(p, list) {
-  const l = list.filter(m => m.id).slice(0, 1000).map(({ id, label }) => (label ? { id, label } : { id }));
+  const l = list.filter(m => m.id).slice(0, 1000).map(({ id, label, brand }) => ({ id, ...(label ? { label } : {}), ...(brand ? { brand } : {}) }));
   if (!l.length) return;
   const c = { source: sourceModeles(p), list: l };
   if (JSON.stringify(c) !== JSON.stringify(p.catalogue)) { p.catalogue = c; save(); }
@@ -1417,6 +1442,7 @@ async function lireModeles(p) {
       connection: String(m.details.connexion).slice(0,60),
       family: ({locale:'local', abonnement:'subscription'})[m.details.family] || 'cloud'
     } : {}) }));
+    await chercherFabricants(baseUrl(p), authHeaders(p), models);
     info = `${models.length} modèle(s) installé(s)`;
     retenirModeles(p, models);
   } else if (p.ollama) {
@@ -1425,9 +1451,11 @@ async function lireModeles(p) {
       const r = await fetch(p.ollama + '/api/tags', { signal });
       if (!r.ok) throw await failText(r, 'Ollama');
       models = ((await r.json()).models || []).map(m => ({ id: m.name, label: m.name }));
+      await chercherFabricants(p.ollama, {}, models);
       info = `Ollama : ${models.length} modèle(s)`;
       retenirModeles(p, models);
     } catch (e) { const connus = modelesConnus(p); models = (connus.length ? connus : p.models ? manualModels(p) : []).map(m => ({ ...m, label: m.label || m.id })); info = 'Ollama injoignable depuis le serveur : liste manuelle'; }
+    decorate(p, models);
     return (modelCache.set(p.id, { at: Date.now(), data: { models, info } }), { models, info });
   } else if (p.type === 'openai') {
     const r = await fetch(baseUrl(p) + '/models', { headers: authHeaders(p), signal });
@@ -3759,6 +3787,11 @@ R('POST', '/api/device/poll', c => {
   const d = c.device, s = dev(d), i = c.body.info || {};
   for (const [k, v] of pairs) if (v.id === d.id) pairs.delete(k); // l'appareil est relié : son code de liaison ne sert plus
   const info = { hostname: str(i.hostname, 80), platform: str(i.platform, 40), version: str(i.version, 20), clis: (Array.isArray(i.clis) ? i.clis : []).slice(0, 8).map(x => str(x, 80)), ...(i.navigateur ? { navigateur: str(i.navigateur, 60) } : {}), ...(/^(bash|sh|zsh|pwsh|powershell|cmd)$/.test(i.shell) ? { shell: i.shell } : {}) };
+  // A CLI too slow to give its version once (busy machine, update under way) is not gone: kept for a day after it was last seen.
+  const nomCli = x => x.split(' ')[0], vus = s.clis || (s.clis = new Map(((d.info || {}).clis || []).map(x => [nomCli(x), { x, le: Date.now() }])));
+  for (const x of info.clis) vus.set(nomCli(x), { x, le: Date.now() });
+  for (const [n, v] of vus) if (!info.clis.some(x => nomCli(x) === n)) { if (Date.now() - v.le < 864e5) info.clis.push(v.x); else vus.delete(n); }
+  info.clis.sort();
   if (JSON.stringify(info) !== JSON.stringify(d.info)) { d.info = info; save(); }
   if (s.waiter) s.waiter();
   let timer = null;
@@ -5529,7 +5562,6 @@ function demarrerTelegram() {
 // Une page, ses scripts autorisés un par un (empreinte), rien qui vienne d'ailleurs, jamais dans un cadre.
 const pageCaches = new Map();
 // The logos of the AIs are those of Agents: the same file, put in the page as an expression.
-const LOGOS_IA = `(() => {${fs.readFileSync(path.join(__dirname, 'mosaik', 'web', 'logos.js'), 'utf8').replace(/^export /gm, '')}\nreturn { brandOf, logo };})()`;
 function page(fichier = INDEX) {
   const mtime = fs.statSync(fichier).mtimeMs, vu = pageCaches.get(fichier);
   if (vu && vu.mtime === mtime) return vu;

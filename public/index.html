@@ -2588,8 +2588,9 @@ function marque(cle) {
 function logoModele() {
   const k = pick(), p = k && providerById(k.providerId); if (!p) return null;
   const t = `${k.model || ''} ${k.model ? pickLabel() : ''}`.toLowerCase();
+  const connu = ((S.models[p.id] || {}).models || []).find(m => m.id === k.model);
   const cle = /claude|opus|sonnet|haiku|fable|mythos/.test(t) ? 'claude-code' : /gpt|chatgpt|codex|\bo[1-9](-|\b)/.test(t) ? 'openai' : /grok/.test(t) ? 'xai' : /mistral|devstral|codestral|magistral|ministral/.test(t) ? 'mistral' : '';
-  const fait = !cle && k.model && LOGOS_IA && LOGOS_IA.brandOf(k.model, pickLabel());
+  const fait = !cle && k.model && LOGOS_IA && ((connu && connu.brand) || LOGOS_IA.brandOf(k.model, pickLabel()));
   if (fait && fait !== 'ollama') { const s = LOGOS_IA.logo(fait, 14); s.removeAttribute('class'); return h('span', { class: 'mmarque tuile' }, s); }
   const b = (cle && BRANDS.find(x => x.k === cle)) || brandOf(p);
   if (b && MARQUES[b.k]) return marque(b.k);
@@ -2666,14 +2667,14 @@ function listeModeles(p, k) {
   const ici = k.providerId === p.id;
   const leafItem = m => h('button', { class: 'item', type: 'button', title: m.id, onclick: () => { choisirIA(p.id, m.id, m.label); closeMenu(); renderMain(); } }, h('span', {}, m.label), ici && k.model === m.id && icon('check', 'check'));
   const auto = h('button', { class: 'item', type: 'button', onclick: () => { choisirIA(p.id, '', ''); closeMenu(); renderMain(); } }, h('span', {}, 'Auto', h('small', {}, isCli(p.type) ? 'modèle par défaut du CLI' : 'premier modèle disponible')), ici && !k.model && icon('check', 'check'));
-  const d = S.models[p.id];
+  const d = S.models[p.id], famDe = m => m.maker || m.family;   // an Ollama server: by maker (Qwen, Gemma…)
   const avertir = d && d.compte === false && h('div', { class: 'wait' }, `Codex n’est pas connecté sur ${p.machine || 'sa machine'}`, isAdmin() && [' · ', h('a', { href: '#', onclick: e => { e.preventDefault(); closeMenu(); go('connectors', { codexLogin: p.id }); } }, 'Se connecter')]);
   let rest, familles = false;
   if (!d || d.loading) rest = [h('div', { class: 'wait' }, 'Chargement des modèles…')];
   else if (!d.models.length) rest = [h('div', { class: 'wait' }, d.ok ? 'Aucun modèle disponible.' : 'Injoignable : ' + d.info)];
   else {
-    const fams = [...new Set(d.models.map(m => m.family).filter(Boolean))];
-    const rank = f => (FAMILIES.indexOf(f) + 99) % 99;
+    const fams = [...new Set(d.models.map(famDe).filter(Boolean))];
+    const rank = f => (f === 'Autres' ? 100 : (FAMILIES.indexOf(f) + 99) % 99);
     const ms = d.models.filter(m => m.id);
     if (!fams.length || fams.length > 14) {
       const box = h('div', { class: 'modeles' }, ms.map(leafItem));
@@ -2681,8 +2682,8 @@ function listeModeles(p, k) {
         oninput: e => { const q = e.target.value.toLowerCase(); $$('.item', box).forEach(b => { b.style.display = (b.textContent + b.title).toLowerCase().includes(q) ? '' : 'none'; }); } }), box];
     } else {
       familles = true;
-      rest = [...ms.filter(m => !m.family).map(leafItem),
-        ...fams.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)).map(fam => { const fm = ms.filter(m => m.family === fam); return sub(null, h('span', {}, fam), h('div', { class: 'fly leaf' }, fm.map(leafItem)), ici && fm.some(m => m.id === k.model), 'f:' + p.id + ':' + fam); })];
+      rest = [...ms.filter(m => !famDe(m)).map(leafItem),
+        ...fams.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)).map(fam => { const fm = ms.filter(m => famDe(m) === fam); return sub(null, h('span', {}, fam), h('div', { class: 'fly leaf' }, fm.map(leafItem)), ici && fm.some(m => m.id === k.model), 'f:' + p.id + ':' + fam); })];
     }
   }
   // The last known list of a server that does not answer now: said under it (an offline machine is already said above the message field).
@@ -2743,6 +2744,14 @@ function pageModeles() {
     const l = listeModeles(ouverte, k);
     return [h('div', { class: 'phead' }, h('button', { class: 'pback', type: 'button', 'aria-label': 'Retour', onclick: e => { e.stopPropagation(); S.iaPage = null; openKeys.clear(); drawModelMenu(); } }, icon('left')), h('b', {}, iaNom(ouverte))), ...l.noeuds, ...effort];
   }
+  // Claude Code or Codex missing on this machine: still listed, with the machine that has it (one click goes there) or why it is not here.
+  const mc = machineCourante();
+  const absentes = ['claude-code', 'codex'].filter(t => mc && !ias.some(p => p.type === t && !p.ollama)).map(t => {
+    const la = machines().filter(x => x.ias.some(p => p.type === t && !p.ollama)).sort((a, b) => b.on - a.on)[0];
+    if (la) { const p = la.ias.find(x => x.type === t && !x.ollama);
+      return h('button', { class: 'item', type: 'button', onclick: async () => { try { const n = await creerSiBesoin(p); S.machine = la.cle; store.set('muxai.machine', la.cle); closeMenu(); await choisirIA(n.id, '', ''); renderMain(); loadModels(n.id).then(() => renderMain()); } catch (e) { toast(e.message); } } }, dot(TYPEC[t]), h('span', {}, TYPES[t], h('small', {}, 'sur ' + la.nom + (la.on ? '' : ' · hors ligne')))); }
+    return isAdmin() && h('div', { class: 'item off' }, dot(TYPEC[t]), h('span', {}, TYPES[t], h('small', {}, 'introuvable sur ' + mc.nom)));
+  });
   return [h('div', { class: 'wait tit' }, 'IA · ' + machineLabel()), ...ias.map((p, i) => {
     const detail = p.aCreer ? 'à ajouter sur cette machine' : doublon(i) ? p.name : !surMachine(p) ? machineNom(p) : p.machineOn === false ? 'hors ligne' : '';
     const tete = [dot(TYPEC[p.ollama ? 'ollama' : p.type]), h('span', {}, iaNom(p), detail && h('small', {}, detail))];
@@ -2753,7 +2762,7 @@ function pageModeles() {
     if (p.aCreer) return h('button', { class: 'item', type: 'button', onclick: async () => { try { const n = await creerSiBesoin(p); closeMenu(); await choisirIA(n.id, '', ''); renderMain(); loadModels(n.id).then(() => renderMain()); } catch (e) { toast(e.message); } } }, ...tete);
     const ici = k.providerId === p.id;
     return h('button', { class: 'item', type: 'button', style: q.blocked ? 'opacity:.65' : '', onclick: e => { e.stopPropagation(); S.iaPage = p.id; openKeys.clear(); drawModelMenu(); loadModels(p.id); } }, ...tete, ici && h('span', { class: 'ondot' }), icon('right', 'chev'));
-  }), ...effort];
+  }), ...absentes, ...effort];
 }
 /* Called again each time models or usage arrive. The same rows are left in place: replacing the one under a pressed
    button would lose the click. The pages do not have the same height, so the menu is fitted every time. */
