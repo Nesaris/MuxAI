@@ -532,3 +532,7 @@ The Hub notice can now also carry the known flaws of the running version, with o
 - **“Keep me signed in”** unticked gives a cookie that ends with the browser. The limits of a session (12 hours, 60 minutes idle) do not change.
 - **CSP unchanged.** The fonts of the sign-in page come from this server and are read by the page's own script; no `font-src` was added.
 - Checks: `test/connexion.test.js` (replay, simultaneous use, tries, wrong origin, address, challenge, signature and user, no secret in the answers, member against administrator).
+
+## 0.45.1 · Reliable release checks
+
+- Only tests changed: they wait for their server to end before deleting its folder, and a one-time code is no longer computed right before its 30-second step ends. No check was removed or loosened, and the code of the service is that of 0.45.0.
