@@ -2,7 +2,7 @@
 
 # MuxAI
 
-**A self-hosted, ChatGPT-style web interface for the AI agents you already pay for: Claude Code, Codex, Ollama and any OpenAI-compatible API.**
+**A self-hosted web interface for the AI agents you already pay for: Claude Code, Codex, Ollama and any OpenAI-compatible API.**
 
 <p align="center">
 

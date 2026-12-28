@@ -3,7 +3,7 @@
   "id": "muxai",
   "name": "MuxAI",
   "version": "0.45.1",
-  "description": "Interface web façon ChatGPT pour piloter Claude Code, Codex, Ollama et les API compatibles OpenAI : projets, agents, appareils reliés, outils MCP, mode vocal.",
+  "description": "Interface web pour piloter Claude Code, Codex, Ollama et les API compatibles OpenAI : projets, agents, appareils reliés, outils MCP, mode vocal.",
   "icon": "chat",
   "repository": "https://github.com/Nesaris/MuxAI",
   "replaces": [
