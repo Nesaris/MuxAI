@@ -2,7 +2,7 @@
   {
     "version": "0.45.3",
     "date": "2026-12-28",
-    "points": ["The models of Ollama and of the Hub are grouped by maker (Qwen, Gemma, Llama…) instead of one “local” group.", "A model with a name of its own shows the logo of the model it was made from, when Ollama knows it.", "Claude Code and Codex no longer vanish from the menu: a slow version check does not remove them any more, and when the chosen machine does not have one, the menu says which machine does; one click goes there."]
+    "points": ["The models of Ollama and of the Hub are grouped by maker (Qwen, Gemma, Llama…) instead of one “local” group.", "A model with a name of its own shows the logo of the model it was made from, when Ollama knows it.", "Claude Code and Codex no longer vanish from the menu: a slow version check does not remove them any more, and when the chosen machine does not have one, the menu says which machine does; one click goes there.", "The button that removes a joined file is round again, and centred on its card."]
   },
   {
     "version": "0.45.2",

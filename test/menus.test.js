@@ -47,3 +47,9 @@ test('the logo beside the model: its maker, the connector only when nobody knows
   const de = model => { c.k = { providerId: 'p', model }; return c.logoModele(); };
   assert.deepEqual(['qwen3.8:9b', 'gemma3:4b', 'llama3.2:3b', 'deepseek-r1:8b', 'mistral-small', 'gpt-oss:20b', 'something-else:7b', ''].map(de), ['qwen', 'gemma', 'meta', 'deepseek', 'mistral', 'openai', 'ollama', 'ollama']);
 });
+
+test('the styles of the sign-in page stay in it: the button that removes a file keeps its own size', () => {
+  const css = html.slice(0, html.indexOf('</style>'));
+  assert.ok(!/(^|[},\s])\.cx(?![-\w])[^{}]*\{[^}]*min-height/m.test(css));
+  assert.match(html, /class: 'cx-root'/);
+});
