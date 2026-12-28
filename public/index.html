@@ -133,6 +133,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 @media (prefers-reduced-motion:reduce){.vx .orb i{transition:none;animation:none}}
 .dicte{flex:0 0 100%;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;padding:2px 10px 0;font-size:12.5px;color:var(--muted)}.dicte:empty{display:none}.dicte .lnk{color:inherit}
 .dictf>small{color:var(--muted);line-height:1.5}.dictia{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}.dictia>label{flex:1 1 170px;min-width:0}.dictia select{width:100%}.dictv{margin:22px 0 6px;font-size:14px}
+.rb.send.attend{position:relative}.rb.send.attend::after{content:'';position:absolute;inset:-4px;border:2px solid transparent;border-top-color:currentColor;border-radius:50%;color:var(--text);animation:dzt .8s linear infinite}
 .rb.mic.on{background:#e5484d;color:#fff}.rb.mic.on svg{animation:pulse 1.2s ease-in-out infinite}@keyframes pulse{50%{opacity:.45}}
 .tag.incog{padding:0 10px;gap:6px}.tag.incog svg{width:15px;height:15px}
 .keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px 18px;margin:0 0 8px}.keys div{display:flex;align-items:center;gap:10px;font-size:13px}.keys kbd{min-width:72px;font:12px ui-monospace,monospace;padding:3px 7px;border:1px solid var(--line);border-radius:6px;color:var(--muted);text-align:center}
@@ -3514,8 +3515,8 @@ async function branche(m, idx) {
 /* ───────── Dictation ─────────
    The browser's speech recognition (Chrome and Edge send the audio to their speech service; Safari works on the device),
    or VOX, on the person's own server. What is dictated is kept as « zones » of the message field, apart from what is
-   typed: the AI chosen in Settings repairs a zone sentence by sentence while the person goes on speaking, and never
-   touches typed text. A zone changed by hand is left alone, and the words fixed there feed the vocabulary. Nothing is
+   typed: the AI chosen in Settings repairs a zone while the person goes on speaking (at each short pause, without waiting
+   for the browser to close the sentence), and never touches typed text. A zone changed by hand is left alone, and the words fixed there feed the vocabulary. Nothing is
    sent until « Send ». */
 const Dictee = window.SpeechRecognition || window.webkitSpeechRecognition;
 const DI = { on: false, zones: [], z: null, val: '', cle: '', vu: 0, vol: null, attend: null, source: null };
@@ -3523,18 +3524,19 @@ const diPossible = () => !!(Dictee || (S.voix && navigator.mediaDevices));
 const diParVox = () => !!(S.voix && navigator.mediaDevices && (!Dictee || store.get('muxai.dicteeVox')));
 const diTexte = z => [...z.segs.map(s => s.txt), z.inter].filter(Boolean).join(' ');
 const diIncognito = () => !!(S.cur ? S.cur.conv.incognito : S.draftIncognito);
+const diOuvert = z => !!z.inter || z.segs.some(s => s.n === z.n);   // the browser may still change these words
 const diReste = () => DI.zones.some(z => !z.touche && z.segs.some(s => !s.fait));
 function diVide() { Object.assign(DI, { zones: [], z: null, val: '', attend: null }); diEtat(); }
 /* The field may have been typed in, or drawn again with the page, since the last word: what changed is compared once. */
 function diChamp() {
   const i = $('#input');
-  if (DI.cle !== cleFil()) { if (DI.on) dicteeStop(true); DI.cle = cleFil(); Object.assign(DI, { zones: [], z: null, val: i ? i.value : '' }); }
+  if (DI.cle !== cleFil()) { if (DI.on) dicteeStop(true); DI.cle = cleFil(); clearTimeout(DI.minuterie); Object.assign(DI, { zones: [], z: null, attend: null, val: i ? i.value : '' }); }
   if (i && i.value !== DI.val) diEdite(DI.val, i.value);
   return i;
 }
 function diEdite(a, b) {
   DI.val = b;
-  if (!b) { DI.zones = []; if (DI.z) { DI.z = null; DI.saute = DI.vu; } return; }
+  if (!b) { DI.zones = []; if (DI.z) { DI.z = null; DI.saute = DI.vu; DI.connu = ''; } return; }
   let p = 0, s = 0; const m = Math.min(a.length, b.length);
   while (p < m && a[p] === b[p]) p++;
   while (s < m - p && a[a.length - 1 - s] === b[b.length - 1 - s]) s++;
@@ -3545,7 +3547,7 @@ function diEdite(a, b) {
     else { if (!z.touche) { z.touche = true; z.gel = a.slice(z.d, z.f); } z.d = Math.min(z.d, p); z.f = Math.max(z.f, fin) + delta; }
   }
   // Typed while dictating: the next words go where the cursor is.
-  if (DI.z && (DI.z.touche || !DI.z.inter)) { if (DI.z.touche && DI.z.inter) DI.saute = DI.vu; DI.z = null; }
+  if (DI.z && (DI.z.touche || !diOuvert(DI.z))) { if (DI.z.touche && diOuvert(DI.z)) { DI.saute = DI.vu; DI.connu = [...DI.z.segs.filter(s => s.n === DI.z.n).map(s => s.brut), DI.z.inter].filter(Boolean).join(' '); } DI.z = null; }
 }
 function diPeint(z) {
   const i = $('#input'); if (!i) return;
@@ -3563,7 +3565,7 @@ function diZone() {
   for (const z of DI.zones) if (p > z.d && p < z.f) p = z.f;   // never in the middle of another dictated part
   const av = p && !/\s/.test(DI.val[p - 1]) ? ' ' : '', ap = p < DI.val.length && !/\s/.test(DI.val[p]) ? ' ' : '';
   if (av || ap) { const n = av.length + ap.length; for (const z of DI.zones) if (z.d >= p) { z.d += n; z.f += n; } DI.val = i.value = DI.val.slice(0, p) + av + ap + DI.val.slice(p); p += av.length; i.setSelectionRange(p, p); }
-  DI.z = { d: p, f: p, segs: [], inter: '', touche: false }; DI.zones.push(DI.z);
+  DI.z = { d: p, f: p, segs: [], inter: '', n: 1, touche: false }; DI.zones.push(DI.z);
   return DI.z;
 }
 /* Without an AI, the words fixed twice the same way are still replaced. */
@@ -3571,63 +3573,109 @@ function diMots(t) {
   for (const m of (S.dictee && S.dictee.mots) || []) for (const e of m.remplace || []) t = t.replace(new RegExp(`(?<![\\p{L}\\p{N}])${e.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'giu'), () => m.mot);
   return t;
 }
+/* Words already taken from a sentence the browser has not closed: where they stop in its newer version (-1: it heard
+   something else, they are taken back). */
+const diPlat = m => m.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+function diCoupe(pris, mots) {
+  const a = pris.map(diPlat), b = mots.slice(0, a.length + 4).map(diPlat), n = a.length;
+  let l = b.map((_, j) => j + 1); l.unshift(0);
+  for (let i = 1; i <= n; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) c[j] = Math.min(c[j - 1] + 1, l[j] + 1, l[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); l = c; }
+  let k = 0; for (let j = 1; j <= b.length; j++) if (l[j] < l[k] || (l[j] === l[k] && Math.abs(j - n) < Math.abs(k - n))) k = j;
+  return k && l[k] <= Math.max(1, n * 0.4) ? k : -1;
+}
+/* The words of « t » that are not in the zone yet. « fin »: the browser's last version, what it changed is repaired again. */
+function diSuite(z, t, fin) {
+  let mots = t.split(/\s+/).filter(Boolean);
+  for (const s of z.segs.filter(x => x.n === z.n)) {
+    const pris = s.brut.split(/\s+/), k = diCoupe(pris, mots);
+    if (k < 0) { z.segs = z.segs.slice(0, z.segs.indexOf(s)); break; }
+    const vu = mots.slice(0, k); mots = mots.slice(k);
+    if (fin) { if (vu.map(diPlat).join(' ') !== pris.map(diPlat).join(' ')) s.fait = false; s.brut = vu.join(' '); if (!s.change) s.txt = s.brut; }
+  }
+  return mots.join(' ');
+}
 function diFinal(t, alts) {
   t = t.trim(); if (!t || !diChamp()) return;
   const z = diZone(); if (!z) return;
-  const ia = !!(S.dictee && S.dictee.on);
-  z.inter = ''; z.segs.push({ brut: t, txt: ia ? t : diMots(t), alts, fait: !ia });
-  diPeint(z); diCorrige();
+  const ia = !!(S.dictee && S.dictee.on), reste = diSuite(z, t, true);
+  clearTimeout(DI.pause); z.inter = '';
+  if (reste) z.segs.push({ brut: reste, txt: ia ? reste : diMots(reste), alts, fait: !ia, n: z.n });
+  z.n++; diPeint(z); diCorrige();
 }
-function diInter(t) { if (!diChamp()) return; if (!t.trim() && !DI.z) return; const z = diZone(); if (z) { z.inter = t.trim(); diPeint(z); } }
+/* The browser closes a sentence late, sometimes seconds after the last word: a short pause, or a dozen words, is enough
+   to have them repaired. */
+function diInter(t) {
+  if (!diChamp()) return; t = t.trim(); if (!t && !DI.z) return;
+  const z = diZone(); if (!z) return;
+  const avant = z.inter; z.inter = t && diSuite(z, t); diPeint(z);
+  if (z.inter === avant && DI.pause) return;
+  clearTimeout(DI.pause); DI.pause = 0;
+  if (!z.inter || !S.dictee || !S.dictee.on) return;
+  if (!DI.vol && z.inter.split(' ').length >= 14) return diPrend(z, 3);
+  DI.pause = setTimeout(() => { DI.pause = 0; if (DI.on && DI.z === z && !z.touche) diPrend(z, 0); }, 600);
+}
+function diPrend(z, garde) {
+  const mots = z.inter.split(/\s+/).filter(Boolean), pris = mots.slice(0, mots.length - garde).join(' ');
+  if (mots.length - garde < 3) return;
+  z.segs.push({ brut: pris, txt: pris, alts: [], fait: false, n: z.n }); z.inter = mots.slice(mots.length - garde).join(' ');
+  diCorrige();
+}
+/* The browser went away without its last version: what was shown is what was said. */
+function diClot(z) { if (z.inter) diFinal([...z.segs.filter(s => s.n === z.n).map(s => s.brut), z.inter].join(' '), []); else z.n++; }
 async function diCorrige() {
   if (DI.vol || !S.dictee || !S.dictee.on) return diEtat();
   const z = DI.zones.find(x => !x.touche && x.segs.some(s => !s.fait)); if (!z) return diEtat();
-  const k = z.segs.findIndex(s => !s.fait), lot = [];
-  for (let n = 0, j = k; j < z.segs.length && !z.segs[j].fait && (!lot.length || n + z.segs[j].txt.length < 4000); j++) { lot.push(z.segs[j]); n += z.segs[j].txt.length; }
-  const vol = DI.vol = {}; diEtat();
+  // One sentence is always read whole, its start included: its end often changes what its start meant.
+  const android = /Android/.test(navigator.userAgent), meme = (a, b) => a.n === b.n || (!android && b.n < z.n);
+  let k = z.segs.findIndex(s => !s.fait), n = z.segs[k].brut.length; const lot = [z.segs[k]];
+  while (k && z.segs[k - 1].n === lot[0].n && n + z.segs[k - 1].brut.length < 500) { lot.unshift(z.segs[--k]); n += lot[0].brut.length; }
+  for (let j = k + lot.length; j < z.segs.length && meme(z.segs[j - 1], z.segs[j]) && !z.segs[j].fait && n + z.segs[j].brut.length < 4000; j++) { lot.push(z.segs[j]); n += z.segs[j].brut.length; }
+  const vol = DI.vol = {}; lot.forEach(s => { s.fait = true; }); diEtat();
   try {
-    const r = await api('POST', '/api/dictee/corriger', { texte: lot.map(s => s.txt).join(' '), variantes: lot.flatMap(s => s.alts || []).slice(0, 8), avant: DI.val.slice(0, z.d) + z.segs.slice(0, k).map(s => s.txt).join(' '), convId: S.cur ? S.cur.conv.id : '', incognito: diIncognito() });
-    lot.forEach(s => { s.fait = true; });
+    const r = await api('POST', '/api/dictee/corriger', { texte: lot.map(s => s.relire ? s.txt : s.brut).join(' '), variantes: lot.flatMap(s => s.alts || []).slice(0, 8), avant: DI.val.slice(0, z.d) + z.segs.slice(0, k).map(s => s.txt).join(' '), convId: S.cur ? S.cur.conv.id : '', incognito: diIncognito() });
     diChamp();
     const j = z.segs.indexOf(lot[0]);
-    if (r.corrige && !z.touche && DI.zones.includes(z) && j >= 0) { z.segs.splice(j, lot.length, { brut: lot.map(s => s.brut).join(' '), txt: r.texte, fait: true, change: true }); diPeint(z); }
-  } catch (e) { lot.forEach(s => { s.fait = true; }); if (!DI.dit) { DI.dit = true; toast(e.message); } }
+    if (r.corrige && !z.touche && DI.zones.includes(z) && j >= 0 && lot.every((s, i) => z.segs[j + i] === s)) { z.segs.splice(j, lot.length, { brut: lot.map(s => s.brut).join(' '), txt: r.texte, fait: lot.every(s => s.fait), change: true, n: lot[lot.length - 1].n }); diPeint(z); }
+  } catch (e) { if (!DI.dit) { DI.dit = true; toast(e.message); } }
   finally { if (DI.vol === vol) DI.vol = null; }
   if (diReste()) return diCorrige();
+  // Said while the AI was busy: taken at once, not at the next pause.
+  if (DI.on && DI.z && !DI.z.touche && DI.z.inter.split(' ').length >= 14) return diPrend(DI.z, 3);
   diFini();
 }
 /* Once the person stops: one reading of the whole, since the end of a message often explains a word of its start. */
 function diFini() {
-  if (!DI.on && !DI.ferme && !DI.vol && S.dictee && S.dictee.on) for (const z of DI.zones) {
+  if (!DI.on && !DI.ferme && !DI.vol && !DI.attend && S.dictee && S.dictee.on) for (const z of DI.zones) {   // not when it is about to be sent: each sentence was read already
     if (z.touche || z.relu || z.segs.length < 2 || diTexte(z).length > 4000) continue;
     z.relu = true; const brut = z.segs.map(s => s.brut).join(' ');
-    z.segs = [{ brut, txt: z.segs.map(s => s.txt).join(' '), alts: brut.length < 600 ? [brut] : [], fait: false, change: z.segs.some(s => s.change) }];
+    z.segs = [{ brut, txt: z.segs.map(s => s.txt).join(' '), alts: brut.length < 600 ? [brut] : [], fait: false, relire: true, n: z.segs[z.segs.length - 1].n, change: z.segs.some(s => s.change) }];
     return diCorrige();
   }
   diEtat();
-  if (DI.attend && !DI.on && !DI.ferme && !DI.vol && !diReste()) { const f = DI.attend; DI.attend = null; diEtat(); f(); }
+  if (DI.attend && !DI.on && !DI.ferme && !DI.vol && !diReste()) { const f = DI.attend; DI.attend = null; clearTimeout(DI.minuterie); diEtat(); f(); }
 }
 function diAnnule() {
   diChamp();
-  for (const z of DI.zones) if (!z.touche && z.segs.some(s => s.change)) { z.segs = [{ brut: '', txt: z.segs.map(s => s.brut).join(' '), fait: true }]; diPeint(z); z.touche = true; if (DI.z === z) DI.z = null; }
+  for (const z of DI.zones) if (!z.touche && z.segs.some(s => s.change)) { z.segs = [{ brut: '', txt: z.segs.map(s => s.brut).join(' '), fait: true, n: 0 }]; diPeint(z); z.touche = true; if (DI.z === z) DI.z = null; }
   diEtat();
 }
 function diEtat() {
   $$('[data-mic]').forEach(b => { b.classList.toggle('on', DI.on); b.title = DI.on ? 'Arrêter la dictée' : 'Dicter'; });
   const e = $('#dicte'); if (!e) return;
   const corrige = DI.zones.some(z => !z.touche && z.segs.some(s => s.change));
-  const etat = DI.attend ? 'Dernière correction, puis envoi…' : DI.vol || (DI.on && DI.transcrit) ? 'Correction…' : DI.on ? 'À l’écoute…' : corrige ? 'Dictée corrigée' : '';
-  put(e, etat && h('span', { role: 'status' }, etat), corrige && !DI.attend && h('button', { class: 'lnk', type: 'button', onclick: diAnnule }, 'Remettre ce qui a été entendu'));
+  const etat = DI.attend ? 'Correction, puis envoi…' : DI.vol || (DI.on && DI.transcrit) ? 'Correction…' : DI.on ? 'À l’écoute…' : corrige ? 'Dictée corrigée' : '';
+  const env = $('[data-send]'); if (env) { env.classList.toggle('attend', !!DI.attend); env.setAttribute('aria-busy', DI.attend ? 'true' : 'false'); }
+  put(e, etat && h('span', { role: 'status' }, etat), DI.attend && h('button', { class: 'lnk', type: 'button', onclick: () => $('[data-send]') && $('[data-send]').click() }, 'Envoyer tel quel'), corrige && !DI.attend && h('button', { class: 'lnk', type: 'button', onclick: diAnnule }, 'Remettre ce qui a été entendu'));
 }
-/* « Send » pressed while the last words are still being repaired: it leaves by itself, 6 seconds later at most; a second
-   press sends at once. */
+/* « Send » pressed while the last words are still being repaired: it leaves by itself once they are, 20 seconds later at
+   most; a second press sends at once. */
 function diAvantEnvoi(suite) {
   diChamp();
   if (DI.attend) { DI.attend = null; clearTimeout(DI.minuterie); dicteeStop(true); return false; }
   const ia = S.dictee && S.dictee.on;
   if (!ia || !(DI.on || DI.vol || DI.ferme || diReste())) { if (DI.on) dicteeStop(true); return false; }
   DI.attend = suite; clearTimeout(DI.minuterie);
-  DI.minuterie = setTimeout(() => { if (DI.attend === suite) { DI.attend = null; dicteeStop(true); suite(true); } }, 6000);
+  DI.minuterie = setTimeout(() => { if (DI.attend === suite) { DI.attend = null; dicteeStop(true); toast('La correction n’a pas répondu à temps : message envoyé tel quel'); suite(true); } }, 20000);
   if (DI.on) dicteeStop(); else diFini();
   return true;
 }
@@ -3647,13 +3695,14 @@ async function dicter() {
   diChamp(); DI.val = $('#input').value; DI.dit = false; DI.on = true; DI.z = null; diEtat();
   const jeton = DI.jeton = {}, pret = S.dictee ? null : diReglages();
   if (pret) pret.then(() => { for (const z of DI.zones) if (S.dictee && S.dictee.on) for (const s of z.segs) if (!s.change) s.fait = false; diCorrige(); });
+  if (!S.dictee || S.dictee.on) api('POST', '/api/dictee/preparer', {}).catch(() => {});
   if (diParVox()) return dicterVox(jeton);
   dicterNavigateur(jeton);
 }
 /* « now »: the recogniser's last words are not waited for. */
 function dicteeStop(vite) {
   const s = DI.source; DI.on = false; DI.source = null;
-  if (vite) { DI.jeton = null; DI.ferme = false; if (DI.z) { const z = DI.z; if (z.inter) z.segs.push({ brut: z.inter, txt: z.inter, fait: true }); z.inter = ''; } }
+  if (vite) { DI.jeton = null; DI.ferme = false; if (DI.z) { const z = DI.z; if (z.inter) z.segs.push({ brut: z.inter, txt: z.inter, fait: true, n: z.n }); z.inter = ''; z.n++; } }
   else DI.ferme = !!s;
   if (s) s.stop(vite);
   diEtat();
@@ -3662,7 +3711,7 @@ function dicteeStop(vite) {
 function diFerme(jeton) {
   if (DI.jeton !== jeton) return;
   DI.on = DI.ferme = false; DI.jeton = null; DI.transcrit = 0;
-  const z = DI.z; if (z && z.inter) { const t = z.inter; diFinal(t, []); }   // the last words never came back as final
+  if (DI.z) diClot(DI.z);   // the last words never came back as final
   DI.z = null; diEtat(); if (!DI.vol) diReste() ? diCorrige() : diFini();
 }
 function dicterNavigateur(jeton) {
@@ -3672,20 +3721,23 @@ function dicterNavigateur(jeton) {
     r.lang = document.documentElement.lang === 'fr' ? 'fr-FR' : navigator.language || 'fr-FR'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 4;
     // The vocabulary guides the recogniser itself where the browser allows it.
     if (!DI.sansPhrases && 'phrases' in r && window.SpeechRecognitionPhrase && S.dictee && S.dictee.mots.length) try { r.phrases = S.dictee.mots.slice(0, 100).map(m => new SpeechRecognitionPhrase(m.mot, 4)); } catch { DI.sansPhrases = true; }
-    DI.vu = 0; DI.saute = 0;
+    DI.vu = 0; DI.saute = 0; DI.connu = '';
     r.onresult = e => {
       if (DI.jeton !== jeton) return;
-      entendu = Date.now(); let inter = '';
+      entendu = Date.now(); let inter = ''; diChamp(); if (DI.jeton !== jeton) return;
       const saute = DI.saute || 0; DI.vu = e.results.length;
       for (let i = e.resultIndex; i < e.results.length; i++) {
-        const x = e.results[i], t = x[0].transcript;
-        if (i < saute) continue;
+        const x = e.results[i]; let t = x[0].transcript;
+        if (i < saute) {   // the person changed this sentence by hand while saying it: only what comes after is added
+          const mots = t.split(/\s+/).filter(Boolean), k = i === saute - 1 && DI.connu ? diCoupe(DI.connu.split(/\s+/), mots) : -1;
+          if (k < 0 || !(t = mots.slice(k).join(' '))) continue;
+        }
         if (!x.isFinal) { inter += t; continue; }
         // Chrome on Android gives the same sentence again, longer each time.
         const z = DI.z, d = z && z.segs[z.segs.length - 1];
-        if (/Android/.test(navigator.userAgent) && dernier && t.trim().startsWith(dernier) && d && d.brut === dernier && !d.fait) z.segs.pop();
+        if (/Android/.test(navigator.userAgent) && dernier && t.trim().startsWith(dernier) && d && d.n === z.n - 1) z.n--;
         dernier = t.trim();
-        diFinal(t, [...x].slice(1).map(a => a.transcript));
+        diFinal(t, i < saute ? [] : [...x].slice(1).map(a => a.transcript));
         if (DI.jeton !== jeton) return;
       }
       if (inter || (DI.z && DI.z.inter)) diInter(inter);
@@ -3699,7 +3751,7 @@ function dicterNavigateur(jeton) {
     r.onend = () => {
       if (DI.jeton !== jeton) return;
       courtes = Date.now() - debut < 1000 ? courtes + 1 : 0;
-      if (DI.on && !refus && courtes < 4 && Date.now() - entendu < 60000) { const z = DI.z; if (z && z.inter) diFinal(z.inter, []); return setTimeout(() => { if (DI.jeton === jeton && DI.on) lancer(); else diFerme(jeton); }, 80); }
+      if (DI.on && !refus && courtes < 4 && Date.now() - entendu < 60000) { if (DI.z) diClot(DI.z); return setTimeout(() => { if (DI.jeton === jeton && DI.on) lancer(); else diFerme(jeton); }, 80); }
       DI.source = null; diFerme(jeton);
     };
     DI.source = { stop: vite => { try { vite ? r.abort() : r.stop(); } catch {} } };

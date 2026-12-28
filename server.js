@@ -1083,6 +1083,7 @@ function rappelPieces(job, messages, avecOutils) {
 }
 const refuseOutils = t => /tool|function/i.test(t) && /support|not allowed|unsupported|unknown|invalid|unrecognized/i.test(t);
 const NOTE_SANS_OUTILS = '\n\n[MuxAI: this model cannot call tools. Ignore the tools listed above: you have no internet access, no shell and no tool calls. Files are still given as ```file: blocks.]';
+const cliAncien = new Set();   // Claude Code too old for the options of a short task
 const drivers = {
   async ollama(job) {
     if (!job.model) throw new Error('Pick a model for this connector');
@@ -1167,7 +1168,10 @@ const drivers = {
       const args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
       if (job.model) args.push('--model', job.model);
       if (job.effort && !job.interne && !job.sansEffort && !p.ollama) args.push('--effort', job.effort);
-      if (job.system) args.push('--append-system-prompt', job.system);
+      // A short text to repair: nothing of a work session (thinking, instruction files, memory, hooks), the answer comes much sooner.
+      const leger = job.texteSeul && !cliAncien.has(p.id);
+      if (leger) { job.env = { ...job.env, MAX_THINKING_TOKENS: '0', CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' }; args.push('--no-session-persistence', '--disable-slash-commands', '--settings', '{"disableAllHooks":true}'); }
+      if (job.system) args.push(leger ? '--system-prompt' : '--append-system-prompt', job.system);
       // An internal task: text only, no built-in tool, no MCP server, nothing the connector adds.
       if (job.interne || job.texteSeul) args.push('--tools', '', '--strict-mcp-config');
       else {
@@ -1187,7 +1191,7 @@ const drivers = {
         if (j.session_id && j.session_id !== session) { session = j.session_id; if (job.onSession) job.onSession(session); }
         if (j.type === 'system' && j.model && job.onModel) job.onModel(String(j.model));
         if (j.type === 'system' && Array.isArray(j.slash_commands) && job.onCommands) job.onCommands(j.slash_commands);
-        if (j.type === 'result') { result = j; return; }
+        if (j.type === 'result') { result = j; if (job.texteSeul && !j.is_error) job.onFini(); return; }   // the CLI takes a moment to close
         if (j.parent_tool_use_id) return; // sous-agents : on n'affiche que le fil principal
         if (j.type === 'stream_event') {
           const e = j.event || {};
@@ -1208,6 +1212,7 @@ const drivers = {
         }
       });
       if (result && result.is_error) throw Object.assign(new Error(String(result.result || result.subtype || 'Erreur Claude Code')), { noOutput: !any });
+      if (leger && !any && !result && /unknown option/i.test(err || '')) { cliAncien.add(p.id); return drivers['claude-code'](job); }
       if (!result && code !== 0) throw Object.assign(new Error(err || `claude s'est arrêté avec le code ${code}`), { noOutput: !any });
       if (oldBlocks.length) clearClaudeBlocks(p, oldBlocks, result);
       return { session };
@@ -5044,6 +5049,17 @@ R('POST', '/api/dictee/apprendre', c => {
   if (appris.length) save();
   return { appris };
 });
+// The microphone was opened: an Ollama server loads the model now, so that the first words do not wait for it.
+R('POST', '/api/dictee/preparer', async c => {
+  const d = dicteeDe(c.user), p = dicteeIA(c.user, d);
+  if (!d.on || !p || p.type !== 'ollama') return { ok: false };
+  voixQuota('p:' + c.user.id, 20);
+  const model = d.model || await modeleParDefaut(p);
+  if (!model) return { ok: false };
+  const ctx = contexteOllama([{ role: 'system', content: DICTEE.CONSIGNE }]);
+  try { const r = await fetch(baseUrl(p) + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders(p) }, body: JSON.stringify({ model, messages: [], stream: false, ...(ctx ? { options: { num_ctx: ctx } } : {}) }), signal: AbortSignal.timeout(60000) }); await r.arrayBuffer(); return { ok: r.ok }; }
+  catch { return { ok: false }; }
+});
 R('POST', '/api/dictee/corriger', async c => {
   const d = dicteeDe(c.user), provider = dicteeIA(c.user, d), texte = str(c.body.texte, DICTEE.TEXTE_MAX).trim();
   if (!d.on || !provider) bad('Dictation correction is off');
@@ -5056,10 +5072,11 @@ R('POST', '/api/dictee/corriger', async c => {
   const model = d.model || (provider.type === 'claude-code' && !provider.ollama ? 'haiku' : await modeleParDefaut(provider));
   if (!model) bad('Choose the AI that corrects the dictation first');
   const ac = new AbortController(); c.res.on('close', () => ac.abort());
-  let out = '';
+  let out = '', fini; const fin = new Promise(ok => { fini = ok; });
   try {
-    await drivers[provider.type]({ provider, conv: {}, msgs: [{ role: 'user', content: DICTEE.demande({ texte, variantes: Array.isArray(c.body.variantes) ? c.body.variantes.slice(0, 8) : [], avant: str(c.body.avant, 4000), conversation, mots: d.mots, noms }) }],
-      system: DICTEE.CONSIGNE, model, cwd: null, interne: surServeur(provider), texteSeul: true, signal: AbortSignal.any([ac.signal, AbortSignal.timeout(45000)]), onText: t => { out += t; if (out.length > 40000) ac.abort(); }, onTool() {} });
+    const tache = drivers[provider.type]({ provider, conv: {}, msgs: [{ role: 'user', content: DICTEE.demande({ texte, variantes: Array.isArray(c.body.variantes) ? c.body.variantes.slice(0, 8) : [], avant: str(c.body.avant, 4000), conversation, mots: d.mots, noms }) }],
+      system: DICTEE.CONSIGNE, model, cwd: null, interne: surServeur(provider), texteSeul: true, signal: AbortSignal.any([ac.signal, AbortSignal.timeout(45000)]), onText: t => { out += t; if (out.length > 40000) ac.abort(); }, onTool() {}, onFini: fini });
+    await Promise.race([tache, fin]); tache.catch(() => {});
   } catch (e) { if (!c.res.destroyed) console.log('[dictee]', e.message); bad('The AI that corrects the dictation did not answer', 502); }
   const propre = DICTEE.nettoyer(texte, out);
   return { texte: propre || texte, corrige: !!propre && propre !== texte };

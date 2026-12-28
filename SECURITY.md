@@ -558,3 +558,10 @@ The Hub notice can now also carry the known flaws of the running version, with o
 ## 0.46.1 · Neutral test data
 
 - Only a test changed: the sample model names are neutral. The code of the service is that of 0.46.0.
+
+## 0.47.0 · Dictation repaired as it is spoken
+
+- **Same data, same destination.** Words are sent for repair sooner (at a short pause), to the connector the person chose, one request at a time and under the same limit of 60 a minute. Nothing is sent to it when the repair is off.
+- **Claude Code** still runs without any tool or MCP server for this task. It now also runs without instruction files, memory, hooks, slash commands or a saved session. A version too old for these options gets the earlier ones, tools still removed.
+- **Loading the model.** Opening the microphone asks the chosen Ollama server to load the chosen model, with no text; 20 times a minute at most, signed-in accounts only, and only a connector the account may use.
+- Checks: `test/dictee.test.js`.

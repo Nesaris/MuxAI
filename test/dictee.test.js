@@ -91,3 +91,53 @@ test('a CLI that repairs a dictation runs without any tool', () => {
   assert.match(s, /if \(job\.interne \|\| job\.texteSeul\) args\.push\('--tools', '', '--strict-mcp-config'\)/);
   assert.match(s, /dicteeIA = .*p\.type !== 'codex'/);
 });
+
+/* The page's own functions, taken from index.html: words already repaired are found again in the browser's next version. */
+test('words taken before the browser closed the sentence are never written twice', () => {
+  const page = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  const src = page.slice(page.indexOf('const diPlat = '), page.indexOf('function diFinal('));
+  const { diCoupe, diSuite } = new Function(src + '\nreturn { diCoupe, diSuite };')();
+  const m = s => s.split(' ');
+  assert.equal(diCoupe(m('open the door'), m('Open the door, please')), 3);
+  assert.equal(diCoupe(m('open cloud code'), m('open clode code now')), 3, 'a word heard otherwise');
+  assert.equal(diCoupe(m('open the door'), m('something else was said')), -1);
+  const z = () => ({ n: 2, segs: [{ n: 1, brut: 'Hello', txt: 'Hello', fait: true }, { n: 2, brut: 'open cloud code', txt: 'Open Claude Code', change: true, fait: true }] });
+  let a = z(); assert.equal(diSuite(a, 'open cloud code and wait'), 'and wait'); assert.equal(a.segs[1].fait, true);
+  a = z(); assert.equal(diSuite(a, 'Open cloud code.', true), ''); assert.equal(a.segs[1].fait, true, 'punctuation alone asks for nothing');
+  a = z(); assert.equal(diSuite(a, 'open clode code now', true), 'now'); assert.equal(a.segs[1].fait, false, 'read again'); assert.equal(a.segs[1].txt, 'Open Claude Code', 'without going back to the raw words');
+  a = z(); assert.equal(diSuite(a, 'we never said that'), 'we never said that'); assert.equal(a.segs.length, 1);
+});
+
+test('Claude Code repairs without thinking or instruction files, and an old one still works', { timeout: 40000 }, async t => {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'muxai-dic-')), faux = path.join(data, 'claude'), trace = path.join(data, 'trace');
+  // A fake CLI: an old version refuses the new options; a recent one answers, then takes ten seconds to close.
+  fs.writeFileSync(faux, `#!${process.execPath}
+const a = process.argv.slice(2), fs = require('fs');
+if (a[0] === '--version') { console.log('2.1.0 (Claude Code)'); process.exit(0); }
+fs.appendFileSync(${JSON.stringify(trace)}, JSON.stringify({ a, pensee: process.env.MAX_THINKING_TOKENS, md: process.env.CLAUDE_CODE_DISABLE_CLAUDE_MDS }) + '\\n');
+if (fs.existsSync(${JSON.stringify(trace + '.vieux')}) && a.includes('--no-session-persistence')) { console.error("error: unknown option '--no-session-persistence'"); process.exit(1); }
+console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'Open Claude Code.' }] } }));
+console.log(JSON.stringify({ type: 'result', is_error: false, result: 'Open Claude Code.' }));
+setTimeout(() => {}, 10000);
+`.replaceAll('\\\\n', '\\n'), { mode: 0o755 });
+  const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: '0', HOST: '127.0.0.1', MUXAI_DATA: data }, stdio: ['ignore', 'pipe', 'inherit'] });
+  t.after(async () => { const fin = new Promise(ok => srv.once('exit', ok)); srv.kill(); await fin; fs.rmSync(data, { recursive: true, force: true }); });
+  const base = await new Promise(ok => { let s = ''; srv.stdout.on('data', d => { s += d; const m = /http:\/\/[^\s]*:(\d+)/.exec(s); if (m) ok('http://127.0.0.1:' + m[1]); }); });
+  let cookie = '';
+  const api = async (method, url, body) => { const r = await fetch(base + url, { method, headers: { 'Content-Type': 'application/json', Origin: base, Cookie: cookie }, body: JSON.stringify(body) }); if (r.headers.get('set-cookie')) cookie = r.headers.get('set-cookie').split(';')[0]; const j = await r.json(); assert.equal(r.status, 200, JSON.stringify(j)); return j; };
+  await api('POST', '/api/auth/register', { name: 'demo', password: 'long-test-password-1' });
+  const p = await api('POST', '/api/providers', { type: 'claude-code', name: 'Claude', command: faux });
+  await api('PATCH', '/api/dictee', { providerId: p.id, model: 'haiku', on: true });
+  const lire = () => fs.readFileSync(trace, 'utf8').trim().split('\n').map(x => JSON.parse(x));
+  const t0 = Date.now();
+  assert.deepEqual(await api('POST', '/api/dictee/corriger', { texte: 'open cloud code' }), { texte: 'Open Claude Code.', corrige: true });
+  assert.ok(Date.now() - t0 < 6000, 'the answer does not wait for the CLI to close');
+  const [n] = lire();
+  assert.equal(n.pensee, '0'); assert.equal(n.md, '1');
+  assert.ok(n.a.includes('--system-prompt') && !n.a.includes('--append-system-prompt'));
+  assert.equal(n.a[n.a.indexOf('--tools') + 1], ''); assert.ok(n.a.includes('--strict-mcp-config'));
+  fs.writeFileSync(trace + '.vieux', '');
+  assert.equal((await api('POST', '/api/dictee/corriger', { texte: 'open cloud code' })).corrige, true);
+  const v = lire().at(-1);
+  assert.ok(v.a.includes('--append-system-prompt') && !v.a.includes('--no-session-persistence')); assert.equal(v.a[v.a.indexOf('--tools') + 1], '', 'still no tool');
+});
