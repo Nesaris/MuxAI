@@ -540,3 +540,8 @@ The Hub notice can now also carry the known flaws of the running version, with o
 ## 0.45.2 · Descriptions and logos
 
 - Texts (README, Hub card, release notes), and the logos of the model makers: the drawings Agents already had are put in the page by the server when it builds it, inside the script whose hash the CSP allows. No outside request, route, permission or CSP change.
+
+## 0.45.3 · Models by maker, AIs that stay in the menu
+
+- For a model whose name does not tell its maker, the server asks the Ollama server already set in the connector (`/api/show`, 4 seconds and 30 models at most, with the headers of that connector). No new destination; only the name of the maker, taken from a fixed list, reaches the page.
+- A command a linked device reported less than a day ago stays listed when one check misses it. This is display only: the device still decides which commands it runs. No route, permission or CSP change.

@@ -1,5 +1,10 @@
 [
   {
+    "version": "0.45.3",
+    "date": "2026-12-28",
+    "points": ["The models of Ollama and of the Hub are grouped by maker (Qwen, Gemma, Llama…) instead of one “local” group.", "A model with a name of its own shows the logo of the model it was made from, when Ollama knows it.", "Claude Code and Codex no longer vanish from the menu: a slow version check does not remove them any more, and when the chosen machine does not have one, the menu says which machine does; one click goes there."]
+  },
+  {
     "version": "0.45.2",
     "date": "2026-12-28",
     "points": ["The description of MuxAI, in the Hub and in its documentation, is simpler.", "The logo beside the model name is that of its maker for Qwen, Gemma, Llama, DeepSeek, Kimi, GLM, Cohere and others too. Ollama’s own logo only shows for a model MuxAI does not know."]
