@@ -131,6 +131,8 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0;position:relati
 .vx .vrow input[type=range]{width:46%}.vx .vrow input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:#fff}
 .vx .vnote{color:var(--warn);font-size:13px;margin:6px 0}
 @media (prefers-reduced-motion:reduce){.vx .orb i{transition:none;animation:none}}
+.dicte{flex:0 0 100%;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;padding:2px 10px 0;font-size:12.5px;color:var(--muted)}.dicte:empty{display:none}.dicte .lnk{color:inherit}
+.dictf>small{color:var(--muted);line-height:1.5}.dictia{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}.dictia>label{flex:1 1 170px;min-width:0}.dictia select{width:100%}.dictv{margin:22px 0 6px;font-size:14px}
 .rb.mic.on{background:#e5484d;color:#fff}.rb.mic.on svg{animation:pulse 1.2s ease-in-out infinite}@keyframes pulse{50%{opacity:.45}}
 .tag.incog{padding:0 10px;gap:6px}.tag.incog svg{width:15px;height:15px}
 .keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px 18px;margin:0 0 8px}.keys div{display:flex;align-items:center;gap:10px;font-size:13px}.keys kbd{min-width:72px;font:12px ui-monospace,monospace;padding:3px 7px;border:1px solid var(--line);border-radius:6px;color:var(--muted);text-align:center}
@@ -3509,19 +3511,237 @@ async function branche(m, idx) {
   if (S.live || idx < 0 || idx >= (m.branches || []).length || idx === (m.bi || 0)) return;
   try { S.cur.messages = (await api('POST', `/api/conversations/${S.cur.conv.id}/branche`, { mid: m.id, idx })).messages; renderMain(); } catch (e) { toast(e.message); }
 }
-/* Dictation: the browser's speech recognition (Chrome and Edge send the audio to their speech service; Safari works on
-   the device). The words go into the message field; nothing is sent until « Send ». */
+/* ───────── Dictation ─────────
+   The browser's speech recognition (Chrome and Edge send the audio to their speech service; Safari works on the device),
+   or VOX, on the person's own server. What is dictated is kept as « zones » of the message field, apart from what is
+   typed: the AI chosen in Settings repairs a zone sentence by sentence while the person goes on speaking, and never
+   touches typed text. A zone changed by hand is left alone, and the words fixed there feed the vocabulary. Nothing is
+   sent until « Send ». */
 const Dictee = window.SpeechRecognition || window.webkitSpeechRecognition;
-let dictee = null;
-function dicter(btn) {
-  if (dictee) { dictee.stop(); return; }
-  const input = $('#input'); if (!input) return;
-  const r = new Dictee(), base = input.value ? input.value.replace(/\s*$/, ' ') : '';
-  r.lang = document.documentElement.lang === 'fr' ? 'fr-FR' : navigator.language || 'fr-FR'; r.continuous = true; r.interimResults = true;
-  r.onresult = e => { let t = ''; for (const x of e.results) t += x[0].transcript; input.value = base + t; input.dispatchEvent(new Event('input')); };
-  r.onerror = e => { if (e.error !== 'no-speech' && e.error !== 'aborted') toast(e.error === 'not-allowed' ? 'Micro refusé par le navigateur' : 'Dictée : ' + e.error); };
-  r.onend = () => { dictee = null; const b = $('[data-mic]'); if (b) b.classList.remove('on'); };
-  dictee = r; r.start(); btn.classList.add('on');
+const DI = { on: false, zones: [], z: null, val: '', cle: '', vu: 0, vol: null, attend: null, source: null };
+const diPossible = () => !!(Dictee || (S.voix && navigator.mediaDevices));
+const diParVox = () => !!(S.voix && navigator.mediaDevices && (!Dictee || store.get('muxai.dicteeVox')));
+const diTexte = z => [...z.segs.map(s => s.txt), z.inter].filter(Boolean).join(' ');
+const diIncognito = () => !!(S.cur ? S.cur.conv.incognito : S.draftIncognito);
+const diReste = () => DI.zones.some(z => !z.touche && z.segs.some(s => !s.fait));
+function diVide() { Object.assign(DI, { zones: [], z: null, val: '', attend: null }); diEtat(); }
+/* The field may have been typed in, or drawn again with the page, since the last word: what changed is compared once. */
+function diChamp() {
+  const i = $('#input');
+  if (DI.cle !== cleFil()) { if (DI.on) dicteeStop(true); DI.cle = cleFil(); Object.assign(DI, { zones: [], z: null, val: i ? i.value : '' }); }
+  if (i && i.value !== DI.val) diEdite(DI.val, i.value);
+  return i;
+}
+function diEdite(a, b) {
+  DI.val = b;
+  if (!b) { DI.zones = []; if (DI.z) { DI.z = null; DI.saute = DI.vu; } return; }
+  let p = 0, s = 0; const m = Math.min(a.length, b.length);
+  while (p < m && a[p] === b[p]) p++;
+  while (s < m - p && a[a.length - 1 - s] === b[b.length - 1 - s]) s++;
+  const fin = a.length - s, delta = b.length - a.length;
+  for (const z of DI.zones) {
+    if (fin <= z.d && !(z.touche && p >= z.d)) { z.d += delta; z.f += delta; }
+    else if (z.touche ? p > z.f : p >= z.f) continue;
+    else { if (!z.touche) { z.touche = true; z.gel = a.slice(z.d, z.f); } z.d = Math.min(z.d, p); z.f = Math.max(z.f, fin) + delta; }
+  }
+  // Typed while dictating: the next words go where the cursor is.
+  if (DI.z && (DI.z.touche || !DI.z.inter)) { if (DI.z.touche && DI.z.inter) DI.saute = DI.vu; DI.z = null; }
+}
+function diPeint(z) {
+  const i = $('#input'); if (!i) return;
+  const t = diTexte(z), v = DI.val, delta = t.length - (z.f - z.d), ancre = x => x >= z.f ? x + delta : x > z.d ? Math.min(x, z.d + t.length) : x, sel = [ancre(i.selectionStart), ancre(i.selectionEnd)];
+  const nv = v.slice(0, z.d) + t + v.slice(z.f); if (nv === v) return;
+  for (const o of DI.zones) if (o !== z && o.d >= z.f) { o.d += delta; o.f += delta; }
+  z.f += delta; DI.val = i.value = nv;
+  i.setSelectionRange(...sel); i.dispatchEvent(new Event('input', { bubbles: true }));
+  if (document.activeElement !== i || sel[1] >= nv.length) i.scrollTop = i.scrollHeight;
+}
+function diZone() {
+  if (DI.z) return DI.z;
+  const i = $('#input'); if (!i) return null;
+  let p = Math.min(i.selectionEnd, DI.val.length);
+  for (const z of DI.zones) if (p > z.d && p < z.f) p = z.f;   // never in the middle of another dictated part
+  const av = p && !/\s/.test(DI.val[p - 1]) ? ' ' : '', ap = p < DI.val.length && !/\s/.test(DI.val[p]) ? ' ' : '';
+  if (av || ap) { const n = av.length + ap.length; for (const z of DI.zones) if (z.d >= p) { z.d += n; z.f += n; } DI.val = i.value = DI.val.slice(0, p) + av + ap + DI.val.slice(p); p += av.length; i.setSelectionRange(p, p); }
+  DI.z = { d: p, f: p, segs: [], inter: '', touche: false }; DI.zones.push(DI.z);
+  return DI.z;
+}
+/* Without an AI, the words fixed twice the same way are still replaced. */
+function diMots(t) {
+  for (const m of (S.dictee && S.dictee.mots) || []) for (const e of m.remplace || []) t = t.replace(new RegExp(`(?<![\\p{L}\\p{N}])${e.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'giu'), () => m.mot);
+  return t;
+}
+function diFinal(t, alts) {
+  t = t.trim(); if (!t || !diChamp()) return;
+  const z = diZone(); if (!z) return;
+  const ia = !!(S.dictee && S.dictee.on);
+  z.inter = ''; z.segs.push({ brut: t, txt: ia ? t : diMots(t), alts, fait: !ia });
+  diPeint(z); diCorrige();
+}
+function diInter(t) { if (!diChamp()) return; if (!t.trim() && !DI.z) return; const z = diZone(); if (z) { z.inter = t.trim(); diPeint(z); } }
+async function diCorrige() {
+  if (DI.vol || !S.dictee || !S.dictee.on) return diEtat();
+  const z = DI.zones.find(x => !x.touche && x.segs.some(s => !s.fait)); if (!z) return diEtat();
+  const k = z.segs.findIndex(s => !s.fait), lot = [];
+  for (let n = 0, j = k; j < z.segs.length && !z.segs[j].fait && (!lot.length || n + z.segs[j].txt.length < 4000); j++) { lot.push(z.segs[j]); n += z.segs[j].txt.length; }
+  const vol = DI.vol = {}; diEtat();
+  try {
+    const r = await api('POST', '/api/dictee/corriger', { texte: lot.map(s => s.txt).join(' '), variantes: lot.flatMap(s => s.alts || []).slice(0, 8), avant: DI.val.slice(0, z.d) + z.segs.slice(0, k).map(s => s.txt).join(' '), convId: S.cur ? S.cur.conv.id : '', incognito: diIncognito() });
+    lot.forEach(s => { s.fait = true; });
+    diChamp();
+    const j = z.segs.indexOf(lot[0]);
+    if (r.corrige && !z.touche && DI.zones.includes(z) && j >= 0) { z.segs.splice(j, lot.length, { brut: lot.map(s => s.brut).join(' '), txt: r.texte, fait: true, change: true }); diPeint(z); }
+  } catch (e) { lot.forEach(s => { s.fait = true; }); if (!DI.dit) { DI.dit = true; toast(e.message); } }
+  finally { if (DI.vol === vol) DI.vol = null; }
+  if (diReste()) return diCorrige();
+  diFini();
+}
+/* Once the person stops: one reading of the whole, since the end of a message often explains a word of its start. */
+function diFini() {
+  if (!DI.on && !DI.ferme && !DI.vol && S.dictee && S.dictee.on) for (const z of DI.zones) {
+    if (z.touche || z.relu || z.segs.length < 2 || diTexte(z).length > 4000) continue;
+    z.relu = true; const brut = z.segs.map(s => s.brut).join(' ');
+    z.segs = [{ brut, txt: z.segs.map(s => s.txt).join(' '), alts: brut.length < 600 ? [brut] : [], fait: false, change: z.segs.some(s => s.change) }];
+    return diCorrige();
+  }
+  diEtat();
+  if (DI.attend && !DI.on && !DI.ferme && !DI.vol && !diReste()) { const f = DI.attend; DI.attend = null; diEtat(); f(); }
+}
+function diAnnule() {
+  diChamp();
+  for (const z of DI.zones) if (!z.touche && z.segs.some(s => s.change)) { z.segs = [{ brut: '', txt: z.segs.map(s => s.brut).join(' '), fait: true }]; diPeint(z); z.touche = true; if (DI.z === z) DI.z = null; }
+  diEtat();
+}
+function diEtat() {
+  $$('[data-mic]').forEach(b => { b.classList.toggle('on', DI.on); b.title = DI.on ? 'Arrêter la dictée' : 'Dicter'; });
+  const e = $('#dicte'); if (!e) return;
+  const corrige = DI.zones.some(z => !z.touche && z.segs.some(s => s.change));
+  const etat = DI.attend ? 'Dernière correction, puis envoi…' : DI.vol || (DI.on && DI.transcrit) ? 'Correction…' : DI.on ? 'À l’écoute…' : corrige ? 'Dictée corrigée' : '';
+  put(e, etat && h('span', { role: 'status' }, etat), corrige && !DI.attend && h('button', { class: 'lnk', type: 'button', onclick: diAnnule }, 'Remettre ce qui a été entendu'));
+}
+/* « Send » pressed while the last words are still being repaired: it leaves by itself, 6 seconds later at most; a second
+   press sends at once. */
+function diAvantEnvoi(suite) {
+  diChamp();
+  if (DI.attend) { DI.attend = null; clearTimeout(DI.minuterie); dicteeStop(true); return false; }
+  const ia = S.dictee && S.dictee.on;
+  if (!ia || !(DI.on || DI.vol || DI.ferme || diReste())) { if (DI.on) dicteeStop(true); return false; }
+  DI.attend = suite; clearTimeout(DI.minuterie);
+  DI.minuterie = setTimeout(() => { if (DI.attend === suite) { DI.attend = null; dicteeStop(true); suite(true); } }, 6000);
+  if (DI.on) dicteeStop(); else diFini();
+  return true;
+}
+// Sent: the words the person fixed by hand in what was dictated go to the vocabulary.
+function diEnvoye() {
+  if (S.dictee && S.dictee.apprend && !diIncognito()) for (const z of DI.zones) {
+    const envoye = DI.val.slice(z.d, z.f);
+    if (z.touche && z.gel && envoye !== z.gel) api('POST', '/api/dictee/apprendre', { dicte: z.gel, envoye }).then(r => { if (r.appris.length) { toast('Ajouté à ton vocabulaire : ' + r.appris.join(', ')); diReglages(); } }).catch(() => {});
+  }
+  diVide();
+}
+const diReglages = () => api('GET', '/api/dictee').then(d => (S.dictee = d)).catch(() => S.dictee);
+async function dicter() {
+  if (DI.on) return dicteeStop();
+  if (!$('#input') || DI.ferme) return;
+  if (DI.attend) return;
+  diChamp(); DI.val = $('#input').value; DI.dit = false; DI.on = true; DI.z = null; diEtat();
+  const jeton = DI.jeton = {}, pret = S.dictee ? null : diReglages();
+  if (pret) pret.then(() => { for (const z of DI.zones) if (S.dictee && S.dictee.on) for (const s of z.segs) if (!s.change) s.fait = false; diCorrige(); });
+  if (diParVox()) return dicterVox(jeton);
+  dicterNavigateur(jeton);
+}
+/* « now »: the recogniser's last words are not waited for. */
+function dicteeStop(vite) {
+  const s = DI.source; DI.on = false; DI.source = null;
+  if (vite) { DI.jeton = null; DI.ferme = false; if (DI.z) { const z = DI.z; if (z.inter) z.segs.push({ brut: z.inter, txt: z.inter, fait: true }); z.inter = ''; } }
+  else DI.ferme = !!s;
+  if (s) s.stop(vite);
+  diEtat();
+  if (DI.ferme) { const j = DI.jeton; setTimeout(() => { if (DI.ferme && DI.jeton === j) diFerme(j); }, 4000); } else if (!vite) diFerme(DI.jeton);
+}
+function diFerme(jeton) {
+  if (DI.jeton !== jeton) return;
+  DI.on = DI.ferme = false; DI.jeton = null; DI.transcrit = 0;
+  const z = DI.z; if (z && z.inter) { const t = z.inter; diFinal(t, []); }   // the last words never came back as final
+  DI.z = null; diEtat(); if (!DI.vol) diReste() ? diCorrige() : diFini();
+}
+function dicterNavigateur(jeton) {
+  let courtes = 0, entendu = Date.now();
+  const lancer = () => {
+    const r = new Dictee(), debut = Date.now(); let refus = false, dernier = '';
+    r.lang = document.documentElement.lang === 'fr' ? 'fr-FR' : navigator.language || 'fr-FR'; r.continuous = true; r.interimResults = true; r.maxAlternatives = 4;
+    // The vocabulary guides the recogniser itself where the browser allows it.
+    if (!DI.sansPhrases && 'phrases' in r && window.SpeechRecognitionPhrase && S.dictee && S.dictee.mots.length) try { r.phrases = S.dictee.mots.slice(0, 100).map(m => new SpeechRecognitionPhrase(m.mot, 4)); } catch { DI.sansPhrases = true; }
+    DI.vu = 0; DI.saute = 0;
+    r.onresult = e => {
+      if (DI.jeton !== jeton) return;
+      entendu = Date.now(); let inter = '';
+      const saute = DI.saute || 0; DI.vu = e.results.length;
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const x = e.results[i], t = x[0].transcript;
+        if (i < saute) continue;
+        if (!x.isFinal) { inter += t; continue; }
+        // Chrome on Android gives the same sentence again, longer each time.
+        const z = DI.z, d = z && z.segs[z.segs.length - 1];
+        if (/Android/.test(navigator.userAgent) && dernier && t.trim().startsWith(dernier) && d && d.brut === dernier && !d.fait) z.segs.pop();
+        dernier = t.trim();
+        diFinal(t, [...x].slice(1).map(a => a.transcript));
+        if (DI.jeton !== jeton) return;
+      }
+      if (inter || (DI.z && DI.z.inter)) diInter(inter);
+    };
+    r.onerror = e => {
+      if (e.error === 'phrases-not-supported') { DI.sansPhrases = true; return; }
+      if (e.error === 'no-speech' || e.error === 'aborted') return;
+      refus = true; if (DI.jeton === jeton) toast(e.error === 'not-allowed' ? 'Micro refusé par le navigateur' : e.error === 'network' ? 'Dictée : le service vocal du navigateur ne répond pas' : 'Dictée : ' + e.error);
+    };
+    // The browser stops by itself after a silence: it starts again, a minute without a word at most.
+    r.onend = () => {
+      if (DI.jeton !== jeton) return;
+      courtes = Date.now() - debut < 1000 ? courtes + 1 : 0;
+      if (DI.on && !refus && courtes < 4 && Date.now() - entendu < 60000) { const z = DI.z; if (z && z.inter) diFinal(z.inter, []); return setTimeout(() => { if (DI.jeton === jeton && DI.on) lancer(); else diFerme(jeton); }, 80); }
+      DI.source = null; diFerme(jeton);
+    };
+    DI.source = { stop: vite => { try { vite ? r.abort() : r.stop(); } catch {} } };
+    try { r.start(); } catch (e) { toast('Dictée : ' + e.message); diFerme(jeton); }
+  };
+  lancer();
+}
+/* VOX: a sentence is sent when a short silence ends it. */
+async function dicterVox(jeton) {
+  let flux;
+  try { flux = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }); }
+  catch (e) { toast(e && e.name === 'NotAllowedError' ? 'Micro refusé par le navigateur' : 'Micro indisponible.'); return diFerme(jeton); }
+  if (DI.jeton !== jeton || !DI.on) { flux.getTracks().forEach(t => t.stop()); return diFerme(jeton); }
+  const Ctx = window.AudioContext || window.webkitAudioContext, ctx = new Ctx(), src = ctx.createMediaStreamSource(flux), proc = ctx.createScriptProcessor(4096, 1, 1), nul = ctx.createGain(), taux = ctx.sampleRate;
+  nul.gain.value = 0; src.connect(proc); proc.connect(nul); nul.connect(ctx.destination); if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  let capte = null, avant = [], bruit = 0.01, haut = 0, silence = 0, duree = 0, entendu = Date.now(), suite = Promise.resolve();
+  const phrase = () => {
+    const blocs = capte; capte = null; avant = []; if (!blocs || duree < 0.3) return;
+    DI.transcrit = (DI.transcrit || 0) + 1; diEtat();
+    suite = suite.then(async () => {
+      try { const r = await api('POST', '/api/voix/transcrire', { audio: vxWav(blocs, taux), lang: 'auto' }); if (DI.jeton === jeton && /[\p{L}\p{N}]/u.test(r.text || '')) diFinal(r.text, []); }
+      catch (e) { if (DI.jeton === jeton) toast(e.message); }
+      finally { if (DI.jeton === jeton) { DI.transcrit--; diEtat(); } }
+    });
+  };
+  proc.onaudioprocess = e => {
+    const d = new Float32Array(e.inputBuffer.getChannelData(0)), bloc = d.length / taux; let s = 0; for (const x of d) s += x * x;
+    const rms = Math.sqrt(s / d.length), seuil = Math.max(0.012, bruit * 3);
+    if (!capte) {
+      avant.push(d); if (avant.length > 4) avant.shift();
+      if (rms < seuil) { bruit = bruit * 0.95 + rms * 0.05; haut = 0; if (Date.now() - entendu > 60000 && DI.jeton === jeton && DI.on) dicteeStop(); return; }
+      if (++haut < 2) return;
+      capte = avant.slice(); silence = 0; duree = 0; haut = 0; return;
+    }
+    entendu = Date.now(); capte.push(d); duree += bloc; silence = rms < seuil ? silence + bloc : 0;
+    if (silence > 0.7 || duree > 25) phrase();
+  };
+  DI.source = { stop: vite => {
+    proc.onaudioprocess = null; flux.getTracks().forEach(t => t.stop());
+    if (!vite) phrase();
+    ctx.close().catch(() => {}); suite.then(() => diFerme(jeton));
+  }, lent: true };
 }
 /* ───────── Voice mode (VOX) ─────────
    Like the Claude app: the send button becomes the voice button while the field is empty. Full screen, the same
@@ -3548,7 +3768,7 @@ async function vxOuvrir() {
   if (VX.ouvert) return;
   if (!S.voix) return toast('Le mode vocal demande VOX : installe-le depuis le Hub.');
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return toast('Ce navigateur ne donne pas accès au micro (il faut une adresse en HTTPS).');
-  if (dictee) dictee.stop();
+  if (DI.on) dicteeStop();
   const reg = VX_REG();
   Object.assign(VX, { ouvert: true, reg, muet: false, etat: '', suivi: null, lu: 0, file: [], sources: new Set(), t: 0, capte: null, avant: [], bruit: 0.01, voix: false, fin: false, gen: 0 });
   const ov = h('div', { class: 'vx', id: 'vx', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Mode vocal' },
@@ -4137,18 +4357,19 @@ function renderMain() {
     onblur: () => setTimeout(() => { if (document.activeElement === $('#input')) return; const b = $('#slash'); if (b) b.classList.remove('show'); slashList = []; }, 120),
     onpaste: e => { const f = [...(e.clipboardData && e.clipboardData.files || [])]; if (f.length) { e.preventDefault(); joindre(f); } },
     onkeydown: e => { if (slashKey(e, e.target)) return; if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } } });
-  const submit = () => { if (dictee) dictee.stop(); const t = input.value.trim(), pj = S.pj; if (!t && !pj.length) return; if (!S.live && !/^\/image\s/.test(t) && !confirmerQuota(providerById(pick()?.providerId))) return; clearTimeout(noterT); noterBrouillon(cleFil(), '');
-    if (/^\d{6}$/.test(t) && !pj.length && vIci().some(v => v.sensible)) { input.value = ''; S.codeProp = { texte: t }; return renderMain(); } if (S.live && !(S.cur && S.live.convId === S.cur.conv.id)) return; const im = S.imagers.length && /^\/image\s+([\s\S]+)/.exec(t); if (im && !pj.length && !S.live) { input.value = ''; input.style.height = ''; return imageChat(im[1].trim()); } input.value = ''; input.style.height = ''; S.pj = []; if (S.live) enFile(t, pj); else send(t, false, pj); };
+  const submit = force => { if (force !== true && diAvantEnvoi(submit)) return; const input = $('#input'); if (!input) return; const t = input.value.trim(), pj = S.pj; if (!t && !pj.length) return; if (!S.live && !/^\/image\s/.test(t) && !confirmerQuota(providerById(pick()?.providerId))) return; clearTimeout(noterT); noterBrouillon(cleFil(), '');
+    if (/^\d{6}$/.test(t) && !pj.length && vIci().some(v => v.sensible)) { input.value = ''; S.codeProp = { texte: t }; return renderMain(); } if (S.live && !(S.cur && S.live.convId === S.cur.conv.id)) return; diEnvoye(); const im = S.imagers.length && /^\/image\s+([\s\S]+)/.exec(t); if (im && !pj.length && !S.live) { input.value = ''; input.style.height = ''; return imageChat(im[1].trim()); } input.value = ''; input.style.height = ''; S.pj = []; if (S.live) enFile(t, pj); else send(t, false, pj); };
   const barreEffort = !conv && prov && avecEffort() ? curseurEffort(true) : null;
   // With the effort slider (new chat), the field gets its own line and the buttons sit at the right of the slider's line.
   const actions = [
-    Dictee && prov && h('button', { class: 'rb mic' + (dictee ? ' on' : ''), type: 'button', 'data-mic': true, title: 'Dicter', 'aria-label': 'Dicter le message', onclick: e => dicter(e.currentTarget) }, icon('mic')),
+    diPossible() && prov && h('button', { class: 'rb mic' + (DI.on ? ' on' : ''), type: 'button', 'data-mic': true, title: 'Dicter', 'aria-label': 'Dicter le message', onclick: () => dicter() }, icon('mic')),
     prov && h('button', { class: 'agent', type: 'button', 'data-pick': true, title: 'Choisir le modèle', onclick: e => openModelMenu(e.currentTarget) }, h('span', { 'data-mlogo': true, style: 'display:contents' }, logoModele()), h('span', { 'data-label': true }, modelBtnLabel()), h('span', { 'data-effort': true, style: 'display:contents' }, badgeEffort()), h('span',{'data-clock':true},quotaVue(prov).blocked ? quotaVue(prov).label.split(' · ').pop():''), icon('down', 'chev')),
     busy && h('button', { class: 'rb send', type: 'button', title: 'Arrêter la réponse', 'aria-label': 'Arrêter la réponse', onclick: () => api('POST', `/api/conversations/${S.live.convId}/stop`).catch(e => toast(e.message)) }, icon('stop')),
     h('button', { class: 'rb send', type: 'button', 'data-send': true, title: busy ? 'Envoyer (en attente)' : 'Envoyer', 'aria-label': 'Envoyer', disabled: !prov, onclick: () => (vocalPossible() ? vxOuvrir() : submit()) }, icon('up'))];
   const pill = h('div', { class: 'pill' + (conv ? ' up' : '') + (barreEffort ? ' deux' : '') },
     h('div', { class: 'slash', id: 'slash', role: 'listbox', 'aria-label': 'Commandes' }),
     S.pj.length > 0 && h('div', { class: 'chips' }, S.pj.map(f => chipNode(f))),
+    h('div', { class: 'dicte', id: 'dicte' }),
     h('button', { class: 'rb', type: 'button', 'data-plus': true, title: 'Joindre un fichier, choisir un agent', 'aria-label': 'Joindre un fichier ou choisir un agent', onclick: e => openAgentMenu(e.currentTarget) }, icon('plus')),
     input, ...(barreEffort || compactChat() ? [h('div', { class: 'pied' }, barreEffort, h('span', { class: 'sp' }), ...actions)] : actions));
   const chatNode = () => h('div', { class: 'chat', id: 'chat', onscroll: e => { const sc = e.target, d = sc.scrollHeight - sc.scrollTop - sc.clientHeight; if (d < 8) S.colle = true; else if (d > 60 || Date.now() - (S.geste || 0) < 700) S.colle = false; },
@@ -4190,7 +4411,7 @@ function renderMain() {
   if (conv) { const sc = $('#chat'); if (memeFil && S.colle === false) sc.scrollTop = hautAvant; else { S.colle = true; sc.scrollTop = sc.scrollHeight; } }
   S.filAffiche = conv ? conv.id : null;
   if (draft) input.dispatchEvent(new Event('input'));
-  majEnvoi();
+  majEnvoi(); diEtat();
   if (!touch()) input.focus();
   if (k) loadModels(k.providerId);
 }
@@ -5466,6 +5687,7 @@ const pages = {
     return [head('Réglages'), updates?.settings, h('p', {}, `Connecté en tant que ${S.me.name}.`),
       isAdmin() && githubCarte(),
       memoireCarte(),
+      dicteeCarte(),
       !mobile() && h('h3', {}, 'Raccourcis'), !mobile() && h('div', { class: 'keys' }, RACCOURCIS.map(([k, d]) => h('div', {}, h('kbd', {}, k), h('span', {}, d)))),
       securiteCarte(),
       h('h3', {}, 'Mot de passe'), form([
@@ -5477,6 +5699,44 @@ const pages = {
           h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: S.concis, onchange: async e => { try { await api('PATCH', '/api/settings', { concis: e.target.checked }); S.concis = e.target.checked; } catch (ex) { toast(ex.message); } } }), 'Réponses courtes : les IA vont droit au but (moins de jetons consommés)'))]];
   },
 };
+/* Dictation: the AI that repairs it, and the personal vocabulary (five words at a time). */
+function dicteeCarte() {
+  const zone = h('div', {}, h('div', { class: 'none' }, 'Chargement…')), ias = S.providers.filter(p => p.type !== 'codex');
+  let tout = false;
+  const patch = async v => { try { peindre(await api('PATCH', '/api/dictee', v)); } catch (e) { toast(e.message); peindre(S.dictee); } };
+  const leger = l => (l.find(m => /haiku/i.test(m.id)) || l.find(m => /haiku/i.test(m.label || '')) || l.find(m => m.id && !/embed|bge|minilm|rerank/i.test(m.id)) || { id: '' }).id;
+  const choisir = async (id, on) => { const d = await loadModels(id); await patch({ providerId: id, model: leger((d && d.models) || []), ...(on ? { on: true } : {}) }); };
+  const peindre = d => {
+    S.dictee = d;
+    const modele = h('select', { 'aria-label': 'Modèle qui corrige la dictée', onchange: e => patch({ providerId: d.providerId, model: e.target.value }) });
+    const remplir = l => put(modele, ...(l.some(m => m.id === d.model) ? [] : [h('option', { value: d.model, selected: true }, d.model || 'Automatique (léger)')]), ...l.filter(m => m.id).map(m => h('option', { value: m.id, selected: m.id === d.model }, m.label || m.id)));
+    remplir([]);
+    if (d.providerId) loadModels(d.providerId).then(async r => { for (let i = 0; i < 20 && r && r.loading; i++) { await new Promise(ok => setTimeout(ok, 500)); r = S.models[d.providerId]; } remplir((r && r.models) || []); });
+    const champ = h('input', { placeholder: 'Ajouter un nom ou un mot de métier', 'aria-label': 'Nouveau mot du vocabulaire', maxlength: 60, onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); ajouter(); } } });
+    const ajouter = async () => { const mot = champ.value.trim(); if (mot) try { peindre(await api('POST', '/api/dictee/mots', { mot })); } catch (e) { toast(e.message); } };
+    const essai = h('small', { role: 'status', class: 'essai' }), phrase = 'euh je veux je voudrais utiliser cloud code avec le modèle aïe cou pour corriger mon script piton';
+    const essayer = async e => { const b = e.currentTarget, t0 = performance.now(); b.disabled = true; essai.textContent = 'Correction…';
+      try { const r = await api('POST', '/api/dictee/corriger', { texte: phrase, incognito: true }); essai.textContent = `Entendu : « ${phrase} ». Corrigé en ${((performance.now() - t0) / 1000).toFixed(1)} s : « ${r.texte} »`; } catch (x) { essai.textContent = x.message; } b.disabled = false; };
+    const vus = tout ? d.mots : d.mots.slice(0, 5);
+    put(zone, h('div', { class: 'form dictf' },
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: d.on, disabled: !ias.length, onchange: e => { if (e.target.checked && !d.providerId) choisir((ias.find(p => p.type === 'ollama') || ias[0]).id, true); else patch({ on: e.target.checked }); } }), 'Corriger la dictée avec une IA pendant que je parle'),
+      d.on && h('div', { class: 'dictia' },
+        h('label', {}, 'IA', h('select', { onchange: e => choisir(e.target.value) }, ias.map(p => h('option', { value: p.id, selected: p.id === d.providerId }, p.name)))),
+        h('label', {}, 'Modèle', modele), h('button', { class: 'btn', type: 'button', onclick: essayer }, 'Essayer')),
+      d.on && essai,
+      h('small', {}, 'Un petit modèle rapide suffit. Il reçoit ce que tu dictes, le message en cours, ton vocabulaire et, sauf en incognito, les noms de tes projets et les deux derniers messages de la conversation. Ce que tu tapes au clavier n’est jamais modifié.'),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: d.apprend, onchange: e => patch({ apprend: e.target.checked }) }), 'Apprendre mes mots quand je corrige une dictée à la main'),
+      S.voix && Dictee && h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!store.get('muxai.dicteeVox'), onchange: e => store.set('muxai.dicteeVox', e.target.checked) }), 'Écouter avec VOX plutôt qu’avec le navigateur (le texte arrive phrase par phrase)')),
+      h('h4', { class: 'dictv' }, 'Mon vocabulaire'),
+      d.mots.length ? vus.map(m => row(icon('mic'), m.mot, [m.auto && 'Appris', m.entendu.length && 'entendu : ' + m.entendu.join(', ')].filter(Boolean).join(' · '), ib('trash', 'Retirer ' + m.mot, async () => { try { peindre(await api('POST', '/api/dictee/oublier', { mot: m.mot })); } catch (e) { toast(e.message); } }, 'sm')))
+        : h('div', { class: 'none' }, 'Vide pour l’instant. Ajoute les noms que la dictée écorche, ou corrige-les dans un message : MuxAI les retient.'),
+      d.mots.length > 5 && h('button', { class: 'lnk', type: 'button', onclick: () => { tout = !tout; peindre(d); } }, tout ? 'Afficher moins' : `Afficher les ${d.mots.length}`),
+      h('div', { class: 'form', style: 'margin-top:12px' }, h('div', { class: 'actions' }, champ, h('button', { class: 'btn', type: 'button', onclick: ajouter }, 'Ajouter'),
+        d.mots.length > 0 && armed('Tout retirer', async () => { try { peindre(await api('POST', '/api/dictee/oublier', { tout: true })); } catch (e) { toast(e.message); } }))));
+  };
+  api('GET', '/api/dictee').then(peindre).catch(e => put(zone, h('div', { class: 'none' }, e.message)));
+  return [h('h3', {}, 'Dictée vocale'), zone];
+}
 /* Memory: what the AIs keep about you across conversations (never in incognito). Shown five at a time. */
 function memoireCarte() {
   const zone = h('div', {}, h('div', { class: 'none' }, 'Chargement…'));
@@ -5507,7 +5767,7 @@ document.addEventListener('keydown', e => {
   else if (m && !e.shiftKey && k === 'k') { e.preventDefault(); if (mobile() && S.folded) fold(); S.searching = true; renderSide(); const i = $('.find input'); if (i) i.focus(); }
   else if (e.shiftKey && e.key === 'Escape') { e.preventDefault(); const i = $('#input'); if (i) i.focus(); }
   else if (m && e.shiftKey && (e.key === ';' || e.code === 'Semicolon')) { e.preventDefault(); const a = S.cur && S.cur.messages.filter(x => x.role === 'assistant' && x.content).at(-1); if (a) { copyText(a.content); toast('Réponse copiée'); } }
-  else if (m && e.shiftKey && k === 'm' && Dictee) { e.preventDefault(); const b = $('[data-mic]'); if (b) dicter(b); }
+  else if (m && e.shiftKey && k === 'm' && diPossible()) { e.preventDefault(); if ($('[data-mic]')) dicter(); }
 });
 /* GitHub in the settings: one button to sign in, the account shown once connected, one button to disconnect. The token
    itself never reaches the browser; it serves the repositories the AIs work on and the releases the Hub publishes. */

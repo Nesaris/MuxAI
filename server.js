@@ -12,6 +12,7 @@ const vm = require('node:vm');
 const os = require('node:os');
 const crypto = require('node:crypto');
 const I18N = require('./i18n');
+const DICTEE = require('./dictee');
 const { spawn } = require('node:child_process');
 const zlib = require('node:zlib');
 
@@ -1089,7 +1090,7 @@ const drivers = {
     let outils = outilsPour(job), messages = preparer(outils.length > 0), ecrit = false, coupure = false;
     for (let tour = 0; ; tour++) {
       const avec = outils.length > 0 && tour < OUTILS_TOURS, ctx = contexteOllama(messages);
-      const r = await fetch(baseUrl(job.provider) + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders(job.provider) }, body: JSON.stringify({ model: job.model, messages, stream: true, ...(avec ? { tools: outils.map(o => o.schema) } : {}), ...(ctx ? { options: { num_ctx: ctx } } : {}) }), signal: job.signal });
+      const r = await fetch(baseUrl(job.provider) + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders(job.provider) }, body: JSON.stringify({ model: job.model, messages, stream: true, ...(avec ? { tools: outils.map(o => o.schema) } : {}), ...(job.texteSeul ? { think: false, options: { temperature: 0, ...(ctx ? { num_ctx: ctx } : {}) } } : ctx ? { options: { num_ctx: ctx } } : {}) }), signal: job.signal });
       quotaHTTP(job.provider,r);
       if (!r.ok) {
         const e = await failText(r, 'Ollama');
@@ -1168,7 +1169,7 @@ const drivers = {
       if (job.effort && !job.interne && !job.sansEffort && !p.ollama) args.push('--effort', job.effort);
       if (job.system) args.push('--append-system-prompt', job.system);
       // An internal task: text only, no built-in tool, no MCP server, nothing the connector adds.
-      if (job.interne) args.push('--tools', '', '--strict-mcp-config');
+      if (job.interne || job.texteSeul) args.push('--tools', '', '--strict-mcp-config');
       else {
         if (p.permissionMode && p.permissionMode !== 'default') args.push('--permission-mode', p.permissionMode);
         if (resume) args.push('--resume', resume);
@@ -2874,6 +2875,7 @@ function supprimerCompte(id, par) {
   for (const conv of db.convs.filter(x => x.userId === id)) { runs.get(conv.id)?.ac.abort(); fs.rmSync(convPath(conv.id), { force: true }); }
   for (const k of ['convs', 'agents', 'projects']) db[k] = db[k].filter(x => x.userId !== id);
   if (db.memoires) delete db.memoires[id];
+  if (db.dictees) delete db.dictees[id];
   for (const k of Object.keys(db.sessions)) if (db.sessions[k].u === id) delete db.sessions[k];
   audit('compte.supprime', { par, id });
   db.users = db.users.filter(u => u.id !== id);
@@ -5004,6 +5006,64 @@ R('POST', '/api/memoire', c => {
 });
 R('DELETE', '/api/memoire/:id', c => { const m = memoireDe(c.user); m.items = m.items.filter(x => x.id !== c.p.id); save(); return memoireVue(c.user); });
 R('DELETE', '/api/memoire', c => { memoireDe(c.user).items = []; save(); audit('memoire.videe', { compte: c.user.name }); return memoireVue(c.user); });
+/* Dictation (Settings → Dictation): a small model chosen by the person repairs what was dictated, with their own
+   vocabulary. Off until they turn it on. Codex is not offered: it has no switch that removes its tools. */
+const dicteeDe = user => { db.dictees = db.dictees || {}; return (db.dictees[user.id] = db.dictees[user.id] || { on: false, providerId: '', model: '', apprend: true, mots: [] }); };
+const dicteeIA = (user, d) => db.providers.find(p => p.id === d.providerId && canUse(user, p) && p.type !== 'codex');
+const dicteeVue = user => { const d = dicteeDe(user), p = dicteeIA(user, d); return { on: d.on && !!p, providerId: p ? p.id : '', model: p ? d.model : '', apprend: d.apprend, max: DICTEE.MOTS_MAX,
+  mots: [...d.mots].reverse().map(m => ({ mot: m.mot, auto: m.auto, entendu: DICTEE.entendusSurs(m), remplace: m.entendu.filter(e => e.n > 1 && e.t.length >= 4).map(e => e.t) })) }; };
+R('GET', '/api/dictee', c => dicteeVue(c.user));
+R('PATCH', '/api/dictee', c => {
+  const d = dicteeDe(c.user);
+  if ('providerId' in c.body) {
+    const p = dicteeIA(c.user, { providerId: str(c.body.providerId, 40) });
+    if (!p) bad('This AI cannot correct the dictation');
+    d.providerId = p.id; d.model = str(c.body.model, 200).trim();
+  }
+  if ('on' in c.body) { if (c.body.on && !dicteeIA(c.user, d)) bad('Choose the AI that corrects the dictation first'); d.on = !!c.body.on; }
+  if ('apprend' in c.body) d.apprend = !!c.body.apprend;
+  save(); return dicteeVue(c.user);
+});
+R('POST', '/api/dictee/mots', c => {
+  const d = dicteeDe(c.user), mot = DICTEE.ligne(c.body.mot, DICTEE.MOT_MAX);
+  if (mot.length < 2) bad('Empty message');
+  if (!DICTEE.retenir(d.mots, { mot, entendu: c.body.entendu, sur: true }, Date.now(), false)) bad('The vocabulary is full: remove some words first');
+  save(); return dicteeVue(c.user);
+});
+R('POST', '/api/dictee/oublier', c => { const d = dicteeDe(c.user), mot = String(c.body.mot || ''); d.mots = c.body.tout === true ? [] : d.mots.filter(m => m.mot !== mot); save(); return dicteeVue(c.user); });
+// Words fixed by hand after a dictation: names and close sounds only, never what looks like a secret.
+R('POST', '/api/dictee/apprendre', c => {
+  voixQuota('a:' + c.user.id, 30);
+  const d = dicteeDe(c.user);
+  if (!d.apprend) return { appris: [] };
+  const appris = [];
+  for (const x of DICTEE.corrections(str(c.body.dicte, DICTEE.TEXTE_MAX), str(c.body.envoye, DICTEE.TEXTE_MAX))) {
+    if (SECRET_PROBABLE.test(x.mot) || /\d{5,}|@/.test(x.mot)) continue;
+    if (DICTEE.retenir(d.mots, x, Date.now(), true)) appris.push(x.mot);
+  }
+  if (appris.length) save();
+  return { appris };
+});
+R('POST', '/api/dictee/corriger', async c => {
+  const d = dicteeDe(c.user), provider = dicteeIA(c.user, d), texte = str(c.body.texte, DICTEE.TEXTE_MAX).trim();
+  if (!d.on || !provider) bad('Dictation correction is off');
+  if (!texte || String(c.body.texte).length > DICTEE.TEXTE_MAX) bad('Empty message');
+  voixQuota('c:' + c.user.id, 60);
+  const conv = c.body.convId && db.convs.find(x => x.id === c.body.convId && x.userId === c.user.id), secret = c.body.incognito === true || !!(conv && conv.incognito);
+  const noms = secret ? [] : [...db.projects.filter(p => p.userId === c.user.id).map(p => p.name), ...visibleAgents(c.user).map(a => a.name), ...db.providers.filter(p => canUse(c.user, p)).map(p => p.name),
+    ...(isAdmin(c.user) ? db.devices.map(x => x.name) : []), 'Claude', 'Haiku', 'Sonnet', 'Opus', 'Claude Code', 'Codex', 'Ollama', 'Qwen', 'Gemma', 'Mistral', 'MuxAI', 'GitHub', 'Docker'].slice(0, 120);
+  const conversation = conv && !secret ? [conv.title, ...loadMsgs(conv.id).filter(m => m.content && !m.error).slice(-2).map(m => texteParle(m.content).slice(0, 700))].join('\n') : '';
+  const model = d.model || (provider.type === 'claude-code' && !provider.ollama ? 'haiku' : await modeleParDefaut(provider));
+  if (!model) bad('Choose the AI that corrects the dictation first');
+  const ac = new AbortController(); c.res.on('close', () => ac.abort());
+  let out = '';
+  try {
+    await drivers[provider.type]({ provider, conv: {}, msgs: [{ role: 'user', content: DICTEE.demande({ texte, variantes: Array.isArray(c.body.variantes) ? c.body.variantes.slice(0, 8) : [], avant: str(c.body.avant, 4000), conversation, mots: d.mots, noms }) }],
+      system: DICTEE.CONSIGNE, model, cwd: null, interne: surServeur(provider), texteSeul: true, signal: AbortSignal.any([ac.signal, AbortSignal.timeout(45000)]), onText: t => { out += t; if (out.length > 40000) ac.abort(); }, onTool() {} });
+  } catch (e) { if (!c.res.destroyed) console.log('[dictee]', e.message); bad('The AI that corrects the dictation did not answer', 502); }
+  const propre = DICTEE.nettoyer(texte, out);
+  return { texte: propre || texte, corrige: !!propre && propre !== texte };
+});
 /* Incognito chats: never listed, no memory, gone when left (the client deletes them) or after a day at the latest. */
 const INCOGNITO_VIE = 24 * 3600000;
 function purgerIncognito() {
