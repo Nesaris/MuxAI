@@ -13,11 +13,11 @@ test('makers of the models, and a CLI missed once', { timeout: 40000 }, async t 
     r.setHeader('content-type', 'application/json');
     if (q.url === '/api/show') {
       const { model } = JSON.parse(b); demandes.push(model);
-      const d = { 'cortex-9b:latest': { family: 'qwen35' }, 'house:latest': { family: 'llama', parent_model: 'gemma3:4b' }, 'plain:latest': { family: 'llama' } }[model];
+      const d = { 'studio-9b:latest': { family: 'qwen35' }, 'house:latest': { family: 'llama', parent_model: 'gemma3:4b' }, 'plain:latest': { family: 'llama' } }[model];
       if (!d) { r.statusCode = 404; return r.end('{}'); }
       return r.end(JSON.stringify({ details: d }));
     }
-    r.end(JSON.stringify({ models: ['qwen3.8:9b', 'gemma3:4b', 'cortex-9b:latest', 'house:latest', 'plain:latest', 'gone:latest'].map(name => ({ name })) }));
+    r.end(JSON.stringify({ models: ['qwen3.8:9b', 'gemma3:4b', 'studio-9b:latest', 'house:latest', 'plain:latest', 'gone:latest'].map(name => ({ name })) }));
   });
   await new Promise(ok => ia.listen(0, '127.0.0.1', ok));
   const srv = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], { env: { ...process.env, PORT: '0', HOST: '127.0.0.1', MUXAI_DATA: data }, stdio: ['ignore', 'pipe', 'inherit'] });
@@ -32,8 +32,8 @@ test('makers of the models, and a CLI missed once', { timeout: 40000 }, async t 
   await api('POST', '/api/auth/register', { name: 'demo', password: 'long-test-password-1' });
   const p = await api('POST', '/api/providers', { type: 'ollama', name: 'Ollama', baseUrl: `http://127.0.0.1:${ia.address().port}` });
   const l = await api('GET', `/api/providers/${p.id}/models`);
-  assert.deepEqual(Object.fromEntries(l.models.map(m => [m.id, m.maker])), { 'qwen3.8:9b': 'Qwen', 'gemma3:4b': 'Gemma', 'cortex-9b:latest': 'Qwen', 'house:latest': 'Gemma', 'plain:latest': 'Autres', 'gone:latest': 'Autres' });
-  assert.equal(l.models.find(m => m.id === 'cortex-9b:latest').brand, 'qwen');
+  assert.deepEqual(Object.fromEntries(l.models.map(m => [m.id, m.maker])), { 'qwen3.8:9b': 'Qwen', 'gemma3:4b': 'Gemma', 'studio-9b:latest': 'Qwen', 'house:latest': 'Gemma', 'plain:latest': 'Autres', 'gone:latest': 'Autres' });
+  assert.equal(l.models.find(m => m.id === 'studio-9b:latest').brand, 'qwen');
   assert.ok(!demandes.includes('qwen3.8:9b'), 'a name that tells its maker is not asked about');
 
   const d = await api('POST', '/api/devices', { name: 'laptop' });
