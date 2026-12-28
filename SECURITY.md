@@ -554,3 +554,7 @@ The Hub notice can now also carry the known flaws of the running version, with o
 - **Vocabulary.** Two hundred words of 60 characters per account, kept with the account and erased with it. Words that look like secrets, long numbers and addresses are not learnt.
 - **Limits.** Signed-in accounts only, 60 repairs a minute, 6,000 characters each, 45 seconds; a connector kept for administrators stays closed to the others. The CSP and its permissions do not change.
 - Checks: `test/dictee.test.js`.
+
+## 0.46.1 · Neutral test data
+
+- Only a test changed: the sample model names are neutral. The code of the service is that of 0.46.0.

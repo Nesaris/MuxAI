@@ -1,5 +1,10 @@
 [
   {
+    "version": "0.46.1",
+    "date": "2026-12-28",
+    "points": ["Release checks fixed: the sample names used by the tests are neutral. MuxAI itself works exactly as in 0.46.0."]
+  },
+  {
     "version": "0.46.0",
     "date": "2026-12-28",
     "points": ["Dictation repairs itself while you speak: in Settings, choose the AI that does it (a small local model, Claude Haiku…). It works out what a misheard word was meant to be, drops hesitations, and keeps only your last version when you change your mind.", "Only dictated text is ever changed. What you type stays exactly as you typed it, even in the middle of a dictation, and one click brings back what was heard.", "Your own vocabulary: add the names dictation gets wrong, or just fix them in a message. MuxAI remembers them for next time.", "Dictation goes on after a silence, and can listen through VOX when it is installed, including in browsers that have no dictation of their own.", "“Send” waits for the last correction, 6 seconds at most; press it again to send at once."]
