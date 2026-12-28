@@ -536,3 +536,7 @@ The Hub notice can now also carry the known flaws of the running version, with o
 ## 0.45.1 · Reliable release checks
 
 - Only tests changed: they wait for their server to end before deleting its folder, and a one-time code is no longer computed right before its 30-second step ends. No check was removed or loosened, and the code of the service is that of 0.45.0.
+
+## 0.45.2 · Descriptions
+
+- Only texts changed (README, Hub card, release notes). No route, permission or CSP change.

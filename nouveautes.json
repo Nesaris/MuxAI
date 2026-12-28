@@ -1,5 +1,10 @@
 [
   {
+    "version": "0.45.2",
+    "date": "2026-12-28",
+    "points": ["The description of MuxAI, in the Hub and in its documentation, is simpler. Nothing else changes."]
+  },
+  {
     "version": "0.45.1",
     "date": "2026-12-28",
     "points": ["Release checks made reliable: a test could fail while its server was still closing. MuxAI itself works exactly as in 0.45.0."]
