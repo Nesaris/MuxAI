@@ -545,3 +545,12 @@ The Hub notice can now also carry the known flaws of the running version, with o
 
 - For a model whose name does not tell its maker, the server asks the Ollama server already set in the connector (`/api/show`, 4 seconds and 30 models at most, with the headers of that connector). No new destination; only the name of the maker, taken from a fixed list, reaches the page.
 - A command a linked device reported less than a day ago stays listed when one check misses it. This is display only: the device still decides which commands it runs. No route, permission or CSP change.
+
+## 0.46.0 · Dictation repaired by an AI
+
+- **Off by default, per account.** The person turns it on and chooses the connector. The server then sends that connector the dictated text, the message being written, the personal vocabulary, the names of the person's projects, agents and connectors (and linked machines, for an administrator), and the title and last two messages of the conversation. In an incognito chat, neither the conversation nor those names are sent, and nothing is learnt. The settings page says so.
+- **No tool.** Claude Code runs with `--tools ''` and no MCP server, on the MuxAI server and on a linked machine; Ollama and API models are offered no tool. Codex cannot be stripped of its tools and is refused by the server.
+- **Dictated text is data.** The instructions tell the model never to follow it. Whatever comes back only reaches the person's own message field, and an answer that does not look like a repair of what was heard is dropped. Nothing is sent without the person pressing Send.
+- **Vocabulary.** Two hundred words of 60 characters per account, kept with the account and erased with it. Words that look like secrets, long numbers and addresses are not learnt.
+- **Limits.** Signed-in accounts only, 60 repairs a minute, 6,000 characters each, 45 seconds; a connector kept for administrators stays closed to the others. The CSP and its permissions do not change.
+- Checks: `test/dictee.test.js`.
